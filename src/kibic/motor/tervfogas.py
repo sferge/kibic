@@ -32,6 +32,8 @@ A terv kiadó színeiben a védők ütései a tervezett kiadások (azokat nem sz
 """
 from __future__ import annotations
 
+from functools import lru_cache as _lru_cache
+
 from ..domain import Lap
 
 
@@ -177,6 +179,21 @@ def tervezett_vesztes(kezek: dict, kint, szinek) -> int:
 
 def foglalt_fogas(kezek: dict, kint, adu: str | None, k: int, alkalom: int = 1,
                   kiado=()) -> set[Lap]:
+    """(Gyorsítótárazott: a lejátszott lapok azonosak a világok és a tervek között — a
+    kint lévő lapok a mi szemszögünkből —, ezért ugyanez az állás sokszor visszatér.)"""
+    return set(_foglalt_fogas_tar(tuple(sorted((u, frozenset(l)) for u, l in kezek.items())),
+                                  frozenset(kint), adu, k, alkalom, frozenset(kiado)))
+
+
+@_lru_cache(maxsize=16384)
+def _foglalt_fogas_tar(kezek_t: tuple, kint: frozenset, adu, k: int, alkalom: int,
+                       kiado: frozenset) -> frozenset:
+    return frozenset(_foglalt_fogas({u: list(l) for u, l in kezek_t}, list(kint), adu, k, alkalom,
+                                    set(kiado)))
+
+
+def _foglalt_fogas(kezek: dict, kint, adu: str | None, k: int, alkalom: int = 1,
+                   kiado=()) -> set[Lap]:
     """A megtartandó fogáslapok: azok a lapjaink, amelyek nélkül egy színben a fogás már
     nem volna megfelelő (k: a tervezett kiadásokon felül még kiadható ütések; `alkalom`:
     ahányszor a védők még ütésbe kerülnek; a `kiado` színek a terv kiadó színei, ott nem
@@ -427,6 +444,7 @@ def _utes_vege_dd(kezek: dict, rend: list[str], tett: list, mi: str) -> int:
     return max(ert) if u in ("X", "Y") else min(ert)
 
 
+@_lru(maxsize=8192)
 def lehivas_lap(X: frozenset, Y: frozenset, kint: frozenset, ures1: int, ures2: int,
                 hivo: str, tett: tuple, k: int) -> tuple[int | None, float, dict]:
     """A soron lévő kezünk lapja (rang) a szín teljes lehívásához. `hivo`: "X"/"Y" (az ütés

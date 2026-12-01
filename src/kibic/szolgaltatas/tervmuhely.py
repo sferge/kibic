@@ -54,6 +54,10 @@ from ..motor.tervszamolo import Korlat
 PROTOKOLL = "bridzsrobot.workbench/1.0"       # a tervműhely-válasz alakja (Robiéval azonos)
 VILAG = int(os.getenv("KIBIC_TERVMUHELY_VILAG", "60"))
 ARANY = float(os.getenv("KIBIC_TERVMUHELY_ARANY", "0.45"))
+# HATARIDO_OR (általános szabály): a tervezés kemény határideje — a határidő után nem
+# kezdünk új világot vagy változatot, az eddig értékelt jelöltek legjobbja a terv.
+SZABALY_HATARIDO = os.getenv("KIBIC_K_HATARIDO", "1") != "0"
+UTES_IDO_ARANY = 0.6
 # újratervezéskor a régi terv marad, ha az új legjobb ennél kevesebbel jobb (ugyanazokon a
 # világokon): a mintavétel zaja ne ugráltassa a tervet
 TURES = float(os.getenv("KIBIC_TERVMUHELY_TURES", "0.05"))
@@ -535,8 +539,14 @@ def tervez(h: Helyzet, dd_fv, hatarido_s: float, vilag_db: int | None = None,
         dd["n"] += 1
         dd["tel"] += (max(ossz) if mi_jon else min(ossz)) >= cel
 
+    # HATARIDO_OR: a teljes tervezés kemény határa t0 + hatarido_s. Ha utána még a
+    # hívásra tett lapunkról is dönteni kell (HIVASRA_TETT_LAP), a fő értékelés az idő
+    # 60%-áig tart, a maradék a lapdöntésé.
+    vege = t0 + hatarido_s
+    lapdontes = SZABALY_HIVASRA and len(h.lejatszott) % 4 != 0
+    hatar = t0 + hatarido_s * (UTES_IDO_ARANY if lapdontes else 1.0) if SZABALY_HATARIDO else None
     ered = ertekel_lepcsos(tervek, vl, h.felvevo, h.adu, h.lejatszott, tar, cel, keret_s=keret,
-                           t0=t0, utana=dd_felso)
+                           t0=t0, utana=dd_felso, hatar=hatar)
     hasznalt = max((r.n for r in ered), default=0)
     dd_tel = dd["tel"]
     if elozo is not None:
@@ -549,7 +559,8 @@ def tervez(h: Helyzet, dd_fv, hatarido_s: float, vilag_db: int | None = None,
     dontes, dontes_nev, megtart = None, None, None
     if SZABALY_HIVASRA:
         valaszt = utes_dontes(h, vl, tar, cel, max(1.0, hatarido_s - (time.time() - t0)) / 2,
-                              jeloltek=[r.terv for r in ered[:UTES_TERV]])
+                              jeloltek=[r.terv for r in ered[:UTES_TERV]],
+                              hatar=vege if SZABALY_HATARIDO else None)
         if valaszt is not None:
             dontes, dontes_nev, ered, megtart = valaszt
             hasznalt = max((r.n for r in ered), default=0)
@@ -585,7 +596,7 @@ def _hatralevo_helyeink(h: Helyzet) -> list[tuple[int, str]]:
 
 
 def utes_dontes(h: Helyzet, vl, tar, cel: int, keret_s: float, jeloltek: list,
-                tobblet: float = 0.05, csak_lapok: bool = False):
+                tobblet: float = 0.05, csak_lapok: bool = False, hatar: float | None = None):
     """HIVASRA_TETT_LAP: a védő hívására tett lapjaink a terv részei (a szerkesztő,
     2026-11-22: „a játékterv a két kézre együtt készül”). A változatok:
       1. a hozzátevési sémák (technikak.yaml, `fajta: hozzatevesi`, pl. Bath-csel): a még
@@ -633,19 +644,27 @@ def utes_dontes(h: Helyzet, vl, tar, cel: int, keret_s: float, jeloltek: list,
     vln = vl[:UTES_VILAG]
     n = len(vln)
     t1 = time.time()
+    if hatar is not None and t1 > hatar:
+        return None                              # HATARIDO_OR: nincs idő a lapdöntésre
     urites()
-    alap = ertekel_lepcsos(jeloltek, vln, h.felvevo, h.adu, h.lejatszott, tar, cel, elso=n)
-    if not alap:
+    alap = ertekel_lepcsos(jeloltek, vln, h.felvevo, h.adu, h.lejatszott, tar, cel, elso=n,
+                           hatar=hatar, min_vilag=0)
+    if not alap or not alap[0].n:
         return None
+    n = alap[0].n                                # (a határidő az alapot is csonkíthatja)
     legjobb = None
     for nev, d, megtart in valtozatok:
         # (név: a hozzátevési séma rövid neve; egy-egy lapnál nincs — az nem a terv neve)
         if nev is None and time.time() - t1 > keret_s:
             break
+        if hatar is not None and time.time() > hatar:
+            break                                # HATARIDO_OR: a sémák változatai is
         urites()                                 # az elemzők memóriája változatról változatra tiszta
-        er = ertekel_lepcsos(jeloltek, vln, h.felvevo, h.adu, h.lejatszott, tar, cel, elso=n,
-                             utes_dontes=d, megtart=megtart)
-        if er and (legjobb is None or er[0].teljesult > legjobb[2][0].teljesult):
+        er = ertekel_lepcsos(jeloltek, vln[:n], h.felvevo, h.adu, h.lejatszott, tar, cel, elso=n,
+                             utes_dontes=d, megtart=megtart, hatar=hatar, min_vilag=0)
+        if not er or er[0].n < n:
+            continue                             # csonka minta: nem vethető össze az alappal
+        if legjobb is None or er[0].teljesult > legjobb[2][0].teljesult:
             legjobb = (nev, d, er, megtart)
     if legjobb is None:
         return None
@@ -704,7 +723,8 @@ def _lepes_utes_dontes(keres: dict, h: Helyzet, rek: Rekord, dd_zar):
     állásból, a változatok ugyanazokon a világokon (`utes_dontes`)."""
     _, kint = _allas(h, h.lejatszott)
     vl, tar = _vilag_keszlet(h, kint, VILAG, _dd_fv(dd_zar))
-    v = utes_dontes(h, vl, tar, 6 + h.kontraktus.szint, max(1.0, _hatarido_s(keres) / 2), [rek.terv])
+    v = utes_dontes(h, vl, tar, 6 + h.kontraktus.szint, max(1.0, _hatarido_s(keres) / 2), [rek.terv],
+                    hatar=time.time() + _hatarido_s(keres) if SZABALY_HATARIDO else None)
     return (v[0], v[1], v[3]) if v else None
 
 
