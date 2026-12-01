@@ -2549,14 +2549,20 @@ def ertekel_lepcsos(tervek: list[KTerv], vilagok: list, felvevo: str, adu: str |
                     lejatszott: list, dd_tar, cel: int, keret_s: float | None = None,
                     elso: int = 20, legjobb: int = 3, vege: int = 4, t0: float | None = None,
                     utana=None, utes_dontes: dict | None = None,
-                    megtart: set | None = None) -> list[Eredmeny]:
+                    megtart: set | None = None, hatar: float | None = None,
+                    min_vilag: int = 4) -> list[Eredmeny]:
     """Lépcsős értékelés (a sorrendtervező):
       1. minden jelölt az első `elso` világon;
       2. a `legjobb` tervek sorrendváltozatai (az egységek a kiaduzás előtt / után)
          ugyanezeken a világokon;
       3. a `vege` legjobb a többi világon is, amíg az időkeret engedi.
     A DD-tár a világ sorszámával gyorsítótáraz, ezért a lépcsők közös elejei egyszer
-    számolódnak. `utana(i, w)`: világonként egyszer hívódik (pl. a DD-felső határhoz)."""
+    számolódnak. `utana(i, w)`: világonként egyszer hívódik (pl. a DD-felső határhoz).
+
+    HATARIDO_OR: `hatar` (abszolút időpont, time.time()) — utána nem kezdünk új világot;
+    az első lépcső legalább `min_vilag` világig fut (minden jelölt ugyanazokon), a
+    második lépcső csak az első lépcső kész világain, a harmadik elmarad. Az eddig
+    értékelt jelöltek közül a legjobb a válasz."""
     import time
     t0 = t0 or time.time()
     ered: dict[int, Eredmeny] = {}
@@ -2567,8 +2573,15 @@ def ertekel_lepcsos(tervek: list[KTerv], vilagok: list, felvevo: str, adu: str |
             ered[id(t)] = Eredmeny(t)
             sorrend.append(t)
 
-    def futtat(ts, idx):
+    def lejart():
+        return hatar is not None and time.time() > hatar
+
+    def futtat(ts, idx, also: int = 0):
+        kesz = 0
         for i in idx:
+            if kesz >= also and lejart():
+                break
+            kesz += 1
             w = vilagok[i]
             if utana is not None:
                 utana(i, w)
@@ -2582,6 +2595,7 @@ def ertekel_lepcsos(tervek: list[KTerv], vilagok: list, felvevo: str, adu: str |
                 r.n += 1
                 r.utesek += n
                 r.teljesult += n >= cel
+        return kesz
 
     def kulcs(r):
         return (-r.esely, -(r.utesek / r.n if r.n else 0), len(r.terv.lepesek))
@@ -2589,10 +2603,10 @@ def ertekel_lepcsos(tervek: list[KTerv], vilagok: list, felvevo: str, adu: str |
     for t in tervek:
         regisztral(t)
     n1 = min(elso, len(vilagok))
-    futtat(tervek, range(n1))
+    n1 = futtat(tervek, range(n1), also=min(min_vilag, n1))
     rang = sorted(ered.values(), key=kulcs)
     uj = []
-    for r in (rang[:legjobb] if SZABALY["SZAKASZ"] else []):
+    for r in (rang[:legjobb] if SZABALY["SZAKASZ"] and not lejart() else []):
         for v in szakasz_valtozatok(r.terv)[1:]:
             if all(v.fazis != x.fazis or v.lepesek != x.lepesek for x in sorrend):
                 regisztral(v)
@@ -2601,12 +2615,18 @@ def ertekel_lepcsos(tervek: list[KTerv], vilagok: list, felvevo: str, adu: str |
     if futtat_uj:
         # az utana-hívás csak egyszer világonként: itt már nem kell
         mentett, utana = utana, None
-        futtat(futtat_uj, range(n1))
+        k_ = futtat(futtat_uj, range(n1))
         utana = mentett
+        if k_ < n1:
+            # (a határidő a változatok közben járt le: a csonka mintájú változat nem
+            # vethető össze a többivel)
+            for t in futtat_uj:
+                if ered[id(t)].n < n1:
+                    del ered[id(t)]
     rang = sorted(ered.values(), key=kulcs)
     elol = [r.terv for r in rang[:vege]]
     for i in range(n1, len(vilagok)):
-        if keret_s is not None and time.time() - t0 > keret_s:
+        if keret_s is not None and time.time() - t0 > keret_s or lejart():
             break
         futtat(elol, [i])
     vegso = sorted((ered[id(t)] for t in elol), key=kulcs)

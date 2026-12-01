@@ -94,6 +94,7 @@ def _vegig_elso_utes(kezek, monkeypatch, tmp_path):
 def test_bath_a_tervben_mindket_kez(monkeypatch, tmp_path):
     """A terv az asztal lapjánál készül, és a felvevő lapjáról is dönt: a ♠K-ra az
     asztalról és a kézből is kicsi (nem a végrehajtó „üt a legolcsóbbal: ♠Á”-ja)."""
+    monkeypatch.setattr(tm, "SZABALY_HATARIDO", False)   # döntésminőség, nem idő (a gép lassú)
     p, r1, r2 = _vegig_elso_utes(BATH, monkeypatch, tmp_path)
     assert p["plan"]["name"].startswith("♠ Bath-csel → "), p["plan"]
     assert r1["action"]["card"] in ("S5", "S7")
@@ -122,6 +123,7 @@ def test_bath_ellenpelda_az_asz_ut(monkeypatch, tmp_path):
 def test_utes_dontes_azonos_vilagokon(monkeypatch, tmp_path):
     """HIVASRA_TETT_LAP: a változatok és az alap ugyanazokon a világokon, ugyanannyin
     futnak (a 2026-11-22-i fantom-nyereség: 20 világos becslés a 60 világos ellen)."""
+    monkeypatch.setattr(tm, "SZABALY_HATARIDO", False)   # döntésminőség, nem idő (a gép lassú)
     hivasok = []
     eredeti = tm.ertekel_lepcsos
 
@@ -691,3 +693,22 @@ def test_felmeres_feltetel_es_tempovesztok():
     d = next(s for s in f.szinek if s.szin == "D")
     assert d.biztos == 6 and "deblokk" in d.feltetel
     assert f.kiado_biztos == 1 and f.egyenleg_biztos == 3 and f.tempo == 4
+
+
+def test_hatarido_or_a_tervezes_a_hataridon_belul_valaszol(monkeypatch, tmp_path):
+    """HATARIDO_OR: szűk határidővel is terv jön (nem hibaüzenet), és a tervezés a
+    határidő közelében megáll — az első lépcső legalább néhány világon minden jelöltet
+    értékel, az eddigi legjobb a terv."""
+    import time
+    monkeypatch.setattr(tm, "TAR", tmp_path)
+    j = tj.Jatek({u: set(BATH[u]) for u in "NESW"}, "S", None, [], tj.Terv(()))
+    j.tesz("W", Lap.parse("SK"))
+    t = time.time()
+    p = tm.plan_valasz(_keres(j, 0, deadline_ms=20000))
+    ido = time.time() - t
+    monkeypatch.setattr(tm, "SZABALY_HATARIDO", False)
+    t = time.time()
+    tm.plan_valasz(_keres(j, 0, deadline_ms=20000))
+    ido_nelkule = time.time() - t
+    assert p.get("plan"), p
+    assert ido < ido_nelkule * 0.75, (ido, ido_nelkule)

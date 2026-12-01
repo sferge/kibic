@@ -709,8 +709,10 @@ class Elemzo:
                   "V2": frozenset().union(*[maradek[j][1] for j in js])}
         legjobb, c3_best, volt = (0.0, frozenset()), None, False
         ertekek = []
+        kesz: dict = {}                          # c3 → (súly, sikeres tartások): egyszer számoljuk
         for c3 in _lehetosegek(kezek0, harmadik, lop):
-            w, s = self._c3_ertek(allapot, nbx, nby, idx, lej1, lej2, k, m, hivo, c, maradek, js, l2map, c3)
+            w, s = kesz[c3] = self._c3_ertek(allapot, nbx, nby, idx, lej1, lej2, k, m, hivo, c, maradek,
+                                             js, l2map, c3)
             ertekek.append((w, c3))
             if w > legjobb[0] or not volt:      # (a „dob” lehetőség lapja None)
                 legjobb, c3_best, volt = (w, s), c3, True
@@ -720,7 +722,7 @@ class Elemzo:
             # OLCSO_KUDARC a harmadik kéz lapjára: kudarc esetén kevesebb kiadás
             ert = []
             for n, c3 in enumerate(egyenlo):
-                w, s_ = self._c3_ertek(allapot, nbx, nby, idx, lej1, lej2, k, m, hivo, c, maradek, js, l2map, c3)
+                w, s_ = kesz[c3]
                 d = self._c3_kerul(allapot, nbx, nby, idx, lej1, lej2, k, m, hivo, c, maradek, js, l2map,
                                    c3, "*") - s_
                 ert.append((-sum(self.tart[i][2] for i in d), -n, c3))
@@ -729,8 +731,7 @@ class Elemzo:
                 egyenlo = [e_[2] for e_ in ert if e_[0] == legk]
                 if c3_best not in egyenlo:
                     c3_best = egyenlo[0]
-                    legjobb = self._c3_ertek(allapot, nbx, nby, idx, lej1, lej2, k, m, hivo, c, maradek,
-                                             js, l2map, c3_best)
+                    legjobb = kesz[c3_best]
         if kerul and legjobb[0] > 0 and len(egyenlo) > 1:
             # KERULENDO_KEZ a harmadik kéz lapjára (kétirányú impassz: az ász vagy a 10-es):
             # amelyiknél a kerülendő védő kevesebb tartásban kerül ütésbe a színben
@@ -742,13 +743,23 @@ class Elemzo:
             c3 = max(alt)[2] if len({a[0] for a in alt}) > 1 else c3_best
             if c3 != c3_best:
                 c3_best = c3
-                legjobb = self._c3_ertek(allapot, nbx, nby, idx, lej1, lej2, k, m, hivo, c, maradek,
-                                         js, l2map, c3)
+                legjobb = kesz[c3]
         return legjobb, c3_best
 
     def _c3_kerul(self, allapot, nbx, nby, idx, lej1, lej2, k, m, hivo, c, maradek, js, l2map, c3, D):
         """A tartások (indexek), amelyekben a `D` védő ütést visz a színben, ha a harmadik kéz
         `c3`-at teszi, és utána a tárolt döntések szerint játszunk."""
+        tar = self.__dict__.setdefault("_c3k", {})
+        kulcs = (allapot, idx, lej1, lej2, k, m, hivo, c, tuple(js), tuple(l2map[j] for j in js), c3, D)
+        if kulcs in tar:
+            return tar[kulcs]
+        ki = self._c3_kerul_szamol(allapot, nbx, nby, idx, lej1, lej2, k, m, hivo, c, maradek, js, l2map,
+                                   c3, D)
+        if len(tar) < MEMO_MAX:
+            tar[kulcs] = ki
+        return ki
+
+    def _c3_kerul_szamol(self, allapot, nbx, nby, idx, lej1, lej2, k, m, hivo, c, maradek, js, l2map, c3, D):
         X, Y, rx, ry, bx, by, hol = allapot
         sorrend = SORREND[hivo]
         lop = {"X": rx, "Y": ry}
