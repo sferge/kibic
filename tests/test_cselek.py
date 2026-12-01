@@ -26,6 +26,13 @@ NEM_BATH = {"N": _kez("75.32.AKQ2.AKQJT"), "E": _kez("632.QJT98.76.765"),
             "S": _kez("AJ4.654.J543.432"), "W": _kez("KQT98.AK7.T98.98")}
 
 
+@pytest.fixture(autouse=True)
+def _hatarido_nelkul(monkeypatch):
+    """A döntésminőségi tesztek a HATARIDO_OR nélkül futnak: a tesztgép terhelése ne
+    döntse el, hány világ jut a tervre (a határidő saját tesztje bekapcsolja)."""
+    monkeypatch.setattr(tm, "SZABALY_HATARIDO", False)
+
+
 def _keres(j: tj.Jatek, n: int, deadline_ms: int = 60000) -> dict:
     u = j.soron()
     utes = j.aktualis()
@@ -96,9 +103,10 @@ def test_bath_a_tervben_mindket_kez(monkeypatch, tmp_path):
     asztalról és a kézből is kicsi (nem a végrehajtó „üt a legolcsóbbal: ♠Á”-ja)."""
     monkeypatch.setattr(tm, "SZABALY_HATARIDO", False)   # döntésminőség, nem idő (a gép lassú)
     p, r1, r2 = _vegig_elso_utes(BATH, monkeypatch, tmp_path)
-    assert p["plan"]["name"].startswith("♠ Bath-csel → "), p["plan"]
     assert r1["action"]["card"] in ("S5", "S7")
     assert r2["action"]["card"] == "S4", r2["summary"]
+    # (a KIENGEDES Bath-helyzetben félreáll: a Bath-csel a terv része és a neve)
+    assert p["plan"]["name"].startswith("♠ Bath-csel → "), p["plan"]
     assert "Bath-csel" in r2["summary"] and r2["analysis_result"] == "existing_plan"
     k3 = _keres(_jatek_a_ket_lap_utan(), 3)
     rek = tm.betolt(tm._kulcs(k3, "S"), tm.helyzet(k3))
@@ -695,12 +703,38 @@ def test_felmeres_feltetel_es_tempovesztok():
     assert f.kiado_biztos == 1 and f.egyenleg_biztos == 3 and f.tempo == 4
 
 
+# --- KIENGEDES (a szerkesztő, 2026-11-24, a 3NT-parti valódi lapjaival, színcserével) ----
+# Nyugat ♥D-vel indul (figura). Két kiengedés után a harmadik kőrre az asztal a blokkoló
+# kárót dobja; a káró Kelet ♦B109-e ellenére lehúz: 9 ütés. (Eddig: ♥Á az 1. ütésben, a
+# káró beragadt, bukás.)
+KI_W = _kez("A987.QJT98..9654")
+KI_E = _kez("J654.K76.JT9.QJT")
+
+
+def test_kiengedes_es_deblokk_dobas():
+    from kibic.domain import Leosztas
+    from kibic.domain.kartya import Kez
+    from kibic.domain.pontozas import Kontraktus
+    from kibic.motor.tervkonyvelo import KTerv, lejatszik
+    from kibic.solver.dds import lap_elemzes
+    H = {"S": BLK["S"], "N": BLK["N"], "W": KI_W, "E": KI_E}
+    assert len(set().union(*H.values())) == 52
+    lo = Leosztas({u: Kez(frozenset(H[u])) for u in "NESW"})
+    k = Kontraktus(3, "NT", "", "S")
+    nap: list = []
+    n = lejatszik(KTerv([]), lo, "S", None, [("W", Lap.parse("HQ"))],
+                  lambda jj: tj._vedo_lap(lap_elemzes(lo, [str(l) for _, l in jj.lapok], k)), nap, cel=9)
+    assert n >= 9, "\n".join(nap)
+    assert sum("kiengedés" in s for s in nap) >= 2, "\n".join(nap)
+
+
 def test_hatarido_or_a_tervezes_a_hataridon_belul_valaszol(monkeypatch, tmp_path):
     """HATARIDO_OR: szűk határidővel is terv jön (nem hibaüzenet), és a tervezés a
     határidő közelében megáll — az első lépcső legalább néhány világon minden jelöltet
     értékel, az eddigi legjobb a terv."""
     import time
     monkeypatch.setattr(tm, "TAR", tmp_path)
+    monkeypatch.setattr(tm, "SZABALY_HATARIDO", True)
     j = tj.Jatek({u: set(BATH[u]) for u in "NESW"}, "S", None, [], tj.Terv(()))
     j.tesz("W", Lap.parse("SK"))
     t = time.time()
