@@ -514,3 +514,13 @@
       # ♠Á az 1. ütésben, a treff beragadt, bukás. (A kis lapos indulásnál a szimuláció
       # magától is kiengedett; figurára a VISSZATARTAS séma itt nem alkalmazható.)
       # Kód: tervkonyvelo (_kiengedes); kapcsoló: KIBIC_K_KIENGEDES.
+
+    - szabaly: HATARIDO_OR
+      nev: "A tervezés kemény határideje: inkább gyengébb terv időben, mint semmi"
+      # (2026-12-01, MB 89 / L3-A2: a /plan többször túllépte a várakozási időt, „lap nem
+      # került ki”) A tervezés a határidő (deadline_ms × KIBIC_TERVMUHELY_ARANY) után nem
+      # kezd új világot vagy változatot: az első lépcső legalább 4 világon minden jelöltet
+      # értékel, a többi lépcső elmarad, az eddigi legjobb a terv. Ha a hívásra tett lapunkról
+      # is dönteni kell, a fő értékelés az idő 60%-áig tart; a lapdöntés változatai csak
+      # teljes mintán vethetők össze az alappal. Kód: tervkonyvelo (ertekel_lepcsos: hatar),
+      # tervmuhely (tervez, utes_dontes); kapcsoló: KIBIC_K_HATARIDO.

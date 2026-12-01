@@ -37,6 +37,7 @@ def _keres(j: tj.Jatek, n: int) -> dict:
 def test_plan_es_step_vegig(monkeypatch, tmp_path):
     """A terv fájlba kerül; a lépések a terv szerint mennek, újratervezés csak
     kimutatásnál (új színhiány)."""
+    monkeypatch.setattr(tm, "SZABALY_HATARIDO", False)   # döntésminőség, nem idő (a gép lassú)
     monkeypatch.setattr(tm, "VILAG", 6)
     monkeypatch.setattr(tm, "TAR", tmp_path)
     j = tj.Jatek({u: set(KEZEK[u]) for u in "NESW"}, "N", "C", [], tj.Terv(()))
