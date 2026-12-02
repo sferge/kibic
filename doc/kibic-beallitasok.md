@@ -111,3 +111,9 @@ Sürgetés (`/v1/bridge/urge`, `expedite`): a tervműhelyes `/play` (`KIBIC_PLAY
 | `KIBIC_TERV_ELSO_VILAG` | 120 | A hosszú első terv legfeljebb ennyi világon értékel (a többi tervnél `KIBIC_TERVMUHELY_VILAG`, 60). |
 
 Indítás: `python -m kibic.cli.szolgaltatas --port 9050 --play-terv be --regi-tervezo ki --elso-terv-s 150`
+
+## Párhuzamos tervezés (2026-12-02)
+
+| Változó | Alap | Jelentés |
+|---|---|---|
+| `KIBIC_TERV_FOLYAMATOK` | a magok fele, legfeljebb 16 | A tervműhely ennyi folyamatban értékeli a jelölt terveket a világokon. Egy feladat egy világ az összes jelölttel. Az eredmény ugyanaz, mint egy szálon, csak gyorsabban. 1 = kikapcsolva. A folyamatok kérésenként indulnak, és a kérés végén, a határidőnél vagy sürgetésre mindig leállnak; a háttérben nem maradnak. |

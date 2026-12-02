@@ -704,8 +704,11 @@ def utes_dontes(h: Helyzet, vl, tar, cel: int, keret_s: float, jeloltek: list,
 def _dd_fv(dd_zar):
     from ..solver import dds
 
+    from ..motor import tervkonyvelo as _tk
+
     def fv(lo, jatszott, k):
-        if dd_zar is None or dds.parhuzamos():
+        # (a forkolt értékelő folyamatban a szülő zára foglalt maradhatott: ott nem kell)
+        if dd_zar is None or dds.parhuzamos() or _tk.PAR_GYEREK:
             return dds.lap_elemzes(lo, jatszott, k)
         with dd_zar:
             return dds.lap_elemzes(lo, jatszott, k)

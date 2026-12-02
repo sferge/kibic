@@ -24,6 +24,7 @@ próbája.
 """
 from __future__ import annotations
 
+import os
 import math
 
 from dataclasses import dataclass, field
@@ -2605,6 +2606,49 @@ def ertekel(tervek: list[KTerv], vilagok: list, felvevo: str, kontraktus, lejats
     return ki
 
 
+# PARHUZAMOS_TERV (2026-12-02): a tervek értékelése a világokon több folyamatban.
+# `KIBIC_TERV_FOLYAMATOK` (alap: a magok fele, legfeljebb 16; 1 = ki). A folyamatok a
+# kérés szálából forkolódnak; a hívás végén (vagy megálláskor) mindig leállnak.
+_PAR_TAR: dict = {}
+PAR_GYEREK = False
+# a többszálú folyamat forkjára a Python figyelmeztet: a gyerekben a szülő zárait
+# újakra cseréljük (_par_init), a DDS-zárat ott nem használjuk
+import warnings as _warnings
+_warnings.filterwarnings("ignore", message=r".*use of fork\(\) may lead to deadlocks.*",
+                         category=DeprecationWarning)
+
+
+def _par_folyamatok(vilag_db: int, terv_db: int) -> int:
+    n = os.getenv("KIBIC_TERV_FOLYAMATOK")
+    alap = max(1, min(16, (os.cpu_count() or 2) // 2))
+    p = max(1, int(n)) if n else alap
+    if vilag_db < 2 or vilag_db * terv_db < 4:
+        return 1
+    return min(p, vilag_db)
+
+
+def _par_init():
+    """A forkolt folyamatban a szülő zárai lehetnek foglaltak (más szál tartotta őket a
+    fork pillanatában): újakat kapnak."""
+    import threading
+    from ..solver import dds
+    global PAR_GYEREK
+    PAR_GYEREK = True                            # a gyerek egyszálú: a szülő DDS-zára nem kell
+    dds.ZAR = threading.RLock()
+    if hasattr(dds, "_KESZLET_ZAR"):
+        dds._KESZLET_ZAR = threading.Lock()
+
+
+def _par_vilag(kulcs: int, i: int):
+    ts, vilagok, felvevo, adu, lejatszott, dd_tar, cel, utes_dontes, megtart = _PAR_TAR[kulcs]
+    w = vilagok[i]
+
+    def dd_vedo(j):
+        return tj._vedo_lap(dd_tar(i, w, j.lapok))
+    return i, [lejatszik(t, w, felvevo, adu, lejatszott, dd_vedo, cel=cel, utes_dontes=utes_dontes,
+                         megtart=megtart) for t in ts]
+
+
 def ertekel_lepcsos(tervek: list[KTerv], vilagok: list, felvevo: str, adu: str | None,
                     lejatszott: list, dd_tar, cel: int, keret_s: float | None = None,
                     elso: int = 20, legjobb: int = 3, vege: int = 4, t0: float | None = None,
@@ -2637,9 +2681,14 @@ def ertekel_lepcsos(tervek: list[KTerv], vilagok: list, felvevo: str, adu: str |
         # `allj()`: külső megállító (az MB sürgetése, /urge expedite) — mint a határidő
         return (hatar is not None and time.time() > hatar) or (allj is not None and allj())
 
-    def futtat(ts, idx, also: int = 0):
+    def futtat(ts, idx, also: int = 0, megall=None):
+        idx = list(idx)
+        if _par_folyamatok(len(idx), len(ts)) > 1:
+            return _futtat_parhuzamos(ts, idx, also, megall)
         kesz = 0
         for i in idx:
+            if megall is not None and megall():
+                break
             if kesz >= also and lejart():
                 break
             kesz += 1
@@ -2656,6 +2705,44 @@ def ertekel_lepcsos(tervek: list[KTerv], vilagok: list, felvevo: str, adu: str |
                 r.n += 1
                 r.utesek += n
                 r.teljesult += n >= cel
+        return kesz
+
+    def _futtat_parhuzamos(ts, idx, also, megall):
+        """PARHUZAMOS_TERV: a világok több folyamatban (fork); minden feladat egy világ az
+        összes jelölttel, ezért bármely kész világhalmaz egységes minta. A határidő, a
+        sürgetés és az időkeret a szülőben figyelt: megálláskor a folyamatok kilőve."""
+        from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
+        import multiprocessing as mp
+        from . import tervparhuzam as tp
+        kulcs_ = object()
+        _PAR_TAR[id(kulcs_)] = (ts, vilagok, felvevo, adu, lejatszott, dd_tar, cel, utes_dontes, megtart)
+        pool = ProcessPoolExecutor(_par_folyamatok(len(idx), len(ts)), mp_context=mp.get_context("fork"),
+                                   initializer=_par_init)
+        kesz, leallitva = 0, False
+        try:
+            jovok = {pool.submit(_par_vilag, id(kulcs_), i): i for i in idx}
+            fut = set(jovok)
+            while fut:
+                if (kesz >= also and lejart()) or (megall is not None and megall()):
+                    leallitva = True
+                    break
+                vege_, fut = wait(fut, timeout=0.5, return_when=FIRST_COMPLETED)
+                for j in vege_:
+                    i, eredmenyek = j.result()
+                    if utana is not None:
+                        utana(i, vilagok[i])
+                    for t, n in zip(ts, eredmenyek):
+                        r = ered[id(t)]
+                        r.n += 1
+                        r.utesek += n
+                        r.teljesult += n >= cel
+                    kesz += 1
+        finally:
+            _PAR_TAR.pop(id(kulcs_), None)
+            if leallitva:
+                tp._leallit([pool])
+            else:
+                pool.shutdown(wait=True, cancel_futures=True)
         return kesz
 
     def kulcs(r):
@@ -2686,10 +2773,8 @@ def ertekel_lepcsos(tervek: list[KTerv], vilagok: list, felvevo: str, adu: str |
                     del ered[id(t)]
     rang = sorted(ered.values(), key=kulcs)
     elol = [r.terv for r in rang[:vege]]
-    for i in range(n1, len(vilagok)):
-        if keret_s is not None and time.time() - t0 > keret_s or lejart():
-            break
-        futtat(elol, [i])
+    futtat(elol, range(n1, len(vilagok)),
+           megall=lambda: (keret_s is not None and time.time() - t0 > keret_s) or lejart())
     vegso = sorted((ered[id(t)] for t in elol), key=kulcs)
     elol_id = {id(t) for t in elol}
     tobbi = [r for r in rang if id(r.terv) not in elol_id]
