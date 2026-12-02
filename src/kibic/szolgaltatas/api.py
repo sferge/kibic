@@ -29,6 +29,7 @@ from .atjaro import (PROTOKOLL, TAR as _IDEM, AtjaroHiba, Utkozes,
                      bid_dontes, claim_dontes, play_dontes)
 from .dd import DdHiba, dd_elemzes
 from . import surgetes as _surg
+from . import terheles as _terheles
 from .licit import LicitHiba, licit_elemzes
 
 # Titkok. Az ajánlott beállítás EGY érték: KIBIC_SHARED_SECRET = az MB
@@ -290,7 +291,7 @@ def bridge_bid(
     if feladat is not None and not uj:
         return _ugyanaz_mar_fut(feladat, keres)
     try:
-        valasz = bid_dontes(keres, _rendszer_betolto)
+        valasz = _terheles.mert("bid", bid_dontes, keres, _rendszer_betolto)
     except AtjaroHiba as e:
         if feladat is not None:
             feladat.hibas("értelmezhetetlen kérés")
@@ -573,8 +574,8 @@ async def bridge_play(
         return await run_in_threadpool(_ugyanaz_mar_fut, feladat, keres)
     try:
         # a mintavétel és a DD másodpercekig is tarthat: ne az eseményhurkon fusson
-        valasz = await run_in_threadpool(play_dontes, keres, _rendszer_betolto,
-                                         _jelzesek_rendszerhez, _DDS_ZAR, feladat)
+        valasz = await run_in_threadpool(_terheles.mert, "play", play_dontes, keres,
+                                         _rendszer_betolto, _jelzesek_rendszerhez, _DDS_ZAR, feladat)
     except AtjaroHiba as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     _IDEM.ir(idempotency_key, keres, valasz)
@@ -606,9 +607,12 @@ async def bridge_plan(
     kesz = _idempotencia(keres, idempotency_key)
     if kesz is not None:
         return kesz
-    valasz = await run_in_threadpool(plan_valasz, keres, _DDS_ZAR)
-    from .atjaro import naploz
-    naploz(keres, None, _naplo_nelkul_html(valasz), "/v1/bridge/plan")
+    def _plan_mert():
+        v = plan_valasz(keres, _DDS_ZAR)
+        from .atjaro import naploz
+        naploz(keres, None, _naplo_nelkul_html(v), "/v1/bridge/plan")
+        return v
+    valasz = await run_in_threadpool(_terheles.mert, "plan", _plan_mert)
     _IDEM.ir(idempotency_key, keres, valasz)
     return valasz
 
@@ -636,9 +640,12 @@ async def bridge_step(
 
     def tartalek(k):
         return _play_dontes(k, _rendszer_betolto, _jelzesek_rendszerhez, _DDS_ZAR)
-    valasz = await run_in_threadpool(step_valasz, keres, _DDS_ZAR, tartalek)
-    from .atjaro import naploz
-    naploz(keres, None, _naplo_nelkul_html(valasz), "/v1/bridge/step")
+    def _step_mert():
+        v = step_valasz(keres, _DDS_ZAR, tartalek)
+        from .atjaro import naploz
+        naploz(keres, None, _naplo_nelkul_html(v), "/v1/bridge/step")
+        return v
+    valasz = await run_in_threadpool(_terheles.mert, "step", _step_mert)
     _IDEM.ir(idempotency_key, keres, valasz)
     return valasz
 

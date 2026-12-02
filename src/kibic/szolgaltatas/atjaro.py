@@ -405,6 +405,10 @@ def naploz(keres: dict, elemzes: dict | None, valasz: dict, vegpont: str | None 
         sor["request"] = keres          # KIBIC_ATJARO_NAPLO_KERES=1: a visszajátszáshoz
     if elemzes and elemzes.get("shadow"):
         sor["shadow"] = elemzes["shadow"]       # árnyék mód: az új döntéshozók (nem a dróton)
+    from . import terheles
+    terh = terheles.adat()
+    if terh is not None:
+        sor["load"] = terh           # TERHELES_NAPLO: a kérés CPU-ideje és a párhuzamos kérések
     if elemzes:
         sor["kibic"] = {k: elemzes.get(k) for k in
                         ("branch", "call", "source", "candidates",

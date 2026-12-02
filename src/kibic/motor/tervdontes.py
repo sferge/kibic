@@ -46,7 +46,11 @@ def bekapcsolva(keres: dict) -> bool:
 
 # --- határidő: a tervezés külön szálon; ami nem végez időben, a háttérben folytatja ---
 
-_FUTO: dict = {}               # (játszma, lapok száma, ülés) → (szál, esemény, eredmény)
+_FUTO: dict = {}               # (játszma, lapok száma, ülés) → (szál, esemény, eredmény, leállító)
+# HATTER_LEALLITAS: a háttérben folytatott tervezés legfeljebb ennyivel tart tovább a
+# határidőnél, és egyszerre legfeljebb ennyi fut (a többi állásnál a régi lejátszó dönt)
+HATTER_S = float(os.getenv("KIBIC_TERVEZO_HATTER_S", "60"))
+HATTER_MAX = int(os.getenv("KIBIC_TERVEZO_HATTER_MAX", "2"))
 
 
 def dontes_hataridovel(ja, kulcs: str, keret_s: float, megallito=None):
@@ -56,23 +60,37 @@ def dontes_hataridovel(ja, kulcs: str, keret_s: float, megallito=None):
     Ugyanarra a pozícióra (ismételt kérés) nem indul új tervezés."""
     import threading
     import time
+    from . import tervparhuzam as tp
     poz = (kulcs, len(ja.lejatszott), ja.ules)
     futo = _FUTO.get(poz)
     if futo is None:
-        ev, eredmeny = threading.Event(), {}
+        # HATTER_LEALLITAS: ugyanennek a partinak a korábbi állásain futó tervezés már
+        # nem kell — leáll (a folyamataival együtt)
+        for p_, f_ in list(_FUTO.items()):
+            if p_[0] == kulcs and p_ != poz:
+                f_[3].set()
+        if sum(1 for f_ in _FUTO.values() if not f_[3].is_set()) >= HATTER_MAX:
+            return None, False                   # túl sok fut: most a régi lejátszó dönt
+        ev, eredmeny, allj = threading.Event(), {}, threading.Event()
+        hatar = time.time() + max(0.0, keret_s) + HATTER_S
+
+        def megallito():
+            return allj.is_set() or time.time() > hatar
 
         def fut():
+            tp.megallitoval(megallito)
             try:
-                eredmeny["d"] = dontes(ja, kulcs)
+                eredmeny["d"] = dontes(ja, kulcs, megallito=megallito)
             except Exception as e:           # noqa: BLE001 — a hívó dönti el, mi legyen
                 eredmeny["hiba"] = e
             finally:
+                tp.megallitoval(None)
                 ev.set()
                 _FUTO.pop(poz, None)
         szal = threading.Thread(target=fut, daemon=True, name=f"terv:{poz[1]}:{poz[2]}")
-        _FUTO[poz] = futo = (szal, ev, eredmeny)
+        _FUTO[poz] = futo = (szal, ev, eredmeny, allj)
         szal.start()
-    _, ev, eredmeny = futo
+    _, ev, eredmeny, _allj = futo
     vege = time.time() + max(0.0, keret_s)
     while not ev.is_set() and time.time() < vege:
         if megallito is not None and megallito():
