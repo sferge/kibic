@@ -723,6 +723,50 @@ def play_dontes(keres: dict, betolto=None, jelzes_fv=None, dd_zar=None,
 TERVEZO_ARANY = float(os.getenv("KIBIC_TERVEZO_ARANY", "0.45"))
 
 
+def play_tervmuhely_be() -> bool:
+    """PLAY_TERVMUHELY: a /play felvevői lapja a tervműhelyből jön (`KIBIC_PLAY_TERVMUHELY`
+    = 1/igen/be; alapból ki). A szolgáltatás indítója (`python -m kibic.cli.szolgaltatas
+    --play-terv be`) is ezt állítja."""
+    return os.getenv("KIBIC_PLAY_TERVMUHELY", "0").strip().lower() in ("1", "igen", "true", "be", "on")
+
+
+def _muhely_play(keres: dict, allas, start: float, figyelem: list) -> dict | None:
+    """A felvevő (és az asztal) lapja a tervműhely tervéből — ugyanaz, mint a /step: ha
+    nincs terv a partihoz, most készül (a tervfájl a tervműhely tárába kerül), ha van,
+    a végrehajtó folytatja, és csak akkor tervez újra, ha a terv borult. Ha a tervnek
+    nincs lapja (vagy hiba van), None: a régi lejátszó dönt."""
+    if allas.vedo or not play_tervmuhely_be():
+        return None
+    try:
+        from .tervmuhely import step_valasz
+        v = step_valasz(keres, None, None)
+    except Exception as e:                       # noqa: BLE001 — a régi lejátszó a tartalék
+        figyelem.append(f"tervműhely: {type(e).__name__}: {e}"[:200])
+        return None
+    lap = (v.get("action") or {}).get("card")
+    if not lap or lap not in allas.legalis.values():
+        figyelem.append(f"tervműhely: {(v.get('summary') or v.get('status') or '')[:160]} (a régi lejátszó dönt)")
+        return None
+    terv = v.get("plan") or {}
+    kibic = {"plan": terv.get("name"), "chance": terv.get("probability"),
+             "plan_id": v.get("plan_id"), "plan_revision": v.get("plan_revision"),
+             "replan_reason": v.get("replan_reason")}
+    claim = ((v.get("meta") or {}).get("kibic") or {}).get("claim")
+    if claim:
+        kibic["claim"] = claim
+    meta = {"source": "model", "pipeline": "kibic_tervmuhely",
+            "elapsed_ms": int((time.time() - start) * 1000),
+            "fallback_reason": None, "kibic": kibic}
+    if figyelem:
+        meta["kibic"]["warnings"] = list(figyelem)
+    nev = terv.get("name")
+    magyarazat = (f"Terv: {nev} ({100 * (terv.get('probability') or 0):.0f}%). " if nev else "") + \
+        (v.get("summary") or "")
+    valasz = _valasz(keres, "play", {"card": lap}, magyarazat, terv.get("probability"), meta)
+    naploz(keres, None, valasz)
+    return valasz
+
+
 def _terv_play(keres: dict, allas, start: float, feladat, figyelem: list) -> dict | None:
     """A felvevő tervező lapja (motor/tervdontes.py), ha be van kapcsolva és ad
     lapot; különben None (a régi lejátszó dönt). A sürgetés a tervezés lépcsői
@@ -802,6 +846,12 @@ def _play_dontes(keres: dict, betolto=None, jelzes_fv=None, dd_zar=None,
     if eldobott:
         figyelem.append(f"nem látható kezek figyelmen kívül: {','.join(eldobott)}")
 
+    # PLAY_TERVMUHELY: a felvevő lapja a tervműhely terve szerint (mint a /step)
+    muhely_valasz = _muhely_play(keres, allas, start, figyelem)
+    if muhely_valasz is not None:
+        if feladat is not None:
+            feladat.kesz(muhely_valasz)
+        return muhely_valasz
     # a sémákból dolgozó felvevő tervező (KIBIC_TERVEZO / KIBIC_TERVEZO_PROFILOK)
     terv_valasz = _terv_play(keres, allas, start, feladat, figyelem)
     if terv_valasz is not None:

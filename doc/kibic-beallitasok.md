@@ -82,3 +82,17 @@ Ellenőrzés: a kibic naplójában (`KIBIC_ATJARO_NAPLO`) minden válasznál ott
 | `KIBIC_TERVEZO_HATTER_MAX` | 2 | Egyszerre legfeljebb ennyi háttértervezés fut. Ha több kellene, a régi lejátszó dönt. Ugyanannak a partinak az új állása a régi állás tervezését leállítja. |
 
 A naplósor `load` mezője (minden döntésnél): `wall_ms`, `cpu_ms` (a kérés saját CPU-ideje), `inflight_start`, `inflight_max` (hány kérés futott egyszerre), `loadavg1`, `cpus`. Ha a `wall_ms` sokkal nagyobb a `cpu_ms`-nél, a kérés várt, nem számolt.
+
+## A /play felvevői lapja a tervműhelyből (2026-12-02)
+
+| Változó | Alap | Jelentés |
+|---|---|---|
+| `KIBIC_PLAY_TERVMUHELY` | 0 | 1 (be): a /play felvevői és asztali lapja a tervműhely terve szerint, mint a /step. Ha a partihoz nincs terv, az első felvevői lapnál készül, és a tervműhely tárába kerül (`~/.cache/kibic/tervmuhely`). Ha a tervnek nincs lapja, a régi lejátszó dönt. A naplóban `pipeline: kibic_tervmuhely`. |
+
+Indítás parancssori kapcsolóval (a meglévő környezeti változót felülírja):
+
+```
+python -m kibic.cli.szolgaltatas --port 9050 --play-terv be --regi-tervezo ki
+```
+
+A `--regi-tervezo ki` a régi felvevő tervezőt (`KIBIC_TERVEZO`, `KIBIC_TERVEZO_PROFILOK`) kapcsolja ki.

@@ -1,0 +1,42 @@
+"""PLAY_TERVMUHELY (2026-12-02): a /play felvevői lapja a tervműhely tervéből.
+
+Saját lapok (tests/adat_play_tervmuhely.json): 4♠ Délről, Nyugat szingli kárót indul,
+az asztalon ♦K6. A régi tervező itt kiengedett (♦6, aztán Dél ♦2); a tervműhely terve
+szerint a ♦K üt, vagy a ♦6 után Dél a ♦Á-val.
+"""
+import json
+import pathlib
+
+from kibic.szolgaltatas import atjaro, tervmuhely as tm
+
+KERES = json.loads((pathlib.Path(__file__).parent / "adat_play_tervmuhely.json").read_text())
+
+
+def test_play_a_tervmuhelybol(monkeypatch, tmp_path):
+    monkeypatch.setattr(tm, "TAR", tmp_path)
+    monkeypatch.setattr(tm, "SZABALY_HATARIDO", False)
+    monkeypatch.setenv("KIBIC_PLAY_TERVMUHELY", "1")
+    monkeypatch.setenv("KIBIC_TERVEZO", "0")
+    v = atjaro._play_dontes(dict(KERES))
+    assert v["meta"]["pipeline"] == "kibic_tervmuhely", v
+    assert v["action"]["card"] in ("DK", "D6"), v
+    if v["action"]["card"] == "D6":
+        k = json.loads(json.dumps(KERES))
+        k["request_id"] = "teszt-play-terv:2"
+        k["history"]["play"] += [{"seat": "N", "card": "D6"}, {"seat": "E", "card": "D8"}]
+        k["state"]["current_trick"] = list(k["history"]["play"])
+        k["state"]["current_seat"] = "S"
+        k["actor"]["acting_for_seat"] = "S"
+        k["state"]["visible_hands"]["N"].remove("D6")
+        k["legal_actions"]["cards"] = ["DA", "D5", "D4", "D3", "D2"]
+        v2 = atjaro._play_dontes(k)
+        assert v2["meta"]["pipeline"] == "kibic_tervmuhely" and v2["action"]["card"] == "DA", v2
+    assert v["meta"]["kibic"]["plan"]
+    assert list(tmp_path.glob("*.json")), "a terv a tervműhely tárába kerül"
+
+
+def test_kikapcsolva_a_regi_ut(monkeypatch):
+    monkeypatch.setenv("KIBIC_PLAY_TERVMUHELY", "0")
+    assert not atjaro.play_tervmuhely_be()
+    monkeypatch.setenv("KIBIC_PLAY_TERVMUHELY", "be")
+    assert atjaro.play_tervmuhely_be()
