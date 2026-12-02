@@ -117,6 +117,7 @@ Indítás: `python -m kibic.cli.szolgaltatas --port 9050 --play-terv be --regi-t
 | Változó | Alap | Jelentés |
 |---|---|---|
 | `KIBIC_TERV_FOLYAMATOK` | a magok fele, legfeljebb 16 | A tervműhely ennyi folyamatban értékeli a jelölt terveket a világokon. Egy feladat egy világ az összes jelölttel. Az eredmény ugyanaz, mint egy szálon, csak gyorsabban. 1 = kikapcsolva. A folyamatok kérésenként indulnak, és a kérés végén, a határidőnél vagy sürgetésre mindig leállnak; a háttérben nem maradnak. |
+| `KIBIC_TERV_FOLYAMAT_GB` | 3 | Egy értékelő folyamat becsült memóriaigénye (GB). Egy nehéz színkezelésű leosztásnál (pl. adu-felvétel) egy folyamat 2–3 GB-ot is elérhet; a tervműhely legfeljebb annyi folyamatot indít, amennyi a szabad memóriába belefér (szabad GB / ez az érték). Így a gép nem fut ki a memóriából (OOM), és a folyamatkészlet nem omlik össze. |
 
 ## Vesztőre vesztő az adukontrollért, a dobás ütéspotenciálja (2026-12-02)
 
