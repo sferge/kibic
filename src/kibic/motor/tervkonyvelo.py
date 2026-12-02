@@ -2610,7 +2610,7 @@ def ertekel_lepcsos(tervek: list[KTerv], vilagok: list, felvevo: str, adu: str |
                     elso: int = 20, legjobb: int = 3, vege: int = 4, t0: float | None = None,
                     utana=None, utes_dontes: dict | None = None,
                     megtart: set | None = None, hatar: float | None = None,
-                    min_vilag: int = 4) -> list[Eredmeny]:
+                    min_vilag: int = 4, allj=None) -> list[Eredmeny]:
     """Lépcsős értékelés (a sorrendtervező):
       1. minden jelölt az első `elso` világon;
       2. a `legjobb` tervek sorrendváltozatai (az egységek a kiaduzás előtt / után)
@@ -2634,7 +2634,8 @@ def ertekel_lepcsos(tervek: list[KTerv], vilagok: list, felvevo: str, adu: str |
             sorrend.append(t)
 
     def lejart():
-        return hatar is not None and time.time() > hatar
+        # `allj()`: külső megállító (az MB sürgetése, /urge expedite) — mint a határidő
+        return (hatar is not None and time.time() > hatar) or (allj is not None and allj())
 
     def futtat(ts, idx, also: int = 0):
         kesz = 0

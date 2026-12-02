@@ -167,6 +167,8 @@ class Feladat:
             t = f"Elemzem az állást: eddig {p.get('samples', 0)} lehetséges leosztást néztem meg ({mp} mp)."
             if p.get("leader_confidence") is not None and p.get("samples", 0) >= 6:
                 t += f" A legjobbnak látszó lap a leosztások {round(p['leader_confidence'] * 100)}%-ában a legjobb."
+        elif sz == "tervezes":
+            t = f"Felvevőként a játéktervet készítem ({mp} mp óta); ez a parti elején tovább tart."
         elif sz == "dontes":
             t = "Mindjárt döntök."
         else:

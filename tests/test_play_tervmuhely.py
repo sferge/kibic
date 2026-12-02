@@ -40,3 +40,27 @@ def test_kikapcsolva_a_regi_ut(monkeypatch):
     assert not atjaro.play_tervmuhely_be()
     monkeypatch.setenv("KIBIC_PLAY_TERVMUHELY", "be")
     assert atjaro.play_tervmuhely_be()
+
+
+def test_elso_terv_hosszabb_ido():
+    k = {"deadline_ms": 60000}
+    assert tm._hatarido_s(k, elso=True) > tm._hatarido_s(k) * 1.8
+
+
+def test_surgetes_megallitja_a_tervezest(monkeypatch, tmp_path):
+    """/urge expedite: a tervezés a következő világ előtt megáll, és van lap."""
+    import time
+    from kibic.szolgaltatas.surgetes import Feladat
+    monkeypatch.setattr(tm, "TAR", tmp_path)
+    monkeypatch.setattr(tm, "SZABALY_HATARIDO", False)
+    monkeypatch.setenv("KIBIC_PLAY_TERVMUHELY", "1")
+    monkeypatch.setenv("KIBIC_TERVEZO", "0")
+    f = Feladat("teszt-play-terv:1", "play")
+    f.siess.set()                                # a sürgetés már megjött
+    t = time.time()
+    v = atjaro._play_dontes(dict(KERES), feladat=f)
+    assert v["meta"]["pipeline"] == "kibic_tervmuhely", v
+    assert v["meta"]["kibic"].get("stopped") == "SURGETES"
+    assert v["action"]["card"] in ("DK", "D6")
+    assert time.time() - t < 20
+    assert tm._megallito() is None

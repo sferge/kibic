@@ -730,19 +730,25 @@ def play_tervmuhely_be() -> bool:
     return os.getenv("KIBIC_PLAY_TERVMUHELY", "0").strip().lower() in ("1", "igen", "true", "be", "on")
 
 
-def _muhely_play(keres: dict, allas, start: float, figyelem: list) -> dict | None:
+def _muhely_play(keres: dict, allas, start: float, figyelem: list, feladat=None) -> dict | None:
     """A felvevő (és az asztal) lapja a tervműhely tervéből — ugyanaz, mint a /step: ha
     nincs terv a partihoz, most készül (a tervfájl a tervműhely tárába kerül), ha van,
     a végrehajtó folytatja, és csak akkor tervez újra, ha a terv borult. Ha a tervnek
     nincs lapja (vagy hiba van), None: a régi lejátszó dönt."""
     if allas.vedo or not play_tervmuhely_be():
         return None
+    from . import tervmuhely as tm
+    if feladat is not None:
+        feladat.szakaszba("tervezes")
+    # sürgetésre (/urge expedite) a tervezés a következő világ előtt megáll
+    tm.megallitoval(feladat.megallito if feladat is not None else None)
     try:
-        from .tervmuhely import step_valasz
-        v = step_valasz(keres, None, None)
+        v = tm.step_valasz(keres, None, None)
     except Exception as e:                       # noqa: BLE001 — a régi lejátszó a tartalék
         figyelem.append(f"tervműhely: {type(e).__name__}: {e}"[:200])
         return None
+    finally:
+        tm.megallitoval(None)
     lap = (v.get("action") or {}).get("card")
     if not lap or lap not in allas.legalis.values():
         figyelem.append(f"tervműhely: {(v.get('summary') or v.get('status') or '')[:160]} (a régi lejátszó dönt)")
@@ -754,6 +760,8 @@ def _muhely_play(keres: dict, allas, start: float, figyelem: list) -> dict | Non
     claim = ((v.get("meta") or {}).get("kibic") or {}).get("claim")
     if claim:
         kibic["claim"] = claim
+    if feladat is not None and feladat.siess.is_set():
+        kibic["stopped"] = "SURGETES"
     meta = {"source": "model", "pipeline": "kibic_tervmuhely",
             "elapsed_ms": int((time.time() - start) * 1000),
             "fallback_reason": None, "kibic": kibic}
@@ -847,7 +855,7 @@ def _play_dontes(keres: dict, betolto=None, jelzes_fv=None, dd_zar=None,
         figyelem.append(f"nem látható kezek figyelmen kívül: {','.join(eldobott)}")
 
     # PLAY_TERVMUHELY: a felvevő lapja a tervműhely terve szerint (mint a /step)
-    muhely_valasz = _muhely_play(keres, allas, start, figyelem)
+    muhely_valasz = _muhely_play(keres, allas, start, figyelem, feladat)
     if muhely_valasz is not None:
         if feladat is not None:
             feladat.kesz(muhely_valasz)

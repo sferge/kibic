@@ -96,3 +96,11 @@ python -m kibic.cli.szolgaltatas --port 9050 --play-terv be --regi-tervezo ki
 ```
 
 A `--regi-tervezo ki` a régi felvevő tervezőt (`KIBIC_TERVEZO`, `KIBIC_TERVEZO_PROFILOK`) kapcsolja ki.
+
+## Az első terv ideje és a sürgetés (2026-12-02)
+
+| Változó | Alap | Jelentés |
+|---|---|---|
+| `KIBIC_TERV_ELSO_ARANY` | 0.85 | A parti első tervére (az indulás utáni első felvevői lapnál) a `deadline_ms` ekkora része jut. A többi tervre a `KIBIC_TERVMUHELY_ARANY` (0.45) érvényes. 60 s-os határidőnél ez 51 s a 27 s helyett. |
+
+Sürgetés (`/v1/bridge/urge`, `expedite`): a tervműhelyes `/play` (`KIBIC_PLAY_TERVMUHELY=1`) a következő világ előtt megáll, és az eddig értékelt jelöltek legjobbjának lapja megy ki (`meta.kibic.stopped: "SURGETES"`). A `status` válasz szövege: „Felvevőként a játéktervet készítem…”.
