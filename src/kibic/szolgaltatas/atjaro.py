@@ -741,7 +741,7 @@ def _muhely_play(keres: dict, allas, start: float, figyelem: list, feladat=None)
     if feladat is not None:
         feladat.szakaszba("tervezes")
     # sürgetésre (/urge expedite) a tervezés a következő világ előtt megáll
-    tm.megallitoval(feladat.megallito if feladat is not None else None)
+    tm.megallitoval(feladat.megallito if feladat is not None else None, hosszu_elso=True)
     try:
         v = tm.step_valasz(keres, None, None)
     except Exception as e:                       # noqa: BLE001 — a régi lejátszó a tartalék

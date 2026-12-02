@@ -104,3 +104,10 @@ A `--regi-tervezo ki` a régi felvevő tervezőt (`KIBIC_TERVEZO`, `KIBIC_TERVEZ
 | `KIBIC_TERV_ELSO_ARANY` | 0.85 | A parti első tervére (az indulás utáni első felvevői lapnál) a `deadline_ms` ekkora része jut. A többi tervre a `KIBIC_TERVMUHELY_ARANY` (0.45) érvényes. 60 s-os határidőnél ez 51 s a 27 s helyett. |
 
 Sürgetés (`/v1/bridge/urge`, `expedite`): a tervműhelyes `/play` (`KIBIC_PLAY_TERVMUHELY=1`) a következő világ előtt megáll, és az eddig értékelt jelöltek legjobbjának lapja megy ki (`meta.kibic.stopped: "SURGETES"`). A `status` válasz szövege: „Felvevőként a játéktervet készítem…”.
+
+| Változó | Alap | Jelentés |
+|---|---|---|
+| `KIBIC_TERV_ELSO_MAX_S` | 0 (ki) | Az MB 2026-12-02-i változásához: az indulás utáni első AI-felvevői döntésnél az MB a „még dolgozom” (`/urge` `status` → `working`) válaszra 30 s türelmi időt ad, a kérés kezdetétől legfeljebb 3 percig, akkor is, ha az eredeti HTTP-kérés közben lejárt. Ha a változó > 0, a tervműhelyes `/play` első terve legfeljebb ennyi másodpercig tarthat. Ajánlott: 150, így marad tartalék a 3 perces felső határ előtt. A terv magától véget ér, ha minden világot értékelt; nem tölti ki feltétlenül az időt. |
+| `KIBIC_TERV_ELSO_VILAG` | 120 | A hosszú első terv legfeljebb ennyi világon értékel (a többi tervnél `KIBIC_TERVMUHELY_VILAG`, 60). |
+
+Indítás: `python -m kibic.cli.szolgaltatas --port 9050 --play-terv be --regi-tervezo ki --elso-terv-s 150`

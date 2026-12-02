@@ -64,3 +64,23 @@ def test_surgetes_megallitja_a_tervezest(monkeypatch, tmp_path):
     assert v["action"]["card"] in ("DK", "D6")
     assert time.time() - t < 20
     assert tm._megallito() is None
+
+
+def test_hosszu_elso_terv_tobb_vilagon(monkeypatch, tmp_path):
+    """ELSO_TERV_HOSSZU: a /play első tervénél több idő és több világ (az MB türelmi ideje)."""
+    monkeypatch.setattr(tm, "TAR", tmp_path)
+    monkeypatch.setattr(tm, "ELSO_MAX_S", 150.0)
+    monkeypatch.setattr(tm, "ELSO_VILAG", 30)
+    monkeypatch.setattr(tm, "VILAG", 10)
+    monkeypatch.setenv("KIBIC_PLAY_TERVMUHELY", "1")
+    monkeypatch.setenv("KIBIC_TERVEZO", "0")
+    hivasok = []
+    eredeti = tm.tervez
+
+    def figyelt(h, dd_fv, hatarido_s, **kw):
+        hivasok.append((hatarido_s, kw.get("vilag_db")))
+        return eredeti(h, dd_fv, hatarido_s, **kw)
+    monkeypatch.setattr(tm, "tervez", figyelt)
+    v = atjaro._play_dontes(dict(KERES))
+    assert v["meta"]["pipeline"] == "kibic_tervmuhely"
+    assert hivasok[0] == (150.0, 30)

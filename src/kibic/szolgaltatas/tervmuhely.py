@@ -60,10 +60,17 @@ ELSO_ARANY = float(os.getenv("KIBIC_TERV_ELSO_ARANY", "0.85"))
 # A sürgetés (/urge expedite) megállítója a folyó kérés szálán: a tervezés a következő
 # világ előtt megáll, az eddig értékelt jelöltek legjobbja a terv.
 _SZAL = threading.local()
+# ELSO_TERV_HOSSZU (2026-12-02, MB): az indulás utáni első AI-felvevői döntésnél az MB a
+# sürgetésre adott „még dolgozom” válaszra 30 s-ot ad, a kérés kezdetétől legfeljebb 3
+# percig — akkor is, ha az eredeti HTTP-kérés közben lejárt. Ilyenkor (csak a /play
+# tervműhelyes útján) az első terv legfeljebb ennyi ideig tarthat (0 = ki), több világon.
+ELSO_MAX_S = float(os.getenv("KIBIC_TERV_ELSO_MAX_S", "0"))
+ELSO_VILAG = int(os.getenv("KIBIC_TERV_ELSO_VILAG", "120"))
 
 
-def megallitoval(megallito) -> None:
+def megallitoval(megallito, hosszu_elso: bool = False) -> None:
     _SZAL.megallito = megallito
+    _SZAL.hosszu_elso = hosszu_elso
 
 
 def _megallito():
@@ -932,7 +939,10 @@ def _uj_terv(keres: dict, h: Helyzet, kulcs: tuple, dd_zar, ok: str,
     regi_egysegek = [[p.sema.azon, p.szin] for p in elozo.terv.lepesek] if elozo is not None else None
     with _ZAR:
         elso = betolt(kulcs, h) is None          # ELSO_TERV: a parti első terve
-    rek = tervez(h, _dd_fv(dd_zar), _hatarido_s(keres, elso), elozo=regi_egysegek)
+    hosszu = elso and ELSO_MAX_S > 0 and getattr(_SZAL, "hosszu_elso", False)
+    hat = max(_hatarido_s(keres, elso), ELSO_MAX_S) if hosszu else _hatarido_s(keres, elso)
+    rek = tervez(h, _dd_fv(dd_zar), hat, elozo=regi_egysegek,
+                 vilag_db=max(VILAG, ELSO_VILAG) if hosszu else None)
     rek.felbe = SZABALY_FELBE and len(h.lejatszott) % 4 != 0 and ok.startswith(("kimutatás", "eltérés"))
     with _ZAR:
         regi = betolt(kulcs, h)

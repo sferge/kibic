@@ -11,6 +11,9 @@ változóból jön (az .env-ből vagy a shellből).
     --regi-tervezo be|ki
                         KIBIC_TERVEZO: a régi felvevő tervező (tervdontes) minden
                         profilnál; „ki” esetén a KIBIC_TERVEZO_PROFILOK is üres lesz
+    --elso-terv-s N     KIBIC_TERV_ELSO_MAX_S: az indulás utáni első felvevői döntésnél a
+                        terv legfeljebb N mp-ig tarthat (az MB „még dolgozom” türelmi ideje
+                        mellett, 3 perces felső határig; 0 = ki)
     --reload            fejlesztéshez (éles játékhoz nem ajánlott)
 """
 from __future__ import annotations
@@ -29,6 +32,7 @@ def main(argv=None) -> None:
     a.add_argument("--port", type=int, default=9050)
     a.add_argument("--play-terv", choices=["be", "ki"], default=None)
     a.add_argument("--regi-tervezo", choices=["be", "ki"], default=None)
+    a.add_argument("--elso-terv-s", type=float, default=None)
     a.add_argument("--reload", action="store_true")
     m = a.parse_args(argv)
     if m.play_terv is not None:
@@ -37,6 +41,9 @@ def main(argv=None) -> None:
         os.environ["KIBIC_TERVEZO"] = "1" if _be(m.regi_tervezo) else "0"
         if not _be(m.regi_tervezo):
             os.environ["KIBIC_TERVEZO_PROFILOK"] = ""
+    if m.elso_terv_s is not None:
+        os.environ["KIBIC_TERV_ELSO_MAX_S"] = str(m.elso_terv_s)
+    print(f"kibic: első terv legfeljebb {os.getenv('KIBIC_TERV_ELSO_MAX_S', '0')} mp", flush=True)
     print(f"kibic: port {m.port}; /play tervműhely: "
           f"{'BE' if _be(os.getenv('KIBIC_PLAY_TERVMUHELY', '0')) else 'ki'}; régi tervező: "
           f"{'BE' if _be(os.getenv('KIBIC_TERVEZO', '0')) else 'ki'}"
