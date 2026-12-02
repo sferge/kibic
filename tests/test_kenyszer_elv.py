@@ -99,9 +99,10 @@ def test_forszpassz_csak_kenyszer_helyzetben(elv):
     assert "Kényszerítő" in v["explanation"]
 
 
-def test_a_regi_rendszert_nem_erinti(regi):
-    # a MOHA_STAND nem hivatkozik az új elvekre
-    assert not [s for s in regi.sorok if s.rendszer_kod in ("KENYSZER", "FORSZPASSZ_KIBIC")]
+def test_a_kibic_standbol_oroklodik(regi):
+    # 2026-12-02 óta a KIBIC_STAND hivatkozik rájuk, a MOHA_STAND onnan örökli
+    kodok = {s.rendszer_kod for s in regi.sorok}
+    assert {"KENYSZER", "FORSZPASSZ_KIBIC"} <= kodok
 
 
 def test_help_passz_egy_helyen(elv):
