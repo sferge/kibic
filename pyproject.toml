@@ -11,6 +11,7 @@ dependencies = ["pymysql>=1.1"]
 
 [project.scripts]
 kibic-import = "kibic.impex.importalo:main"
+kibic-lin2pbn = "kibic.cli.lin2pbn:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
