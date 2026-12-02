@@ -54,6 +54,27 @@ from ..motor.tervszamolo import Korlat
 PROTOKOLL = "bridzsrobot.workbench/1.0"       # a tervműhely-válasz alakja (Robiéval azonos)
 VILAG = int(os.getenv("KIBIC_TERVMUHELY_VILAG", "60"))
 ARANY = float(os.getenv("KIBIC_TERVMUHELY_ARANY", "0.45"))
+# ELSO_TERV (2026-12-02, a szerkesztő): a parti első tervére (az indulás után) a játékosok
+# türelmesebbek — a határidő nagyobb része jut rá (a többi lapnál a terv már kész).
+ELSO_ARANY = float(os.getenv("KIBIC_TERV_ELSO_ARANY", "0.85"))
+# A sürgetés (/urge expedite) megállítója a folyó kérés szálán: a tervezés a következő
+# világ előtt megáll, az eddig értékelt jelöltek legjobbja a terv.
+_SZAL = threading.local()
+# ELSO_TERV_HOSSZU (2026-12-02, MB): az indulás utáni első AI-felvevői döntésnél az MB a
+# sürgetésre adott „még dolgozom” válaszra 30 s-ot ad, a kérés kezdetétől legfeljebb 3
+# percig — akkor is, ha az eredeti HTTP-kérés közben lejárt. Ilyenkor (csak a /play
+# tervműhelyes útján) az első terv legfeljebb ennyi ideig tarthat (0 = ki), több világon.
+ELSO_MAX_S = float(os.getenv("KIBIC_TERV_ELSO_MAX_S", "0"))
+ELSO_VILAG = int(os.getenv("KIBIC_TERV_ELSO_VILAG", "120"))
+
+
+def megallitoval(megallito, hosszu_elso: bool = False) -> None:
+    _SZAL.megallito = megallito
+    _SZAL.hosszu_elso = hosszu_elso
+
+
+def _megallito():
+    return getattr(_SZAL, "megallito", None)
 # HATARIDO_OR (általános szabály): a tervezés kemény határideje — a határidő után nem
 # kezdünk új világot vagy változatot, az eddig értékelt jelöltek legjobbja a terv.
 SZABALY_HATARIDO = os.getenv("KIBIC_K_HATARIDO", "1") != "0"
@@ -546,7 +567,7 @@ def tervez(h: Helyzet, dd_fv, hatarido_s: float, vilag_db: int | None = None,
     lapdontes = SZABALY_HIVASRA and len(h.lejatszott) % 4 != 0
     hatar = t0 + hatarido_s * (UTES_IDO_ARANY if lapdontes else 1.0) if SZABALY_HATARIDO else None
     ered = ertekel_lepcsos(tervek, vl, h.felvevo, h.adu, h.lejatszott, tar, cel, keret_s=keret,
-                           t0=t0, utana=dd_felso, hatar=hatar)
+                           t0=t0, utana=dd_felso, hatar=hatar, allj=_megallito())
     hasznalt = max((r.n for r in ered), default=0)
     dd_tel = dd["tel"]
     if elozo is not None:
@@ -647,8 +668,10 @@ def utes_dontes(h: Helyzet, vl, tar, cel: int, keret_s: float, jeloltek: list,
     if hatar is not None and t1 > hatar:
         return None                              # HATARIDO_OR: nincs idő a lapdöntésre
     urites()
+    if _megallito() is not None and _megallito()():
+        return None                              # sürgetés: nincs idő a lapdöntésre
     alap = ertekel_lepcsos(jeloltek, vln, h.felvevo, h.adu, h.lejatszott, tar, cel, elso=n,
-                           hatar=hatar, min_vilag=0)
+                           hatar=hatar, min_vilag=0, allj=_megallito())
     if not alap or not alap[0].n:
         return None
     n = alap[0].n                                # (a határidő az alapot is csonkíthatja)
@@ -660,8 +683,11 @@ def utes_dontes(h: Helyzet, vl, tar, cel: int, keret_s: float, jeloltek: list,
         if hatar is not None and time.time() > hatar:
             break                                # HATARIDO_OR: a sémák változatai is
         urites()                                 # az elemzők memóriája változatról változatra tiszta
+        if _megallito() is not None and _megallito()():
+            break
         er = ertekel_lepcsos(jeloltek, vln[:n], h.felvevo, h.adu, h.lejatszott, tar, cel, elso=n,
-                             utes_dontes=d, megtart=megtart, hatar=hatar, min_vilag=0)
+                             utes_dontes=d, megtart=megtart, hatar=hatar, min_vilag=0,
+                             allj=_megallito())
         if not er or er[0].n < n:
             continue                             # csonka minta: nem vethető össze az alappal
         if legjobb is None or er[0].teljesult > legjobb[2][0].teljesult:
@@ -686,8 +712,8 @@ def _dd_fv(dd_zar):
     return fv
 
 
-def _hatarido_s(keres: dict) -> float:
-    return int(keres.get("deadline_ms") or 60000) / 1000 * ARANY
+def _hatarido_s(keres: dict, elso: bool = False) -> float:
+    return int(keres.get("deadline_ms") or 60000) / 1000 * (ELSO_ARANY if elso else ARANY)
 
 
 # --- a végrehajtó a mostani állásig ----------------------------------------------------
@@ -911,7 +937,12 @@ def _egysegek_html(terv: KTerv, v: Vegrehajto | None = None) -> str:
 def _uj_terv(keres: dict, h: Helyzet, kulcs: tuple, dd_zar, ok: str,
              elozo: Rekord | None = None) -> Rekord:
     regi_egysegek = [[p.sema.azon, p.szin] for p in elozo.terv.lepesek] if elozo is not None else None
-    rek = tervez(h, _dd_fv(dd_zar), _hatarido_s(keres), elozo=regi_egysegek)
+    with _ZAR:
+        elso = betolt(kulcs, h) is None          # ELSO_TERV: a parti első terve
+    hosszu = elso and ELSO_MAX_S > 0 and getattr(_SZAL, "hosszu_elso", False)
+    hat = max(_hatarido_s(keres, elso), ELSO_MAX_S) if hosszu else _hatarido_s(keres, elso)
+    rek = tervez(h, _dd_fv(dd_zar), hat, elozo=regi_egysegek,
+                 vilag_db=max(VILAG, ELSO_VILAG) if hosszu else None)
     rek.felbe = SZABALY_FELBE and len(h.lejatszott) % 4 != 0 and ok.startswith(("kimutatás", "eltérés"))
     with _ZAR:
         regi = betolt(kulcs, h)

@@ -40,3 +40,47 @@ def test_kikapcsolva_a_regi_ut(monkeypatch):
     assert not atjaro.play_tervmuhely_be()
     monkeypatch.setenv("KIBIC_PLAY_TERVMUHELY", "be")
     assert atjaro.play_tervmuhely_be()
+
+
+def test_elso_terv_hosszabb_ido():
+    k = {"deadline_ms": 60000}
+    assert tm._hatarido_s(k, elso=True) > tm._hatarido_s(k) * 1.8
+
+
+def test_surgetes_megallitja_a_tervezest(monkeypatch, tmp_path):
+    """/urge expedite: a tervezés a következő világ előtt megáll, és van lap."""
+    import time
+    from kibic.szolgaltatas.surgetes import Feladat
+    monkeypatch.setattr(tm, "TAR", tmp_path)
+    monkeypatch.setattr(tm, "SZABALY_HATARIDO", False)
+    monkeypatch.setenv("KIBIC_PLAY_TERVMUHELY", "1")
+    monkeypatch.setenv("KIBIC_TERVEZO", "0")
+    f = Feladat("teszt-play-terv:1", "play")
+    f.siess.set()                                # a sürgetés már megjött
+    t = time.time()
+    v = atjaro._play_dontes(dict(KERES), feladat=f)
+    assert v["meta"]["pipeline"] == "kibic_tervmuhely", v
+    assert v["meta"]["kibic"].get("stopped") == "SURGETES"
+    assert v["action"]["card"] in ("DK", "D6")
+    assert time.time() - t < 20
+    assert tm._megallito() is None
+
+
+def test_hosszu_elso_terv_tobb_vilagon(monkeypatch, tmp_path):
+    """ELSO_TERV_HOSSZU: a /play első tervénél több idő és több világ (az MB türelmi ideje)."""
+    monkeypatch.setattr(tm, "TAR", tmp_path)
+    monkeypatch.setattr(tm, "ELSO_MAX_S", 150.0)
+    monkeypatch.setattr(tm, "ELSO_VILAG", 30)
+    monkeypatch.setattr(tm, "VILAG", 10)
+    monkeypatch.setenv("KIBIC_PLAY_TERVMUHELY", "1")
+    monkeypatch.setenv("KIBIC_TERVEZO", "0")
+    hivasok = []
+    eredeti = tm.tervez
+
+    def figyelt(h, dd_fv, hatarido_s, **kw):
+        hivasok.append((hatarido_s, kw.get("vilag_db")))
+        return eredeti(h, dd_fv, hatarido_s, **kw)
+    monkeypatch.setattr(tm, "tervez", figyelt)
+    v = atjaro._play_dontes(dict(KERES))
+    assert v["meta"]["pipeline"] == "kibic_tervmuhely"
+    assert hivasok[0] == (150.0, 30)
