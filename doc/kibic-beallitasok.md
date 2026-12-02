@@ -117,3 +117,10 @@ Indítás: `python -m kibic.cli.szolgaltatas --port 9050 --play-terv be --regi-t
 | Változó | Alap | Jelentés |
 |---|---|---|
 | `KIBIC_TERV_FOLYAMATOK` | a magok fele, legfeljebb 16 | A tervműhely ennyi folyamatban értékeli a jelölt terveket a világokon. Egy feladat egy világ az összes jelölttel. Az eredmény ugyanaz, mint egy szálon, csak gyorsabban. 1 = kikapcsolva. A folyamatok kérésenként indulnak, és a kérés végén, a határidőnél vagy sürgetésre mindig leállnak; a háttérben nem maradnak. |
+
+## Vesztőre vesztő az adukontrollért, a dobás ütéspotenciálja (2026-12-02)
+
+| Változó | Alap | Jelentés |
+|---|---|---|
+| `KIBIC_K_DOBAS_POTENCIAL` | 1 | A dobás nem viszi el a szín későbbi ütését: a hosszúsági ütést (♣K1097 / ♣ÁD6: a ♣7) és a leendő dobóhely kísérőjét (♦B8: a ♦8, amíg a ♦D kint van). Lapról lapra számolja, mennyit veszít a színe a kint lévő lapok elosztásain, és a legolcsóbbat dobja; ez a terv foglalásai előtt dönt (az adu marad a végére). Csak színfelvételben: szanban a hosszúsági ütéshez beütés is kell, ezt még nem nézi. 0 = a régi sorrend. |
+| `KIBIC_K_VESZTORE_ADU` | 1 | Ha a védők olyan színt hívnak, amelyből a hosszú adus kezünk üres, és a lopás után elveszhet az adukontroll, a tervező lopás helyett egy valódi vesztő dobását is kipróbálja (a VESZTORE_ADU séma). A lépéskérésnél is így tesz; a szimuláció dönt. Ha a dobást választja, a szín további hívásaira is vesztőt dob, amíg az adukontroll veszélyben van. 0 = kikapcsolva. |
