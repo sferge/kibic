@@ -20,6 +20,8 @@ parameterek:
   JATEKUTES_METRIKA: J_KLASSZIKUS
   INDULOERO_KESZLET: NYITAS_ERO
 hivatkozasok:
+  - KENYSZER                    # elv: kényszer alatt nem passzolunk; a gémforsz megszűnése (2026-10-12; a MOHA_STAND_ELV-ből ide, 2026-12-02)
+  - FORSZPASSZ_KIBIC            # elv: kényszerítő passz (2026-10-12; a MOHA_STAND_ELV-ből ide, 2026-12-02)
   - MOHA_1M                     # az alaprendszer ELŐTT: az 1♠/1♥ nyitását felülírja
   - 1TREFF_DUBLO                # az alaprendszer ELŐTT: az 1♣/1♦ nyitását felülírja
   - WALSH                       # az alaprendszer ELŐTT: az 1♣-1♦ választ felülírja
