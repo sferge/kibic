@@ -99,6 +99,8 @@ SZABALY_FELBE = os.getenv("KIBIC_K_FELBE_TERV", "1") != "0"
 # HIVASRA_TETT_LAP (a szerkesztő, 2026-11-22, BM A-12): a védő hívására tett lapunk is a
 # terv része — ha a választás a terv szempontjából számít, a tervek szimulációja dönt
 SZABALY_HIVASRA = os.getenv("KIBIC_K_HIVASRA_TETT_LAP", "1") != "0"
+# VESZTORE_ADU: a lépéskérésnél is mérlegeljük a lopás helyetti vesztődobást
+SZABALY_VESZTORE_ADU = os.getenv("KIBIC_K_VESZTORE_ADU", "1") != "0"
 # HIVASRA_TETT_LAP: a változatokat (a séma döntése, egy-egy lapunk, és a döntés nélküli
 # alap) UGYANAZOKON a világokon, ugyanannyin vetjük össze (2026-11-22: eltérő világszámú
 # becslések összevetése fantom-nyereséget adott), és legalább ennyi világ nyereség kell
@@ -628,7 +630,7 @@ def utes_dontes(h: Helyzet, vl, tar, cel: int, keret_s: float, jeloltek: list,
     legalább `tobblet` és `UTES_MIN_VILAG` világ nyereség. A sémák változatai mindig
     lefutnak, a lapoké az időkeretig. Vissza: (döntés [[index, kéz, lap|KICSI, ok]], név,
     eredmények, megtartott lapok) vagy None."""
-    from ..motor.tervkonyvelo import KICSI
+    from ..motor.tervkonyvelo import DOB, KICSI
     from ..motor.tervsema import hozzatetelek
     from ..motor.tervszinpolitika import urites
     if not h.lejatszott or len(h.lejatszott) % 4 == 0 or not jeloltek or not vl:
@@ -643,6 +645,13 @@ def utes_dontes(h: Helyzet, vl, tar, cel: int, keret_s: float, jeloltek: list,
     if not csak_lapok:
         helyek = _hatralevo_helyeink(h)
         for hz in hozzatetelek(allas, technikak_betoltese()):
+            if hz.teendo == "dob":
+                # VESZTORE_ADU: csak a H kéz dob (a partnerünk a szokásos lapját teszi)
+                H = hz.szerepek.get("H")
+                d = {i: (k, DOB, f"{hz.rovid}: lopás helyett vesztőt dob") for i, k in helyek if k == H}
+                if d:
+                    valtozatok.append((hz.rovid, d, set(hz.megtart)))
+                continue
             ok = f"{hz.rovid}: kiengedés (kicsi)" if hz.teendo == "kicsi" else hz.rovid
             valtozatok.append((hz.rovid, {i: (k, KICSI, ok) for i, k in helyek}, set(hz.megtart)))
     lapok = sorted(h.allas_mb.legalis, key=lambda l: (l.szin, l.rang))
@@ -697,7 +706,7 @@ def utes_dontes(h: Helyzet, vl, tar, cel: int, keret_s: float, jeloltek: list,
     nev, d, er, megtart = legjobb
     if er[0].teljesult - alap[0].teljesult < max(UTES_MIN_VILAG, tobblet * n):
         return None
-    dontes = [[i, k, l if l == KICSI else str(l), ok] for i, (k, l, ok) in sorted(d.items())]
+    dontes = [[i, k, l if l in (KICSI, DOB) else str(l), ok] for i, (k, l, ok) in sorted(d.items())]
     return dontes, nev, er, sorted(str(l) for l in megtart) or None
 
 
@@ -724,14 +733,14 @@ def _hatarido_s(keres: dict, elso: bool = False) -> float:
 def _kenyszer(rek: Rekord) -> dict:
     """A terv döntése a védő hívására tett lapjainkról, a végrehajtó alakjában (a lap
     nélküli bejegyzés: megvizsgálva, a szokásos hozzátevés marad)."""
-    from ..motor.tervkonyvelo import KICSI
+    from ..motor.tervkonyvelo import DOB, KICSI
     ki = {}
     for x in rek.utes_dontes or []:
         i_, u_, l_ = x[0], x[1], x[2]
         if l_ is None:
             continue
         ok = x[3] if len(x) > 3 else None
-        ki[int(i_)] = (u_, KICSI if l_ == KICSI else Lap.parse(l_), ok)
+        ki[int(i_)] = (u_, l_ if l_ in (KICSI, DOB) else Lap.parse(l_), ok)
     return ki
 
 
@@ -742,9 +751,25 @@ def _utes_dontes_kell(rek: Rekord, h: Helyzet, v: Vegrehajto) -> bool:
         return False
     i = len(h.lejatszott)
     t = len(rek.lejatszott)
+    if any(int(x[0]) == i for x in rek.utes_dontes or []):
+        return False
+    if i % 4 and t <= i and SZABALY_VESZTORE_ADU and _lepesnel_hozzatetel(h):
+        # VESZTORE_ADU: a védő hívására a lopás helyett vesztő dobása — a lépéskérésnél is
+        # a szimuláció dönt (a terv korábbi ütésben készült)
+        return True
     if not i % 4 or not t % 4 or t >= i or t // 4 != i // 4:
         return False
-    return not any(int(x[0]) == i for x in rek.utes_dontes or [])
+    return True
+
+
+def _lepesnel_hozzatetel(h: Helyzet) -> bool:
+    """Van-e a folyó ütésben lépéskérésnél is mérlegelendő hozzátevési séma (`dob`)."""
+    from ..motor.tervsema import hozzatetelek
+    try:
+        allas, _ = _allas(h, h.lejatszott)
+        return any(hz.teendo == "dob" for hz in hozzatetelek(allas, technikak_betoltese()))
+    except Exception:                            # noqa: BLE001
+        return False
 
 
 def _lepes_utes_dontes(keres: dict, h: Helyzet, rek: Rekord, dd_zar):

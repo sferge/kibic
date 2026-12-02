@@ -473,3 +473,63 @@ def lehivas_lap(X: frozenset, Y: frozenset, kint: frozenset, ures1: int, ures2: 
     legjobb = max(ert.values())
     c = max((r for r in ert if ert[r] >= legjobb - 1e-9), key=lambda r: r)
     return c, legjobb, ert
+
+
+# --- DOBAS_POTENCIAL (a szerkesztő, 2026-12-02, a 30. parti 3♥) ---------------------------
+# A dobás ne vigye el a szín későbbi ütését: a 8. ütésben az asztal a ♣K1097-ből a ♣7-et
+# dobta (a ♣ ejtés negyedik ütése), a pikkvesztő helyett; a 4. ütésben a ♦B863-ból a ♦8-at
+# (a ♦B kísérőjét: a ♦D alá a ♦B-nek kellett mennie, és nem lett belőle dobóhely). A szín
+# lehetséges ütései (egyenletes elosztás, mindkét kezünkből körönként egy lap, a beütés
+# nem számít): ha egy lap nélkül kevesebb, a lap nem vesztő.
+
+def _potencial(a: list, b: list, v1: list, v2: list) -> int:
+    """Egy elosztáson: körönként, ha a legnagyobb lapunk a védők legnagyobb lapja fölött
+    van, a legolcsóbb ilyen lapunkkal ütünk (a másik kezünk kicsit tesz); ha nem, mindkét
+    kezünk kicsit tesz, és a védő a legolcsóbb fölé menő lapjával üt. A nem ütő védő
+    kicsit tesz. A beütés nem számít. (Listák, növekvő rangok; a függvény elfogyasztja.)"""
+    db = 0
+    while a or b:
+        mi = max(a[-1] if a else -1, b[-1] if b else -1)
+        ok = max(v1[-1] if v1 else -1, v2[-1] if v2 else -1)
+        if mi > ok:
+            r, h = min([(r, 0) for r in a if r > ok] + [(r, 1) for r in b if r > ok])
+            (a if h == 0 else b).remove(r)
+            m = b if h == 0 else a
+            if m:
+                m.pop(0)
+            for v in (v1, v2):
+                if v:
+                    v.pop(0)
+            db += 1
+        else:
+            for m in (a, b):
+                if m:
+                    m.pop(0)
+            ut, mas = (v1, v2) if (v1 and v1[-1] == ok) else (v2, v1)
+            ut.remove(min(r for r in ut if r > mi))
+            if mas:
+                mas.pop(0)
+    return db
+
+
+@_lru_cache(maxsize=65536)
+def szin_potencial(X: tuple, Y: tuple, kint: tuple, n1: int = 0, n2: int = 0) -> float:
+    """A szín várható ütései (DOBAS_POTENCIAL) a kint lévő lapok minden elosztásán (a
+    védők n1, n2 ismeretlen lapja szerint); n1 = n2 = 0: egyenletes elosztás. Rangok."""
+    from .tervfelmeres import _elosztasok
+    if not n1 and not n2:
+        k = sorted(kint, reverse=True)
+        return float(_potencial(sorted(X), sorted(Y), sorted(k[0::2]), sorted(k[1::2])))
+    ossz = jo = 0.0
+    for w, a, b in _elosztasok(sorted(kint, reverse=True), n1, n2):
+        ossz += w
+        jo += w * _potencial(sorted(X), sorted(Y), sorted(a), sorted(b))
+    return jo / ossz if ossz else 0.0
+
+
+def dobas_koltseg(sajat: list, partner: list, kint: list, lap, n1: int = 0, n2: int = 0) -> float:
+    """Hány ütést veszít (várhatóan) a szín, ha a `sajat` kéz `lap`-ját eldobjuk."""
+    X = tuple(sorted(l.rang for l in sajat))
+    Y = tuple(sorted(l.rang for l in partner))
+    K = tuple(sorted(l.rang for l in kint))
+    return szin_potencial(X, Y, K, n1, n2) - szin_potencial(tuple(r for r in X if r != lap.rang), Y, K, n1, n2)

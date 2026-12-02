@@ -548,3 +548,25 @@
   hozzatetel: kicsi
   siker: "True"
   hozam: 0
+
+- technika: VESZTORE_ADU
+  fajta: hozzatevesi
+  nev: "Vesztőre vesztő az adukontrollért: a védő hívására a hosszú adus kéz nem lop, hanem egy valódi vesztőt dob"
+  rovid: "vesztőre vesztő (adukontroll)"
+  # (a szerkesztő, 2026-12-02, a 30. parti 3♥) A védők a színüket hívják, amelyből a
+  # felvevő üres; ha lop, az adui a védőké mellé fogynak, és elveszíti a kontrollt. Ha
+  # helyette egy amúgy is elveszett lapot dob (a pikkvesztőt), a vesztők száma nem nő,
+  # és az adui megmaradnak. Az asztal ♦B-je a ♦Á, K, D után dobóhely: arra mehet a
+  # második pikk (ehhez a ♦B kísérője, a ♦8 maradjon: DOBAS_POTENCIAL). A feltételek: a
+  # tervfogalom (`vesztore_adu_kez`). A dobás lapja: a kéz nem adu, nem nyerő lapja,
+  # amelynek az eldobása a színe ütéseit nem csökkenti. Hogy jobb-e, a szimuláció dönti
+  # el (strategiak.yaml, HIVASRA_TETT_LAP) — a lépéskérésnél is, ha a séma alkalmazható.
+  # Saját példa (tests/test_vesztore_adu.py): 4♠ Dél, Nyugat ♥Á, ♥K; Dél ♠ÁD962 ♥6 ♦K72
+  # ♣ÁK92, Észak ♠K54 ♥932 ♦Á43 ♣10874 — a ♥K-ra a ♦2: 10 ütés, lopás: 9 (DD).
+  szerepek:
+    H: "vesztore_adu_kez(SZ)"
+  alkalmazhato: ["nem_adu(SZ)", "van(H)"]
+  hozzatetel: dob
+  siker: "True"
+  hozam: 0
+

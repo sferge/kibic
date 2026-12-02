@@ -330,6 +330,38 @@ def fogalmak(allas: Allas) -> dict:
                 legjobb, db = x, len(vesztok)
         return legjobb
 
+    def vesztore_adu_kez(sz):
+        """VESZTORE_ADU (a szerkesztő, 2026-12-02, a 30. parti 3♥): a védő `sz`-t hív, és
+        a még nem tett kezünk (H) ebből a színből üres, adus. Lopás helyett vesztőt dob, ha
+        (1) a lopás után elveszhet az adukontroll: H adui a lopás után legfeljebb annyian
+        vannak, mint a kint lévő aduk (rosszabb esetben egy kézben), és a védők a színt
+        újra hívhatják; (2) van H-ban valódi vesztő: nem adu, nem nyerő, és az eldobása a
+        színe ütéseit nem csökkenti (DOBAS_POTENCIAL). Hogy jobb-e, a szimuláció dönti el
+        (HIVASRA_TETT_LAP); a dobóhely ellopása a védőknek akkor sem ér pluszütést, ha az
+        adujuk amúgy is ütne — ezt is a szimuláció méri. Vissza: H vagy None."""
+        from .tervfogas import dobas_koltseg
+        from .tervkonyvelo import SZABALY as _SZ
+        if not _SZ["VESZTORE_ADU"] or not a.adu or sz == a.adu or hivott_lap(sz) is None:
+            return None
+        kint_adu = a.kint_szin(a.adu)
+        if not kint_adu or not [l for l in a.kint_szin(sz) if l not in {x for _, x in a.utes}]:
+            return None
+        tett = {u for u, _ in a.utes}
+        hatra = [u for u in a.kezek if u not in tett]
+        jelolt = [u for u in hatra if not a.szin(u, sz) and a.szin(u, a.adu)]
+        if not jelolt:
+            return None
+        H = max(jelolt, key=lambda u: len(a.szin(u, a.adu)))
+        if len(a.szin(H, a.adu)) - 1 > len(kint_adu):
+            return None
+        P = next(u for u in a.kezek if u != H)
+        for l in a.kezek[H]:
+            if l.szin in (a.adu, sz) or not a.kint_szin(l.szin) or l.rang > a.kint_szin(l.szin)[0].rang:
+                continue
+            if dobas_koltseg(a.szin(H, l.szin), a.szin(P, l.szin), a.kint_szin(l.szin), l) <= 1e-9:
+                return H
+        return None
+
     def lopo_kez():
         """A kevesebb adus kezünk (egyenlőnél nincs)."""
         if not a.adu:
@@ -346,6 +378,7 @@ def fogalmak(allas: Allas) -> dict:
         # vesztőre vesztő (BM A-13)
         "vesztore_szin": vesztore_szin,
         "lopo_kez": lopo_kez,
+        "vesztore_adu_kez": vesztore_adu_kez,
         "figura": lambda l: l is not None and l.rang >= 11,
         "szin_kezben": lambda kez, sz: a.szin(kez, sz) if (kez and sz) else [],
         "kint_kozvetlen_alatta": kint_kozvetlen_alatta,

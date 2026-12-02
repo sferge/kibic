@@ -39,7 +39,7 @@ import os as _os
 # a mérésekhez: a 2026-11-18-i szabályok ki-be kapcsolhatók (1: be)
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
-            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES")}
+            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU")}
 
 
 # --- 1. A terv -----------------------------------------------------------------------
@@ -676,6 +676,7 @@ NEGYEDIK_KOVETKEZTETES = _os.getenv("KIBIC_K_NEGYEDIK_KOVETKEZTETES", "0") != "0
 
 # a hozzátevési séma teendője a kényszerben (Vegrehajto.kenyszer): a színből a legkisebb lap
 KICSI = "KICSI"
+DOB = "DOB"          # VESZTORE_ADU: lopás helyett egy valódi vesztő dobása
 
 
 class Vegrehajto:
@@ -1271,6 +1272,11 @@ class Vegrehajto:
                 utes = j.aktualis()
                 van = j.szin(u, utes[0][1].szin) if utes else []
                 l = min(van, key=lambda x: x.rang) if van else None
+            elif l == DOB:
+                l = self._vesztore_dob(u)
+                if l is not None:
+                    # a terv vonala: a szín további hívásaira is vesztőt dobunk, amíg van
+                    self.vesztore_szin = j.aktualis()[0][1].szin
             if l is not None and l in j.kezek[u]:
                 self._jegyez(f"{l}: {ok}")
                 return l
@@ -2181,6 +2187,16 @@ class Vegrehajto:
             return l, "nem tud ütni: kicsi" + _megtart(l, van, fogl)
         if not partner_nyer and adu and hivott != adu:
             adu_l = [l for l in j.szin(u, adu) if _ut(l, nyl, adu)]
+            kint_adu = len(j.kint(adu))
+            if (adu_l and getattr(self, "vesztore_szin", None) == hivott and SZABALY["VESZTORE_ADU"]
+                    and kint_adu and len(j.szin(u, adu)) - 1 <= kint_adu):
+                # (csak amíg az adukontroll veszélyben van: kint adu, és a lopás után a
+                # kezünk aduja nem több a kint lévőknél)
+                # VESZTORE_ADU: a terv ebben a színben lopás helyett vesztőt dob (a
+                # dobóhelyre is: a kimagasodott lapunkra), amíg van valódi vesztő
+                d = self._vesztore_dob(u)
+                if d is not None and not self._nyero(d) and self._dobas_koltseg(u)(d) <= 1e-9:
+                    return d, f"vesztőre vesztő (adukontroll): {d}"
             if adu_l:
                 vesztoje = self._dobhato_veszto(u, fogl)
                 if SZABALY["HOSSZU_LOP"] and vesztoje is not None and self._fo_kez() == u \
@@ -2470,9 +2486,57 @@ class Vegrehajto:
             # a terv dobásszíne (a vesztőcsere része): onnan dobunk, ha lehet
             return min(j.kezek[u], key=lambda l: (self._nyero(l), l in fogl, l.szin != cel,
                                                   l.szin == self.adu, l.rang))
-        # nyerőt csak akkor dobunk, ha nincs más; utána a foglalt lapokat kíméljük
+        # nyerőt csak akkor dobunk, ha nincs más; utána a foglalt lapokat kíméljük;
+        # DOBAS_POTENCIAL: a szín későbbi ütését (hosszúsági ütés, dobóhely kísérője) sem
+        koltseg = self._dobas_koltseg(u)
+        # (a költség a foglalásnál is előbb: egy elemzős színkezelés a szín minden lapját
+        # foglalja — a 30. partin az asztal ♠Q954-éből a ♠4 szabad volt, a ♦B8 nem)
+        if SZABALY["DOBAS_POTENCIAL"] and self.adu:
+            # (csak színfelvételben: szanban a hosszúsági ütéshez beütés is kell, ezt a
+            # potenciál nem nézi — a cselek 6. példájában a ♦B109876 beütés nélkül halott)
+            return min(j.kezek[u], key=lambda l: (self._nyero(l), l.szin == self.adu, koltseg(l), l in fogl,
+                                                  -vesztok[l.szin], -hossz[l.szin], l.rang))
         return min(j.kezek[u], key=lambda l: (self._nyero(l), l in fogl, l.szin == self.adu,
                                               -vesztok[l.szin], -hossz[l.szin], l.rang))
+
+    def _vesztore_dob(self, u: str) -> Lap | None:
+        """VESZTORE_ADU: a védő hívására (amelyből a kéz üres) lopás helyett dobott lap —
+        nem adu; a legkevésbé értékes: nem nyerő, a színe ütéseit nem csökkenti, és a
+        terv foglalásait kíméli. Ha a kéz követni tud, vagy csak adut tart: None (a
+        szokásos döntés)."""
+        j = self.j
+        utes = j.aktualis()
+        if not utes or j.szin(u, utes[0][1].szin):
+            return None
+        jelolt = [l for l in j.kezek[u] if l.szin != self.adu]
+        if not jelolt:
+            return None
+        fogl = self._foglalt()
+        koltseg = self._dobas_koltseg(u)
+        hossz = {sz: len(j.szin(u, sz)) for sz in "SHDC"}
+        return min(jelolt, key=lambda l: (self._nyero(l), koltseg(l), l in fogl, -hossz[l.szin], l.rang))
+
+    def _dobas_koltseg(self, u: str):
+        """DOBAS_POTENCIAL: lapról lapra, hány ütést veszít a színe, ha eldobjuk
+        (tervfogas.dobas_koltseg; kikapcsolva mindig 0)."""
+        if not SZABALY["DOBAS_POTENCIAL"]:
+            return lambda l: 0
+        from .tervfogas import dobas_koltseg
+        j = self.j
+        P = j.partner(u)
+        tar: dict = {}
+        # a védők ismeretlen lapjainak száma (a felvevő ennyit lát: 13 − a tett lapjaik)
+        v1, v2 = kovetkezo_ules(j.felvevo, 1), kovetkezo_ules(j.felvevo, 3)
+        n = tuple(13 - sum(1 for x, _ in j.lapok if x == v) for v in (v1, v2))
+
+        def f(l: Lap) -> int:
+            if l.szin == self.adu:
+                return 0                         # az adu értéke a lopás, nem a potenciál
+            if l not in tar:
+                tar[l] = round(dobas_koltseg(j.szin(u, l.szin), j.szin(P, l.szin), j.kint(l.szin), l,
+                                             *n), 2)
+            return tar[l]
+        return f
 
 
 @dataclass
