@@ -23,7 +23,9 @@ import hashlib
 import os
 import pickle
 import tempfile
+import threading
 from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import TimeoutError as _Idotullepes
 from dataclasses import dataclass
 import multiprocessing as mp
 
@@ -281,6 +283,7 @@ def szamol_mind(elemzesek) -> None:
     egy = [e for e in egyedi.values() if e.fajta != "tobb"]
     ctx = mp_kontextus()
     poolok, jovok = [], []
+    megallito = getattr(_SZAL, "megallito", None)
     try:
         if tobb:
             p = ProcessPoolExecutor(max_workers=min(tobb_szalak_szama(), len(tobb)), mp_context=ctx)
@@ -291,11 +294,42 @@ def szamol_mind(elemzesek) -> None:
             poolok.append(p)
             jovok += [p.submit(_munkas, e) for e in egy]
         for j in jovok:
-            kulcs, ertek = j.result()
+            while True:
+                try:
+                    kulcs, ertek = j.result(timeout=0.5)
+                    break
+                except _Idotullepes:
+                    if megallito is not None and megallito():
+                        _leallit(poolok)
+                        raise Megallitva("a háttértervezés leállt (új állás vagy időkeret)")
             MEMORIA[kulcs] = ertek
     finally:
         for p in poolok:
             p.shutdown(wait=True, cancel_futures=True)
+
+
+# HATTER_LEALLITAS (2026-12-02): a háttértervezés folyamatai ne éljenek tovább, ha a
+# tervezést leállítjuk (egy éles gépen 906 megmaradt folyamat fogta a processzorokat).
+_SZAL = threading.local()
+
+
+class Megallitva(Exception):
+    """A számítást a megállító leállította (a folyamatok kilőve)."""
+
+
+def megallitoval(megallito):
+    """Ezen a szálon a szamol_mind a megállítót figyeli (None: kikapcsolva)."""
+    _SZAL.megallito = megallito
+
+
+def _leallit(poolok) -> None:
+    for p in poolok:
+        for pr in list((getattr(p, "_processes", None) or {}).values()):
+            try:
+                pr.kill()
+            except Exception:                    # noqa: BLE001
+                pass
+        p.shutdown(wait=False, cancel_futures=True)
 
 
 def gyujtve(fv, *args, **kw):

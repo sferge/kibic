@@ -73,3 +73,12 @@ A kibic minden időkeretét ehhez igazítja, ezért **a két oldalon csak ennyi 
 - **Tanári asztal:** az MB minden döntéshez tanári részletet kér (`/v1/kibic/magyaraz`); ezt a `KIBIC_MUHELY_KOVETKEZTETES_MS` fogja rövidre.
 
 Ellenőrzés: a kibic naplójában (`KIBIC_ATJARO_NAPLO`) minden válasznál ott az `elapsed_ms` és a `deadline_ms`.
+
+## Háttértervezés és terhelés (2026-12-02)
+
+| Változó | Alap | Jelentés |
+|---|---|---|
+| `KIBIC_TERVEZO_HATTER_S` | 60 | A régi felvevő tervező (`KIBIC_TERVEZO`) a határidő után legfeljebb ennyi másodpercig számol a háttérben, aztán leáll, a folyamataival együtt. |
+| `KIBIC_TERVEZO_HATTER_MAX` | 2 | Egyszerre legfeljebb ennyi háttértervezés fut. Ha több kellene, a régi lejátszó dönt. Ugyanannak a partinak az új állása a régi állás tervezését leállítja. |
+
+A naplósor `load` mezője (minden döntésnél): `wall_ms`, `cpu_ms` (a kérés saját CPU-ideje), `inflight_start`, `inflight_max` (hány kérés futott egyszerre), `loadavg1`, `cpus`. Ha a `wall_ms` sokkal nagyobb a `cpu_ms`-nél, a kérés várt, nem számolt.
