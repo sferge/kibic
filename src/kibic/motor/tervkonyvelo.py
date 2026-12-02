@@ -2624,6 +2624,14 @@ def _par_folyamatok(vilag_db: int, terv_db: int) -> int:
     p = max(1, int(n)) if n else alap
     if vilag_db < 2 or vilag_db * terv_db < 4:
         return 1
+    # PAR_MEMORIA: egy értékelő folyamat a színkezelő elemzőkkel több GB-ot is elérhet;
+    # annyi folyamat indul, amennyi a szabad memóriába belefér (KIBIC_TERV_FOLYAMAT_GB)
+    try:
+        from . import tervparhuzam as _tp
+        gb = float(os.getenv("KIBIC_TERV_FOLYAMAT_GB", "3"))
+        p = min(p, max(1, int(_tp.szabad_memoria_gb() // gb)))
+    except Exception:                            # noqa: BLE001
+        pass
     return min(p, vilag_db)
 
 
@@ -2685,6 +2693,9 @@ def ertekel_lepcsos(tervek: list[KTerv], vilagok: list, felvevo: str, adu: str |
         idx = list(idx)
         if _par_folyamatok(len(idx), len(ts)) > 1:
             return _futtat_parhuzamos(ts, idx, also, megall)
+        return futtat_soros(ts, idx, also, megall)
+
+    def futtat_soros(ts, idx, also: int = 0, megall=None):
         kesz = 0
         for i in idx:
             if megall is not None and megall():
