@@ -330,6 +330,67 @@ def fogalmak(allas: Allas) -> dict:
                 legjobb, db = x, len(vesztok)
         return legjobb
 
+    def _vk(sz):
+        """VESZTOCSERES_KIMAGASITAS (a szerkesztő, 2026-12-03, a 30./36. parti 3♥): a
+        nem adu `sz` színből üres, adus kezünk (H) vesztőt dob, a partner (P) lapja a
+        kint lévő k (1–2) felső lap kiesése után magas lesz. Vissza: (H, P, k, M, KIK,
+        MAGAS, KISERO) vagy None. KIK: P kikergető lapjai (saját hívás, k db), MAGAS: P
+        lapjai, amelyek a k felső lap után minden kint lévő fölött vannak, KISERO: P k
+        legkisebb lapja (a védői hívásokra ezek mennek, M megmarad)."""
+        from .tervfogas import dobas_koltseg
+        if not a.adu or sz == a.adu:
+            return None
+        kint = a.kint_szin(sz)
+        if not kint:
+            return None
+        for H in a.kezek:
+            P = next(u for u in a.kezek if u != H)
+            if a.szin(H, sz) or not a.szin(H, a.adu) or not a.szin(P, sz):
+                continue
+            ps = a.szin(P, sz)
+            M = ps[0]
+            k = sum(1 for l in kint if l.rang > M.rang)
+            if not 1 <= k <= 2 or len(ps) < k + 1:
+                continue
+            masik = [l for l in kint if l.rang < M.rang]
+            hatar = masik[0].rang if masik else 0
+            magas = [l for l in ps if l.rang > hatar]          # a k felső lap után magasak
+            # valódi vesztő H-ban: nem adu, nem nyerő, az eldobása nem csökkenti a színét
+            veszto = 0
+            for l in a.kezek[H]:
+                if l.szin in (a.adu, sz) or not a.kint_szin(l.szin) or l.rang > a.kint_szin(l.szin)[0].rang:
+                    continue
+                if dobas_koltseg(a.szin(H, l.szin), a.szin(P, l.szin), a.kint_szin(l.szin), l) <= 1e-9:
+                    veszto += 1
+            if veszto < 1:
+                continue
+            return H, P, k, M, magas[:k], magas[k:], ps[-k:]
+        return None
+
+    def vk_kez(sz):
+        v = _vk(sz)
+        return v[0] if v else None
+
+    def vk_szam(sz):
+        v = _vk(sz)
+        return v[2] if v else 0
+
+    def vk_dobohely(sz):
+        v = _vk(sz)
+        return [v[3]] if v else []
+
+    def vk_kiserok(sz):
+        v = _vk(sz)
+        return list(v[6]) if v else []
+
+    def vk_kikergeto(sz):
+        v = _vk(sz)
+        return list(v[4]) if v else []
+
+    def vk_magas(sz):
+        v = _vk(sz)
+        return list(v[5]) if v else []
+
     def vesztore_adu_kez(sz):
         """VESZTORE_ADU (a szerkesztő, 2026-12-02, a 30. parti 3♥): a védő `sz`-t hív, és
         a még nem tett kezünk (H) ebből a színből üres, adus. Lopás helyett vesztőt dob, ha
@@ -379,6 +440,8 @@ def fogalmak(allas: Allas) -> dict:
         "vesztore_szin": vesztore_szin,
         "lopo_kez": lopo_kez,
         "vesztore_adu_kez": vesztore_adu_kez,
+        "vk_kez": vk_kez, "vk_szam": vk_szam, "vk_dobohely": vk_dobohely, "vk_kiserok": vk_kiserok,
+        "vk_kikergeto": vk_kikergeto, "vk_magas": vk_magas,
         "figura": lambda l: l is not None and l.rang >= 11,
         "szin_kezben": lambda kez, sz: a.szin(kez, sz) if (kez and sz) else [],
         "kint_kozvetlen_alatta": kint_kozvetlen_alatta,
@@ -616,6 +679,8 @@ class Peldany:
              "LOPASOS_KIMAGASITAS_HOSSZ": "lopásos kimagasítás (hosszú lap)",
              "SZOKTETES": "szöktetés", "SZOKTETES_FELSO_ELOBB": "szöktetés (felső előbb)",
              "VESZTOCSERE": "vesztőcsere (dobás)",
+             "VESZTOCSERES_KIMAGASITAS": "kimagasítás vesztőcserével",
+             "DOBOHELY_VARAS": "dobóhely (vesztőre vesztő)",
              "LOPAS_ROVID_KIADASSAL": "lopás a rövid kézben (kiadás után)",
              "LOPAS_ROVID_KIENGEDESSEL": "lopás a rövid kézben (kiengedéssel, a felső lap a végén)",
              "BEDOBAS": "bedobás", "BEDOBAS_IMPASSZ": "impassz bedobással", "ASZTALFORDITAS": "asztalfordítás (lopás a hosszú adus kézben)"}.get(self.sema.azon, self.sema.azon)

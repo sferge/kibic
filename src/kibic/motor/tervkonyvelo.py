@@ -39,7 +39,7 @@ import os as _os
 # a mérésekhez: a 2026-11-18-i szabályok ki-be kapcsolhatók (1: be)
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
-            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU")}
+            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS")}
 
 
 # --- 1. A terv -----------------------------------------------------------------------
@@ -1383,6 +1383,9 @@ class Vegrehajto:
                         e.allapot = "kudarc"
                         self._jegyez(f"{e.p.rovid}: nem sikerült ({k.lap} nem ütött)")
                     continue
+                if k.csak_ha_siker and k.lap is not None and e.p.sema.azon == "DOBOHELY_VARAS" \
+                        and not self._nyero(k.lap):
+                    break                        # a dobóhely még nem magas: az egység vár
                 if k.csak_ha_siker and k.lap is not None:
                     if not self._nyero(k.lap):
                         e.allapot = "kudarc"
@@ -1419,6 +1422,8 @@ class Vegrehajto:
                 if k.fajta in ("impassz", "lop"):
                     return k.hivo
                 if k.fajta == "lehiv" and k.lap is not None:
+                    if e.p.sema.azon == "DOBOHELY_VARAS" and not self._nyero(k.lap):
+                        break                    # a dobóhely vár: a következő egység dönt
                     return j_keze(j, k.lap)
                 return None
         return None
@@ -2187,6 +2192,12 @@ class Vegrehajto:
             return l, "nem tud ütni: kicsi" + _megtart(l, van, fogl)
         if not partner_nyer and adu and hivott != adu:
             adu_l = [l for l in j.szin(u, adu) if _ut(l, nyl, adu)]
+            if adu_l and SZABALY["VESZTOCSERE_KIMAGASITAS"] and self._vk_el(u, hivott):
+                # VESZTOCSERES_KIMAGASITAS / DOBOHELY_VARAS: a terv ebben a színben nem lop,
+                # hanem valódi vesztőt dob (a partner dobóhelye megmarad)
+                d = self._vesztore_dob(u)
+                if d is not None and not self._nyero(d) and self._dobas_koltseg(u)(d) <= 1e-9:
+                    return d, f"vesztőre vesztő (dobóhely): {d}"
             kint_adu = len(j.kint(adu))
             if (adu_l and getattr(self, "vesztore_szin", None) == hivott and SZABALY["VESZTORE_ADU"]
                     and kint_adu and len(j.szin(u, adu)) - 1 <= kint_adu):
@@ -2498,6 +2509,21 @@ class Vegrehajto:
                                                   -vesztok[l.szin], -hossz[l.szin], l.rang))
         return min(j.kezek[u], key=lambda l: (self._nyero(l), l in fogl, l.szin == self.adu,
                                               -vesztok[l.szin], -hossz[l.szin], l.rang))
+
+    def _vk_el(self, u: str, sz: str) -> bool:
+        """Van-e a tervben élő VESZTOCSERES_KIMAGASITAS / DOBOHELY_VARAS egység az `sz`
+        színben, amelyben `u` a dobó kéz, és a partner dobóhelye még megvan."""
+        j = self.j
+        for e in self.egysegek:
+            if not e.el or e.p.szin != sz or e.p.sema.azon not in ("VESZTOCSERES_KIMAGASITAS",
+                                                                      "DOBOHELY_VARAS"):
+                continue
+            if e.p.szerepek.get("H") != u:
+                continue
+            P = j.partner(u)
+            if any(l in j.kezek[P] for l in e.p.hasznal):
+                return True
+        return False
 
     def _vesztore_dob(self, u: str) -> Lap | None:
         """VESZTORE_ADU: a védő hívására (amelyből a kéz üres) lopás helyett dobott lap —
