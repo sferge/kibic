@@ -39,7 +39,7 @@ import os as _os
 # a mérésekhez: a 2026-11-18-i szabályok ki-be kapcsolhatók (1: be)
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
-            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ")}
+            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT")}
 
 
 # --- 1. A terv -----------------------------------------------------------------------
@@ -1506,6 +1506,7 @@ class Vegrehajto:
             if begyujt:
                 for v in adu:
                     v.ar = min(v.ar, -0.5)
+            self._dobas_a_kiutes_elott(adu, kk)
             out += adu
         while kk is not None:
             e, k = kk
@@ -1550,6 +1551,7 @@ class Vegrehajto:
                 adu = self._adukor_jeloltek(H, 0)
                 for v in adu:
                     v.ar = -1.0
+                self._dobas_a_kiutes_elott(adu, self._kovetkezo_kor())
                 out += adu
             kk = self._kovetkezo_kor()
             while kk is not None:
@@ -1634,6 +1636,43 @@ class Vegrehajto:
                for e in self.egysegek):
             return False
         return True
+
+    def _mutatott_hiany(self, u: str, sz: str) -> bool:
+        """A védő `u` már nem adott színt `sz`-re (a lejátszott lapok szerint)."""
+        L = self.j.lapok
+        for kezd in range(0, len(L), 4):
+            ut = L[kezd:kezd + 4]
+            hivott = ut[0][1].szin
+            if hivott == sz and any(uu == u and l.szin != sz for uu, l in ut[1:]):
+                return True
+        return False
+
+    def _dobas_a_kiutes_elott(self, adu: list, kk) -> None:
+        """DOBAS_A_KIUTES_ELOTT (a 41. tábla, 2026-12-03): a kint lévő felső adu kiütése
+        kiadja a hívást, és a védő a nyerőjét (♠K) lehívhatja. Ha a terv következő köre egy
+        magas lap lehívása, amelyre a másik kezünk vesztőt dob (dobóhely, vesztőcsere), és
+        a színt adus védő még nem lophatja (nem mutatott színhiányt), a dobás jön előbb:
+        a kiütés a köre után következik."""
+        if not SZABALY["DOBAS_A_KIUTES_ELOTT"] or kk is None or not adu:
+            return
+        e, k = kk
+        if k.fajta != "lehiv" or k.lap is None or not self._nyero(k.lap):
+            return
+        j = self.j
+        X = j_keze(j, k.lap)
+        if X not in (j.felvevo, j.asztal):
+            return
+        P = j.partner(X)
+        if j.szin(P, k.szin):
+            return                                   # a másik kéz követ: nincs dobás
+        if not any(l.szin not in (self.adu, k.szin) and not self._nyero(l) for l in j.kezek[P]):
+            return                                   # nincs vesztő, amit dobhatna
+        for v in "NESW":
+            if v not in (j.felvevo, j.asztal) and self._mutatott_hiany(v, k.szin):
+                return                               # ellophatja (a kint lévő aduval)
+        for v in adu:
+            if v.leiras.startswith("adukör: a felső adu kiütése"):
+                v.ar = max(v.ar, 3.0)               # az egység köre (átmenettel is) előbb
 
     def _adukor_jeloltek(self, H: str, ar: float) -> list["Jelolt"]:
         j, adu = self.j, self.adu
