@@ -483,33 +483,44 @@ def lehivas_lap(X: frozenset, Y: frozenset, kint: frozenset, ures1: int, ures2: 
 # nem számít): ha egy lap nélkül kevesebb, a lap nem vesztő.
 
 def _potencial(a: list, b: list, v1: list, v2: list) -> int:
-    """Egy elosztáson: körönként, ha a legnagyobb lapunk a védők legnagyobb lapja fölött
-    van, a legolcsóbb ilyen lapunkkal ütünk (a másik kezünk kicsit tesz); ha nem, mindkét
-    kezünk kicsit tesz, és a védő a legolcsóbb fölé menő lapjával üt. A nem ütő védő
-    kicsit tesz. A beütés nem számít. (Listák, növekvő rangok; a függvény elfogyasztja.)"""
-    db = 0
-    while a or b:
-        mi = max(a[-1] if a else -1, b[-1] if b else -1)
-        ok = max(v1[-1] if v1 else -1, v2[-1] if v2 else -1)
-        if mi > ok:
-            r, h = min([(r, 0) for r in a if r > ok] + [(r, 1) for r in b if r > ok])
-            (a if h == 0 else b).remove(r)
-            m = b if h == 0 else a
-            if m:
-                m.pop(0)
-            for v in (v1, v2):
-                if v:
-                    v.pop(0)
-            db += 1
+    """Egy elosztáson a szín legtöbb ütése (növekvő rangú listák). Körönként két
+    lehetőségünk van: (1) ha a legnagyobb lapunk a védők legnagyobb lapja fölött van,
+    a legolcsóbb ilyen lapunkkal ütünk, a másik kezünk kicsit tesz; (2) kiengedünk:
+    mindkét kezünk a legkisebbjét teszi, és ha a védőknek van fölé menő lapjuk, a
+    legolcsóbbal ütnek (különben mi ütünk). A nem ütő védő kicsit tesz; a beütés nem
+    számít. A jobbat választjuk (a 30. parti ismétlése: ♠D9 / ♠Á32 a K ellen — előbb
+    kiengedünk, és a D megmarad; a mohó „előbb az Á” a D-t a K alá ejtette)."""
+    return _pot(tuple(a), tuple(b), tuple(v1), tuple(v2))
+
+
+@_lru_cache(maxsize=262144)
+def _pot(a: tuple, b: tuple, v1: tuple, v2: tuple) -> int:
+    if not a and not b:
+        return 0
+    mi = max(a[-1] if a else -1, b[-1] if b else -1)
+    ok = max(v1[-1] if v1 else -1, v2[-1] if v2 else -1)
+    lv1, lv2 = v1[1:], v2[1:]
+    legjobb = -1
+    if mi > ok:
+        r, h = min([(r, 0) for r in a if r > ok] + [(r, 1) for r in b if r > ok])
+        if h == 0:
+            na, nb = tuple(x for x in a if x != r), b[1:]
         else:
-            for m in (a, b):
-                if m:
-                    m.pop(0)
-            ut, mas = (v1, v2) if (v1 and v1[-1] == ok) else (v2, v1)
-            ut.remove(min(r for r in ut if r > mi))
-            if mas:
-                mas.pop(0)
-    return db
+            na, nb = a[1:], tuple(x for x in b if x != r)
+        legjobb = 1 + _pot(na, nb, lv1, lv2)
+    # kiengedés: mindkét kezünk kicsit tesz
+    tett = max(a[0] if a else -1, b[0] if b else -1)
+    na, nb = a[1:], b[1:]
+    if ok > tett:
+        ut, mas = (v1, v2) if (v1 and v1[-1] == ok) else (v2, v1)
+        lap = min(x for x in ut if x > tett)
+        nut = tuple(x for x in ut if x != lap)
+        nmas = mas[1:]
+        n1, n2 = (nut, nmas) if ut is v1 else (nmas, nut)
+        legjobb = max(legjobb, _pot(na, nb, n1, n2))
+    else:
+        legjobb = max(legjobb, 1 + _pot(na, nb, lv1, lv2))
+    return legjobb
 
 
 @_lru_cache(maxsize=65536)
