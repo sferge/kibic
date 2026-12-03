@@ -39,7 +39,7 @@ import os as _os
 # a mérésekhez: a 2026-11-18-i szabályok ki-be kapcsolhatók (1: be)
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
-            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS")}
+            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ")}
 
 
 # --- 1. A terv -----------------------------------------------------------------------
@@ -937,6 +937,25 @@ class Vegrehajto:
     # -- foglalások --
     def _aktiv(self) -> list[Egyseg]:
         return [e for e in self.egysegek if e.el]
+
+    def _foglalt_kemeny(self) -> set[Lap]:
+        """A sémák (nem elemzős egységek) kifejezetten megnevezett lapjai — a szöktetés
+        figurája és kísérője, a dobóhely és kísérője —, és a hozzátevési séma megtartott
+        lapjai. A dobás ezeket a színpotenciál előtt kíméli; az elemzős színkezelés a szín
+        minden lapját foglalja, azt a potenciál dönti el (a 30. parti, 4. ütés)."""
+        mieink = self.j.kezek[self.j.felvevo] | self.j.kezek[self.j.asztal]
+        f = set(getattr(self, "megtart", set())) & mieink
+        for e in self._aktiv():
+            if e.p.sema.fajta != "elemzo":
+                f |= (e.p.hasznal | e.p.elfogyaszt) & mieink
+                # a szöktetés / impassz hívó kezének kis lapja (a 38. tábla: a ♠2-t a
+                # dobóhelyre dobta, és a D felé már csak az Á-val hívhatott)
+                for k in e.p.korok[e.i:]:
+                    if k.fajta == "impassz" and k.hivo:
+                        kicsi = [l for l in self.j.szin(k.hivo, k.szin) if l not in f and l != k.lap]
+                        if kicsi:
+                            f.add(min(kicsi, key=lambda x: x.rang))
+        return f
 
     def _foglalt(self) -> set[Lap]:
         """A még élő egységek lapjai, és a köreikhez szükséges kis lapok."""
@@ -2196,7 +2215,8 @@ class Vegrehajto:
                 # VESZTOCSERES_KIMAGASITAS / DOBOHELY_VARAS: a terv ebben a színben nem lop,
                 # hanem valódi vesztőt dob (a partner dobóhelye megmarad)
                 d = self._vesztore_dob(u)
-                if d is not None and not self._nyero(d) and self._dobas_koltseg(u)(d) <= 1e-9:
+                if d is not None and not self._nyero(d) and self._dobas_koltseg(u)(d) <= 1e-9 \
+                        and d not in self._foglalt_kemeny():
                     return d, f"vesztőre vesztő (dobóhely): {d}"
             kint_adu = len(j.kint(adu))
             if (adu_l and getattr(self, "vesztore_szin", None) == hivott and SZABALY["VESZTORE_ADU"]
@@ -2206,7 +2226,8 @@ class Vegrehajto:
                 # VESZTORE_ADU: a terv ebben a színben lopás helyett vesztőt dob (a
                 # dobóhelyre is: a kimagasodott lapunkra), amíg van valódi vesztő
                 d = self._vesztore_dob(u)
-                if d is not None and not self._nyero(d) and self._dobas_koltseg(u)(d) <= 1e-9:
+                if d is not None and not self._nyero(d) and self._dobas_koltseg(u)(d) <= 1e-9 \
+                        and d not in self._foglalt_kemeny():
                     return d, f"vesztőre vesztő (adukontroll): {d}"
             if adu_l:
                 vesztoje = self._dobhato_veszto(u, fogl)
@@ -2505,8 +2526,9 @@ class Vegrehajto:
         if SZABALY["DOBAS_POTENCIAL"] and self.adu:
             # (csak színfelvételben: szanban a hosszúsági ütéshez beütés is kell, ezt a
             # potenciál nem nézi — a cselek 6. példájában a ♦B109876 beütés nélkül halott)
-            return min(j.kezek[u], key=lambda l: (self._nyero(l), l.szin == self.adu, koltseg(l), l in fogl,
-                                                  -vesztok[l.szin], -hossz[l.szin], l.rang))
+            kemeny = self._foglalt_kemeny()
+            return min(j.kezek[u], key=lambda l: (self._nyero(l), l.szin == self.adu, l in kemeny, koltseg(l),
+                                                  l in fogl, -vesztok[l.szin], -hossz[l.szin], l.rang))
         return min(j.kezek[u], key=lambda l: (self._nyero(l), l in fogl, l.szin == self.adu,
                                               -vesztok[l.szin], -hossz[l.szin], l.rang))
 
@@ -2538,9 +2560,11 @@ class Vegrehajto:
         if not jelolt:
             return None
         fogl = self._foglalt()
+        kemeny = self._foglalt_kemeny()
         koltseg = self._dobas_koltseg(u)
         hossz = {sz: len(j.szin(u, sz)) for sz in "SHDC"}
-        return min(jelolt, key=lambda l: (self._nyero(l), koltseg(l), l in fogl, -hossz[l.szin], l.rang))
+        return min(jelolt, key=lambda l: (self._nyero(l), l in kemeny, koltseg(l), l in fogl, -hossz[l.szin],
+                                          l.rang))
 
     def _dobas_koltseg(self, u: str):
         """DOBAS_POTENCIAL: lapról lapra, hány ütést veszít a színe, ha eldobjuk
@@ -2631,6 +2655,7 @@ class Eredmeny:
     n: int = 0
     utesek: int = 0
     naplok: list = field(default_factory=list)
+    vilag_siker: dict = field(default_factory=dict)   # világ sorszáma -> teljesült-e (párosításhoz)
 
     @property
     def esely(self) -> float:
@@ -2747,12 +2772,97 @@ def _par_vilag(kulcs: int, i: int):
                          megtart=megtart) for t in ts]
 
 
+# KONTROLL_MEGTARTAS (a szerkesztő, 2026-12-03, a 38. tábla): az egyszerű szöktetés (a D
+# felé, az Á megmarad) a „felső előbb” (Á, aztán a D felé) és az ejtés (Á a szingli K-ért)
+# helyett, ha legfeljebb KONTROLL_TUR-rel gyengébb. A szingli K ejtése kevés (6 kint lévő
+# lapnál ~2%), az ára a szín kontrollja és az átmenet; a megtartott Á-val a kudarc után még
+# egy másik szín is kipróbálható (kombináció). Feltétel (első közelítés): az Á melletti
+# kézben, vagy a partnerében van még lap a színből, hogy az Á később lehívható legyen.
+KONTROLL_TUR = float(os.getenv("KIBIC_KONTROLL_TUR", "0.03"))
+_KONTROLL_PAR = {"SZOKTETES_FELSO_ELOBB": "SZOKTETES", "EJTES": "SZOKTETES"}
+
+
+def _kontroll_par(r0, mind: list, vilagok, felvevo: str, lejatszott):
+    """Az r0 terv kontrollt megtartó párja (ugyanazok az egységek, a „felső előbb” / az Á-s
+    ejtés helyett az egyszerű szöktetés ugyanabban a színben), ha van ilyen jelölt, és az
+    Á később lehívható (a két kezünkben együtt legalább két lap a színből)."""
+    for i, p in enumerate(r0.terv.lepesek):
+        par = _KONTROLL_PAR.get(p.sema.azon)
+        if par is None:
+            continue
+        if p.sema.azon == "EJTES" and not any(l.ertek == "A" for l in p.szerepek.get("FELSO", [])):
+            continue
+        lement = {l for _, l in lejatszott}
+        w = vilagok[0] if vilagok else None
+        if w is not None:
+            asztal = kovetkezo_ules(felvevo, 2)
+            db = sum(1 for u in (felvevo, asztal) for l in w.kezek[u].lapok
+                     if l.szin == p.szin and l not in lement)
+            if db < 2:
+                continue
+        for r in mind:
+            if r is r0:
+                continue
+            q = r.terv.lepesek
+            if len(q) != len(r0.terv.lepesek) or (q[i].sema.azon, q[i].szin) != (par, p.szin):
+                continue
+            if all((a.sema.azon, a.szin) == (b.sema.azon, b.szin)
+                   for k, (a, b) in enumerate(zip(q, r0.terv.lepesek)) if k != i) \
+                    and r.terv.nev.replace(q[i].rovid, "") == r0.terv.nev.replace(p.rovid, ""):
+                return r
+    return None
+
+
+# DONTO_SZAKASZ (a szerkesztő, 2026-12-03): a legjobb jelöltek több világot kapnak, és a
+# sorrendet párosított összevetés dönti el (ugyanazokon a világokon csak az eltérő világok
+# számítanak). Megáll, ha az első elkülönült (nyert − vesztett ≥ 2·√(eltérő) + 1), ha elérte
+# a DONTO_MAX világot, vagy ha lejárt az idő. Elkülönülés nélkül döntetlen: a döntetlen-
+# szabályok (kontrollmegtartás) döntenek.
+DONTO_DB = int(os.getenv("KIBIC_DONTO_DB", "4"))
+DONTO_MIN = int(os.getenv("KIBIC_DONTO_MIN", "100"))
+DONTO_MAX = int(os.getenv("KIBIC_DONTO_MAX", "300"))
+DONTO_BLOKK = int(os.getenv("KIBIC_DONTO_BLOKK", "40"))
+
+
+def paros(a, b) -> tuple[int, int]:
+    """A és B párosítva: (ahol csak A teljesít, ahol csak B) a közös világokon."""
+    kozos = a.vilag_siker.keys() & b.vilag_siker.keys()
+    ny = sum(1 for i in kozos if a.vilag_siker[i] and not b.vilag_siker[i])
+    ve = sum(1 for i in kozos if b.vilag_siker[i] and not a.vilag_siker[i])
+    return ny, ve
+
+
+def elkulonult(a, b) -> bool:
+    ny, ve = paros(a, b)
+    return ny - ve >= 2 * (ny + ve) ** 0.5 + 1
+
+
+def _donto_szakasz(vegso: list, vilagok: list, tobblet: list, futtat, lejart, kulcs, keret_lejart) -> list:
+    dont = vegso[:DONTO_DB]
+    for w in tobblet:
+        vilagok.append(w)
+    while True:
+        n = min(r.n for r in dont)
+        lider = max(dont, key=lambda r: (r.esely, -len(r.terv.lepesek)))
+        if n >= DONTO_MIN and all(elkulonult(lider, r) for r in dont if r is not lider):
+            break
+        if n >= min(DONTO_MAX, len(vilagok)) or lejart() or keret_lejart():
+            break
+        futtat([r.terv for r in dont], range(n, min(n + DONTO_BLOKK, DONTO_MAX, len(vilagok))),
+               megall=lambda: lejart() or keret_lejart())
+        if min(r.n for r in dont) == n:
+            break
+    # (a futtatás világonként minden jelöltet lejátszik: a világszám mindegyiknél azonos)
+    dont = sorted(dont, key=kulcs)
+    return dont + [r for r in vegso if r not in dont]
+
+
 def ertekel_lepcsos(tervek: list[KTerv], vilagok: list, felvevo: str, adu: str | None,
                     lejatszott: list, dd_tar, cel: int, keret_s: float | None = None,
                     elso: int = 20, legjobb: int = 3, vege: int = 4, t0: float | None = None,
                     utana=None, utes_dontes: dict | None = None,
                     megtart: set | None = None, hatar: float | None = None,
-                    min_vilag: int = 4, allj=None) -> list[Eredmeny]:
+                    min_vilag: int = 4, allj=None, tobblet: list | None = None) -> list[Eredmeny]:
     """Lépcsős értékelés (a sorrendtervező):
       1. minden jelölt az első `elso` világon;
       2. a `legjobb` tervek sorrendváltozatai (az egységek a kiaduzás előtt / után)
@@ -2806,6 +2916,7 @@ def ertekel_lepcsos(tervek: list[KTerv], vilagok: list, felvevo: str, adu: str |
                 r.n += 1
                 r.utesek += n
                 r.teljesult += n >= cel
+                r.vilag_siker[i] = n >= cel
         return kesz
 
     def _futtat_parhuzamos(ts, idx, also, megall):
@@ -2837,6 +2948,7 @@ def ertekel_lepcsos(tervek: list[KTerv], vilagok: list, felvevo: str, adu: str |
                         r.n += 1
                         r.utesek += n
                         r.teljesult += n >= cel
+                        r.vilag_siker[i] = n >= cel
                     kesz += 1
         finally:
             _PAR_TAR.pop(id(kulcs_), None)
@@ -2877,6 +2989,20 @@ def ertekel_lepcsos(tervek: list[KTerv], vilagok: list, felvevo: str, adu: str |
     futtat(elol, range(n1, len(vilagok)),
            megall=lambda: (keret_s is not None and time.time() - t0 > keret_s) or lejart())
     vegso = sorted((ered[id(t)] for t in elol), key=kulcs)
-    elol_id = {id(t) for t in elol}
+    if SZABALY["DONTO_SZAKASZ"] and tobblet and len(vegso) >= 2 and not lejart():
+        vegso = _donto_szakasz(vegso, vilagok, tobblet, futtat, lejart, kulcs,
+                               lambda: keret_s is not None and time.time() - t0 > keret_s)
+    if SZABALY["KONTROLL_MEGTARTAS"] and vegso:
+        par = _kontroll_par(vegso[0], list(ered.values()), vilagok, felvevo, lejatszott)
+        if par is not None:
+            if par.n < vegso[0].n and not lejart():
+                # a pár eddig kevesebb világon futott: ugyanazokon a világokon pótoljuk
+                futtat([par.terv], range(par.n, vegso[0].n))
+            if par.n == vegso[0].n and (par.esely >= vegso[0].esely - KONTROLL_TUR - 1e-9
+                                        or (SZABALY["DONTO_SZAKASZ"] and par.n >= DONTO_MIN
+                                            and not elkulonult(vegso[0], par))):
+                # (a „nem különül el” csak elég világon döntetlen: kevés világon semmit sem jelent)
+                vegso = [par] + [x for x in vegso if x is not par]
+    elol_id = {id(r.terv) for r in vegso}
     tobbi = [r for r in rang if id(r.terv) not in elol_id]
     return vegso + tobbi
