@@ -101,6 +101,11 @@ SZABALY_FELBE = os.getenv("KIBIC_K_FELBE_TERV", "1") != "0"
 SZABALY_HIVASRA = os.getenv("KIBIC_K_HIVASRA_TETT_LAP", "1") != "0"
 # VESZTORE_ADU: a lépéskérésnél is mérlegeljük a lopás helyetti vesztődobást
 SZABALY_VESZTORE_ADU = os.getenv("KIBIC_K_VESZTORE_ADU", "1") != "0"
+# GYENGE_TERV: új ütés elején újratervezés, ha a terv esélye GYENGE_ESELY alatt van, vagy
+# legalább GYENGE_RES-sel elmarad a mindent látó felvevő esélyétől
+SZABALY_GYENGE = os.getenv("KIBIC_K_GYENGE_TERV", "1") != "0"
+GYENGE_ESELY = float(os.getenv("KIBIC_GYENGE_TERV_ESELY", "0.70"))
+GYENGE_RES = float(os.getenv("KIBIC_GYENGE_TERV_RES", "0.25"))
 # HIVASRA_TETT_LAP: a változatokat (a séma döntése, egy-egy lapunk, és a döntés nélküli
 # alap) UGYANAZOKON a világokon, ugyanannyin vetjük össze (2026-11-22: eltérő világszámú
 # becslések összevetése fantom-nyereséget adott), és legalább ennyi világ nyereség kell
@@ -1135,6 +1140,14 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
             ok = "eltérés a tervtől: " + elteresek[-1]
         elif rek.felbe and not tartalekban and len(h.lejatszott) >= (len(rek.lejatszott) // 4 + 1) * 4:
             ok = "a terv az előző ütés közben készült (a hátralévő védőlapok előtt)"
+        elif SZABALY_GYENGE and not tartalekban and len(h.lejatszott) // 4 > len(rek.lejatszott) // 4:
+            # GYENGE_TERV (a szerkesztő, 2026-12-03): ha a terv gyenge (kevés a biztos
+            # ütés, kevés a jó esélyű forrás), minden új ütés elején újratervezünk —
+            # ütésenként legfeljebb egyszer (az új terv már ebben az ütésben készül)
+            es = rek.esely_most if rek.esely_most is not None else rek.eredmenyek[0].esely
+            dd = rek.dd_felso
+            if es < GYENGE_ESELY or (dd is not None and dd - es >= GYENGE_RES):
+                ok = f"gyenge terv: esélye {es:.0%}" + (f", a mindent látó felvevőé {dd:.0%}" if dd is not None else "")
     if ok is not None:
         folytat = rek is not None and h.lejatszott[:len(rek.lejatszott)] == rek.lejatszott
         rek = _uj_terv(keres, h, kulcs, dd_zar, ok, rek if folytat else None)

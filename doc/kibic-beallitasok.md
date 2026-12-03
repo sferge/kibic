@@ -125,3 +125,10 @@ Indítás: `python -m kibic.cli.szolgaltatas --port 9050 --play-terv be --regi-t
 |---|---|---|
 | `KIBIC_K_DOBAS_POTENCIAL` | 1 | A dobás nem viszi el a szín későbbi ütését, például a hosszúsági ütést (♣K1097 / ♣ÁD6: a ♣7). Lapról lapra számolja, mennyit veszít a színe a kint lévő lapok elosztásain, és a legolcsóbbat dobja. A szín ütéseinek számolásában körönként a lehívás és a kiengedés közül a jobbat választja (♠D95 / ♠Á32 a K ellen: előbb kiengedünk, és a D megmarad, így a ♠5 szinte semmit nem ér). Ez a terv foglalásai előtt dönt, az adu marad a végére. Csak színfelvételben működik: szanban a hosszúsági ütéshez beütés is kell, ezt még nem nézi. A védők által kikényszerített dobóhelyet (♦B8, ha a ♦D-t ők hívják) nem számolja. 0 = a régi sorrend. |
 | `KIBIC_K_VESZTORE_ADU` | 1 | Ha a védők olyan színt hívnak, amelyből a hosszú adus kezünk üres, és a lopás után elveszhet az adukontroll, a tervező lopás helyett egy valódi vesztő dobását is kipróbálja (a VESZTORE_ADU séma). A lépéskérésnél is így tesz; a szimuláció dönt. Ha a dobást választja, a szín további hívásaira is vesztőt dob, amíg az adukontroll veszélyben van. 0 = kikapcsolva. |
+
+## Kimagasítás vesztőcserével, dobóhely, gyenge terv (2026-12-03)
+
+| Változó | Alap | Jelentés |
+|---|---|---|
+| `KIBIC_K_VESZTOCSERE_KIMAGASITAS` | 1 | Két új forrás (séma). **Kimagasítás vesztőcserével:** a partner olyan lappal hív, amely kikergeti a kint lévő felső lapot (♦B10 a ♦D ellen). A színből üres adus kéz közben valódi vesztőt dob, utána a magas lapra is. **Dobóhely:** ha a védők hívják a színt (rövidítenek), az adus kéz nem lop, hanem vesztőt dob, a partner a kísérőjét teszi, és a felső lap kiesése után a dobóhelyre is vesztő megy (♦B8 a ♦D ellen). Amíg a dobóhely nem magas, az egység vár. 0 = a végrehajtó nem dob a lopás helyett (a sémák a sématárban maradnak). |
+| `KIBIC_K_GYENGE_TERV` | 1 | Gyenge tervnél minden új ütés elején újratervez, ütésenként legfeljebb egyszer. Gyenge a terv, ha az esélye `KIBIC_GYENGE_TERV_ESELY` (0,70) alatt van, vagy legalább `KIBIC_GYENGE_TERV_RES`-sel (0,25) elmarad a mindent látó felvevő esélyétől. Az újratervezés a lépéskérés határidején belül fut. |

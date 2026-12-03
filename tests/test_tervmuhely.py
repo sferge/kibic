@@ -36,7 +36,7 @@ def _keres(j: tj.Jatek, n: int) -> dict:
 
 def test_plan_es_step_vegig(monkeypatch, tmp_path):
     """A terv fájlba kerül; a lépések a terv szerint mennek, újratervezés csak
-    kimutatásnál (új színhiány)."""
+    kimutatásnál (új színhiány) vagy gyenge tervnél (GYENGE_TERV)."""
     monkeypatch.setattr(tm, "SZABALY_HATARIDO", False)   # döntésminőség, nem idő (a gép lassú)
     monkeypatch.setattr(tm, "VILAG", 6)
     monkeypatch.setattr(tm, "TAR", tmp_path)
@@ -55,7 +55,7 @@ def test_plan_es_step_vegig(monkeypatch, tmp_path):
             r = tm.step_valasz(_keres(j, n))
             assert r["status"] == "action_available", r["summary"]
             if r["analysis_result"] != "existing_plan":
-                assert r["replan_reason"].startswith("kimutatás"), r["replan_reason"]
+                assert r["replan_reason"].startswith(("kimutatás", "gyenge terv")), r["replan_reason"]
                 ujra += 1
             lap = Lap.parse(r["action"]["card"])
         else:
