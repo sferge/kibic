@@ -33,11 +33,13 @@ def test_potencial_hosszusagi_utes():
     assert dobas_koltseg(_L("C", "KT97"), _L("C", "AQ6"), _L("C", "J852"), Lap.parse("C7"), 6, 6) > 0.5
 
 
-def test_potencial_dobohely_kiseroje():
-    """B8 (a partner üres) a D-vel szemben: a 8-as a B kísérője — a D alá megy, és a B
-    utána üt (dobóhely); a 8-as nélkül a B a D alá esik."""
-    assert szin_potencial(_r("J8"), (), _r("QT9742")) == 1
-    assert szin_potencial(_r("J"), (), _r("QT9742")) == 0
+def test_potencial_elobb_kienged():
+    """D95 / Á32 a K-val szemben (a 30. parti ismétlése, 5. ütés): előbb kiengedünk, így a D
+    megmarad (a ♠5 alig ér valamit, a ♣7 sokat). A mohó „előbb az Á” a D-t a K alá ejtette, és a kis pikket
+    értékesebbnek látta a ♣K1097 negyedik lapjánál."""
+    c = dobas_koltseg(_L("C", "KT97"), _L("C", "AQ6"), _L("C", "J852"), Lap.parse("C7"), 9, 9)
+    s = dobas_koltseg(_L("S", "Q95"), _L("S", "A32"), _L("S", "KJT876"), Lap.parse("S5"), 9, 9)
+    assert s < c
 
 
 def test_potencial_valodi_veszto():
