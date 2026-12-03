@@ -1,0 +1,250 @@
+{
+ "protocol": "mohabridzs-ai/1.0",
+ "test_mode": true,
+ "request_id": "sajat-dobas-1",
+ "decision": "play",
+ "deadline_ms": 60000,
+ "game": {
+  "scoring": "IMP",
+  "match_id": "sajat",
+  "state_version": 1780,
+  "round_number": 1,
+  "board_number": 1,
+  "table_index": 0,
+  "vulnerability": "none",
+  "systems": {
+   "NS": "MOHA_STAND_ELV",
+   "EW": "MOHA_STAND_ELV"
+  }
+ },
+ "actor": {
+  "player_index": 2,
+  "seat": "E",
+  "acting_for_seat": "W",
+  "is_declarer": true,
+  "controls_dummy": true,
+  "profile_code": "Ernő"
+ },
+ "state": {
+  "phase": "play",
+  "dealer": "E",
+  "current_seat": "W",
+  "contract": {
+   "level": 3,
+   "strain": "S",
+   "multiplier": 1
+  },
+  "declarer": "E",
+  "dummy": "W",
+  "visible_hands": {
+   "E": [
+    "HA",
+    "H3",
+    "H2",
+    "S9",
+    "S6",
+    "DA",
+    "DQ",
+    "D6"
+   ],
+   "W": [
+    "HQ",
+    "H9",
+    "H4",
+    "CJ",
+    "C8",
+    "DK",
+    "DT",
+    "D9",
+    "D7"
+   ]
+  },
+  "current_trick": [
+   {
+    "seat": "E",
+    "card": "SJ"
+   },
+   {
+    "seat": "S",
+    "card": "H6"
+   }
+  ],
+  "completed_tricks": [
+   {
+    "cards": [
+     {
+      "seat": "S",
+      "card": "CA"
+     },
+     {
+      "seat": "W",
+      "card": "C3"
+     },
+     {
+      "seat": "N",
+      "card": "C2"
+     },
+     {
+      "seat": "E",
+      "card": "C5"
+     }
+    ],
+    "winner": "S"
+   },
+   {
+    "cards": [
+     {
+      "seat": "S",
+      "card": "CK"
+     },
+     {
+      "seat": "W",
+      "card": "C6"
+     },
+     {
+      "seat": "N",
+      "card": "C4"
+     },
+     {
+      "seat": "E",
+      "card": "S4"
+     }
+    ],
+    "winner": "E"
+   },
+   {
+    "cards": [
+     {
+      "seat": "E",
+      "card": "SA"
+     },
+     {
+      "seat": "S",
+      "card": "S5"
+     },
+     {
+      "seat": "W",
+      "card": "S3"
+     },
+     {
+      "seat": "N",
+      "card": "S2"
+     }
+    ],
+    "winner": "E"
+   },
+   {
+    "cards": [
+     {
+      "seat": "E",
+      "card": "SQ"
+     },
+     {
+      "seat": "S",
+      "card": "S8"
+     },
+     {
+      "seat": "W",
+      "card": "H5"
+     },
+     {
+      "seat": "N",
+      "card": "S7"
+     }
+    ],
+    "winner": "E"
+   }
+  ],
+  "ns_tricks": 1
+ },
+ "history": {
+  "auction": [],
+  "play": [
+   {
+    "seat": "S",
+    "card": "CA"
+   },
+   {
+    "seat": "W",
+    "card": "C3"
+   },
+   {
+    "seat": "N",
+    "card": "C2"
+   },
+   {
+    "seat": "E",
+    "card": "C5"
+   },
+   {
+    "seat": "S",
+    "card": "CK"
+   },
+   {
+    "seat": "W",
+    "card": "C6"
+   },
+   {
+    "seat": "N",
+    "card": "C4"
+   },
+   {
+    "seat": "E",
+    "card": "S4"
+   },
+   {
+    "seat": "E",
+    "card": "SA"
+   },
+   {
+    "seat": "S",
+    "card": "S5"
+   },
+   {
+    "seat": "W",
+    "card": "S3"
+   },
+   {
+    "seat": "N",
+    "card": "S2"
+   },
+   {
+    "seat": "E",
+    "card": "SQ"
+   },
+   {
+    "seat": "S",
+    "card": "S8"
+   },
+   {
+    "seat": "W",
+    "card": "H5"
+   },
+   {
+    "seat": "N",
+    "card": "S7"
+   },
+   {
+    "seat": "E",
+    "card": "SJ"
+   },
+   {
+    "seat": "S",
+    "card": "H6"
+   }
+  ]
+ },
+ "legal_actions": {
+  "cards": [
+   "HQ",
+   "H9",
+   "H4",
+   "CJ",
+   "C8",
+   "DK",
+   "DT",
+   "D9",
+   "D7"
+  ]
+ }
+}

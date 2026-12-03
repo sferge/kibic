@@ -75,3 +75,17 @@ def test_vegrehajto_dob_a_dobohely_mellett():
               jatek_ki=jk)
     u, l = jk[0].lapok[7]
     assert u == "S" and l.szin == "H"
+
+
+def test_szinhianynal_a_dobast_nem_a_szimulacio_valasztja(monkeypatch, tmp_path):
+    """DOBAS_ELEMZES (a 38. tábla színcserével: ♠ adu, ♣-ból rövidítenek): az asztal a
+    ♠J-re üres, dobnia kell. 20 világon a ♦7 (a ♦K1097 negyedik lapja) két világgal
+    „jobbnak” tűnt a ♥4-nél — zaj. A dobás szabálya dönt: ♥4 (DD: ♥4 9 ütés, ♦7 8)."""
+    import json
+    import pathlib
+    from kibic.szolgaltatas import tervmuhely as tm
+    monkeypatch.setattr(tm, "TAR", tmp_path)
+    monkeypatch.setattr(tm, "SZABALY_HATARIDO", False)
+    q = json.loads((pathlib.Path(__file__).parent / "adat_dobas_elemzes.json").read_text())
+    v = tm.step_valasz(q)
+    assert v["action"]["card"] == "H4", v.get("summary")

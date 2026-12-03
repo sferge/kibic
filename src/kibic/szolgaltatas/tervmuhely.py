@@ -104,6 +104,8 @@ SZABALY_VESZTORE_ADU = os.getenv("KIBIC_K_VESZTORE_ADU", "1") != "0"
 # GYENGE_TERV: új ütés elején újratervezés, ha a terv esélye GYENGE_ESELY alatt van, vagy
 # legalább GYENGE_RES-sel elmarad a mindent látó felvevő esélyétől
 SZABALY_GYENGE = os.getenv("KIBIC_K_GYENGE_TERV", "1") != "0"
+# DOBAS_ELEMZES: színhiánynál a dobás lapját a dobás szabálya adja, nem a lapok szimulációja
+SZABALY_DOBAS_ELEMZES = os.getenv("KIBIC_K_DOBAS_ELEMZES", "1") != "0"
 GYENGE_ESELY = float(os.getenv("KIBIC_GYENGE_TERV_ESELY", "0.70"))
 GYENGE_RES = float(os.getenv("KIBIC_GYENGE_TERV_RES", "0.25"))
 # HIVASRA_TETT_LAP: a változatokat (a séma döntése, egy-egy lapunk, és a döntés nélküli
@@ -669,9 +671,18 @@ def utes_dontes(h: Helyzet, vl, tar, cel: int, keret_s: float, jeloltek: list,
                 any(x.szin == l.szin and x.rang == r for x in lathato) for r in range(kepv[-1].rang + 1, l.rang)):
             continue
         kepv.append(l)
-    if len(kepv) >= 2:
+    utes = h.lejatszott[len(h.lejatszott) - len(h.lejatszott) % 4:]
+    min_db = 2
+    if SZABALY_DOBAS_ELEMZES and utes and h.adu and not any(l.szin == utes[0][1].szin for l in lapok):
+        # DOBAS_ELEMZES (a 38. tábla, 2026-12-03): ha a kéz a hívott színből üres, a dobások
+        # közül nem a szimuláció választ — 20 világon két világ különbsége zaj (a ♣7 a
+        # ♠4 helyett: 15/20 a 13/20 ellen, a ♦B eldobása is 15/20). A dobás lapját a
+        # dobás szabálya (DOBAS_POTENCIAL) adja; a szimuláció csak a lopást veti össze vele.
+        kepv = [l for l in kepv if l.szin == h.adu]
+        min_db = 1
+    if len(kepv) >= min_db:
         # a sorrend: a legmagasabb és a legkisebb előbb (a két véglet a legkülönbözőbb)
-        for l in [kepv[-1], kepv[0]] + kepv[1:-1]:
+        for l in dict.fromkeys([kepv[-1], kepv[0]] + kepv[1:-1]):
             valtozatok.append((None, {i0: (u, l, "a terv lapja a hívásra (a tervek szimulációja szerint)")},
                                set()))
     if not valtozatok:
