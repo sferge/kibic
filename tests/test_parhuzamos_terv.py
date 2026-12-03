@@ -22,6 +22,12 @@ def _terv(monkeypatch, tmp_path, folyamatok: str):
     monkeypatch.setattr(tm, "SZABALY_HATARIDO", False)
     monkeypatch.setattr(tm, "VILAG", 12)
     monkeypatch.setenv("KIBIC_TERV_FOLYAMATOK", folyamatok)
+    # a döntő szakasz az időkeretig fut: terhelt gépen a két futás más világszámnál állhat
+    # meg, ezért itt rögzített (DONTO_MAX = VILAG + 2 blokk, időkorlát nélkül is elfér)
+    from kibic.motor import tervkonyvelo as tk
+    monkeypatch.setattr(tk, "DONTO_MAX", 36)
+    monkeypatch.setattr(tk, "DONTO_MIN", 36)
+    monkeypatch.setattr(tk, "DONTO_BLOKK", 12)
     v = tm.plan_valasz(dict(KERES))
     r = json.loads(next((tmp_path / folyamatok).glob("*.json")).read_text())
     return v["plan"]["name"], [(c["nev"], c["n"], c["utesek"]) for c in r["jeloltek"]]

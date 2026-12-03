@@ -367,6 +367,15 @@ def fogalmak(allas: Allas) -> dict:
             return H, P, k, M, magas[:k], magas[k:], ps[-k:]
         return None
 
+    def kiseroje(kez, sz, v):
+        """A `v` figura kísérője a kézben: a legkisebb másik lap a színből (a szöktetéshez
+        kell — a 38. tábla: az asztal ♠D954-éből a dobások elvitték a kis lapokat, és a ♠D
+        a ♠K alá esett)."""
+        if kez is None or v is None:
+            return []
+        masik = [l for l in a.szin(kez, sz) if l != v]
+        return [masik[-1]] if masik else []
+
     def vk_kez(sz):
         v = _vk(sz)
         return v[0] if v else None
@@ -440,6 +449,7 @@ def fogalmak(allas: Allas) -> dict:
         "vesztore_szin": vesztore_szin,
         "lopo_kez": lopo_kez,
         "vesztore_adu_kez": vesztore_adu_kez,
+        "kiseroje": kiseroje,
         "vk_kez": vk_kez, "vk_szam": vk_szam, "vk_dobohely": vk_dobohely, "vk_kiserok": vk_kiserok,
         "vk_kikergeto": vk_kikergeto, "vk_magas": vk_magas,
         "figura": lambda l: l is not None and l.rang >= 11,

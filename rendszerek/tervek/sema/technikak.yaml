@@ -241,6 +241,8 @@
     VK: "keze(V)"
     HK: "partner(VK)"
     FELETTE: "felettunk_kezben(HK, SZ, F)"
+    # a figura kísérője: amíg a szöktetés nem ment le, nem dobjuk el (a 38. tábla)
+    KISERO: "kiseroje(VK, SZ, V)"
   alkalmazhato: ["nem_adu(SZ)", "van(F)", "van(V)", "hossz(felettunk_kezben(VK, SZ, F)) == 0",
                  "kezhossz(HK, SZ) >= hossz(FELETTE) + 1", "kezhossz(VK, SZ) >= 2"]
   korok:
@@ -249,7 +251,7 @@
   siker: "birtokos(F) == bal(HK)"
   kudarc_koltseg: 1
   hozam: 1
-  hasznal: ["[V]", FELETTE]
+  hasznal: ["[V]", FELETTE, KISERO]
   elfogyaszt: ["[V]", FELETTE]
 
 - valtozat: SZOKTETES_FELSO_ELOBB
