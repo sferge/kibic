@@ -165,21 +165,31 @@
       # Ax / KQJx — a védő hívására a rövid kéz az ászt teszi. Forrás: BM A-2 #4.
       # Kód: Vegrehajto._deblokk; kapcsoló: KIBIC_K_DEBLOKK.
     - szabaly: ADU_LEALLAS
-      nev: "Nem aduzunk tovább, ha a védők adui beleférnek a keretbe"
-      # (a szerkesztő, 2026-11-20) Nem hívunk több adut, ha mind a négy feltétel áll:
-      # 1. a védők maradék adui mind nagyobbak a mieinknél (minden további adukör csak
-      #    kiadás, és két adunkba kerül);
-      # 2. a többi vesztővel együtt beleférnek a kiadási keretbe;
-      # 3. egy lopás csak egy ütésbe kerül: a lopás után a védő bármit hív, abban a
-      #    kézben, amelyben a hosszú nyerők vannak, visszaszerezzük a hívást (ott nyerő
-      #    van, vagy a szín üres és van adu) — a szerkesztő ellenpéldája: ha a hosszú
-      #    színbe csak abban a színben van átmenet, a védő az utolsó átmenetnél lop be, a
-      #    többi nyerő beragad, és a másik kéz vesztői nem dobhatók rá;
-      # 4. a terv nem vár dobást a hosszú adus kézből.
+      nev: "Nem aduzunk tovább, ha a kint hagyott magas adu nem tud rosszkor lopni"
+      # (a szerkesztő, 2026-11-20; pontosítva 2026-12-04) Nem hívunk több adut, ha:
+      # 1. a védők maradék adui mind nagyobbak a mieinknél — így is, úgy is ütnek,
+      #    minden további adukör csak kiadás, és két adunkba kerül;
+      # 2. mindegy számunkra, mikor lop a védő: bármit hív utána, vissza tudjuk szerezni
+      #    a hívást, és vissza tudunk térni abba a kézbe, ahol a hosszú nyerők vannak.
+      #    A kint hagyott aduval nem tudja „rosszkor” lopva elvágni a két kezet. Ha ez
+      #    fenyeget, a magas adut ki kell kergetni (pl. aduhívással). A védők nyerő
+      #    színe nem elvágás: az vesztő, utána mást kell hívnia;
+      # 3. a terv nem vár dobást a hosszú adus kézből.
       # Ilyenkor a magas lapjainkat hívjuk, és hagyjuk, hogy ellopják. Pl.: Axxxx /
       # xxx, a kéz egy színben üres — az első lapot ellopjuk, az ászt lehívjuk, és
-      # megállunk. Forrás: BM A-2 #4. Kód: Vegrehajto._adu_leallas;
-      # kapcsoló: KIBIC_K_ADU_LEALLAS.
+      # megállunk. Forrás: BM A-2 #4. A korábbi „a többi vesztővel együtt belefér a
+      # kiadási keretbe” feltétel kikerült (az 1. miatt a kint lévő aduk úgyis ütnek);
+      # a keret a VESZTO_A_KIUTES_ELOTT szabályé. Kód: Vegrehajto._adu_leallas;
+      # kapcsoló: KIBIC_K_ADU_LEALLAS (a régi feltétel: KIBIC_K_ADU_LEALLAS_KERET=1).
+    - szabaly: VESZTO_A_KIUTES_ELOTT
+      nev: "A kint lévő magas adu kiütése előtt a többi vesztőtől szabadulunk meg"
+      # (a szerkesztő, 2026-12-04, a 41. tábla) Ha már csak magas adu van kint, de a
+      # kiadása a többi vesztővel együtt nem fér bele a kiadási keretbe, nem folytatjuk
+      # az aduzást, amíg meg nem szabadultunk a többi vesztőtől (a nem-adu vesztőktől,
+      # amelyektől elvileg meg lehet szabadulni: dobás, vesztőcsere, lopás). A kiütés a
+      # terv többi köre után jön. Pl. a 41. tábla 8. ütése: kint a ♥10, a ♠3 vesztő, a
+      # keretben egy ütés — ♣K-val az asztalra, a ♦B-re a ♠3, és csak aztán a ♥10.
+      # Kód: Vegrehajto._veszto_a_kiutes_elott; kapcsoló: KIBIC_K_VESZTO_A_KIUTES_ELOTT.
     - szabaly: ATMENET_ELOSZTAS
       nev: "Ha két kezelés ugyanazokra az átmenetekre számít, a terv osztja el őket"
       # (a szerkesztő, 2026-11-20) A két színkezelés együttes esélye legyen a legnagyobb.

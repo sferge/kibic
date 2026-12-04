@@ -39,7 +39,9 @@ import os as _os
 # a mérésekhez: a 2026-11-18-i szabályok ki-be kapcsolhatók (1: be)
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
-            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT")}
+            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT")}
+# a régi, kikerült feltétel (összevetéshez, alapból ki)
+SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
 
 
 # --- 1. A terv -----------------------------------------------------------------------
@@ -1507,6 +1509,7 @@ class Vegrehajto:
                 for v in adu:
                     v.ar = min(v.ar, -0.5)
             self._dobas_a_kiutes_elott(adu, kk)
+            self._veszto_a_kiutes_elott(adu)
             out += adu
         while kk is not None:
             e, k = kk
@@ -1552,6 +1555,7 @@ class Vegrehajto:
                 for v in adu:
                     v.ar = -1.0
                 self._dobas_a_kiutes_elott(adu, self._kovetkezo_kor())
+                self._veszto_a_kiutes_elott(adu)
                 out += adu
             kk = self._kovetkezo_kor()
             while kk is not None:
@@ -1575,23 +1579,9 @@ class Vegrehajto:
                 egyedi.append(v)
         return egyedi
 
-    def _adu_leallas(self) -> bool:
-        """ADU_LEALLAS (általános szabály, a szerkesztő 2026-11-20, BM A-2 #4): nem
-        hívunk több adut, ha a védők maradék adui mind nagyobbak a mieinknél (minden
-        adukör csak kiadás, és két adunkba kerül), és beleférnek a kiadási keretbe a
-        többi vesztővel együtt. Ilyenkor a magas lapjainkat hívjuk, és hagyjuk, hogy
-        ellopják, amelyiket akarják: a védő minden aduja legfeljebb egy ütés, a mi
-        aduink pedig a lopatás ellen kellenek. ♠A5432 / ♠876, kint KQJT9: az ász után
-        megállunk."""
-        if not self.adu or not SZABALY["ADU_LEALLAS"]:
-            return False
+    def _egyeb_vesztok(self) -> int:
+        """A hosszú adus kéz nem-adu vesztői (a két kéz felső lapjai fölött)."""
         j, adu = self.j, self.adu
-        kint = j.kint(adu)
-        if not kint:
-            return False
-        mi = [l for u in self._mi_kezek() for l in j.szin(u, adu)]
-        if not mi or max(l.rang for l in mi) > min(l.rang for l in kint):
-            return False                       # van még aduütésünk: azt le lehet hívni
         fo = max(self._mi_kezek(), key=lambda u: len(j.szin(u, adu)))
         P = j.partner(fo)
         egyeb = 0
@@ -1601,14 +1591,60 @@ class Vegrehajto:
             km = max((l.rang for l in j.kint(sz)), default=0)
             felso = sum(1 for l in j.szin(fo, sz) + j.szin(P, sz) if l.rang > km)
             egyeb += max(0, len(j.szin(fo, sz)) - felso)
-        if len(kint) + egyeb > self._tartalek():
+        return egyeb
+
+    def _csak_magas_adu_kint(self) -> bool:
+        """A kint lévő aduk mind nagyobbak a mieinknél (minden adukör csak kiadás)."""
+        j, adu = self.j, self.adu
+        kint = j.kint(adu) if adu else []
+        mi = [l for u in self._mi_kezek() for l in j.szin(u, adu)] if adu else []
+        return bool(kint and mi) and max(l.rang for l in mi) < min(l.rang for l in kint)
+
+    def _visszater(self, H: str, sz: str) -> bool:
+        """A védő `sz` hívására visszaszerezzük a hívást (nyerővel vagy lopással), és
+        visszatérünk a `H` kézbe: vagy H üt, vagy a partnere, és onnan van átmenet H-ba."""
+        j, adu = self.j, self.adu
+        km = max((l.rang for l in j.kint(sz)), default=0)
+
+        def ut(K: str) -> bool:
+            return any(l.rang > km for l in j.szin(K, sz)) or (not j.szin(K, sz) and bool(j.szin(K, adu)))
+        if ut(H):
+            return True
+        if not any(l.rang > km for u in self._mi_kezek() for l in j.szin(u, sz)) \
+                and all(j.szin(u, sz) for u in self._mi_kezek()):
+            return True        # a védők nyerő színe: ez vesztő, nem elvágás — utána mást hív
+        P = j.partner(H)
+        if not ut(P):
             return False
-        # A szerkesztő ellenpéldája (2026-11-20): ha az egyik kézben sok nyerő van egy
-        # mellékszínben, és oda csak ebben a színben van átmenet, a védő akkor lop be,
-        # amikor az utolsó átmenetet használjuk — a többi nyerő beragad, és a másik kéz
-        # vesztői nem dobhatók rá. Ezért a lopás csak akkor ér egy ütést (és nem többet),
-        # ha a lopás után a védő bármit hív, visszaszerezzük a hívást abban a kézben,
-        # amelyben a hosszú nyerők vannak:
+        for s2 in "SHDC":
+            if s2 == adu or not j.szin(P, s2):
+                continue
+            k2 = max((l.rang for l in j.kint(s2)), default=0)
+            if any(l.rang > k2 for l in j.szin(H, s2)):
+                return True
+        return False
+
+    def _adu_leallas(self) -> bool:
+        """ADU_LEALLAS (a szerkesztő 2026-11-20, BM A-2 #4; pontosítva 2026-12-04): nem
+        hívunk több adut, ha
+        1. a kint lévő aduk mind nagyobbak a mieinknél — így is, úgy is ütnek, minden
+           adukör csak kiadás, és két adunkba kerül;
+        2. mindegy számunkra, mikor lop a védő: bármit hív utána, visszaszerezzük a
+           hívást, és vissza tudunk térni abba a kézbe, ahol a hosszú nyerők vannak (a
+           kint hagyott aduval nem tudja „rosszkor” lopva elvágni a két kezet — ha ez
+           fenyeget, a magas adut ki kell kergetni);
+        3. a terv nem vár dobást a hosszú adus kézből.
+        (A korábbi „belefér a kiadási keretbe” feltétel kikerült: az 1. miatt a kint
+        lévő aduk úgyis ütnek. A keret a VESZTO_A_KIUTES_ELOTT szabályé.)
+        ♠A5432 / ♠876, kint KQJT9: az ász után megállunk."""
+        if not self.adu or not SZABALY["ADU_LEALLAS"]:
+            return False
+        j, adu = self.j, self.adu
+        if not self._csak_magas_adu_kint():
+            return False
+        fo = max(self._mi_kezek(), key=lambda u: len(j.szin(u, adu)))
+        if SZABALY["ADU_LEALLAS_KERET"] and len(j.kint(adu)) + self._egyeb_vesztok() > self._tartalek():
+            return False                          # a régi 2. feltétel (összevetéshez)
         for H in self._mi_kezek():
             Pk = j.partner(H)
             hosszu = False
@@ -1624,14 +1660,8 @@ class Vegrehajto:
             for sz in "SHDC":
                 if sz == adu or not j.kint(sz):
                     continue
-                km = max(l.rang for l in j.kint(sz))
-                if any(l.rang > km for l in j.szin(H, sz)):
-                    continue                      # a kézben nyerő van: visszaüt
-                if not j.szin(H, sz) and j.szin(H, adu):
-                    continue                      # üres, és van adója: lop
-                return False
-        # ha a terv még dobást vár a hosszú adus kézből (a vesztőit a másik kéz nyerőire),
-        # a védő lopása a dobást is elviszi: aduzunk tovább
+                if not self._visszater(H, sz):
+                    return False                  # rosszkor lopva elvághatja a két kezet
         if any(e.el and e.p.sema.azon == "VESZTOCSERE" and e.p.szerepek.get("DK") == fo
                for e in self.egysegek):
             return False
@@ -1673,6 +1703,21 @@ class Vegrehajto:
         for v in adu:
             if v.leiras.startswith("adukör: a felső adu kiütése"):
                 v.ar = max(v.ar, 3.0)               # az egység köre (átmenettel is) előbb
+
+    def _veszto_a_kiutes_elott(self, adu: list) -> None:
+        """VESZTO_A_KIUTES_ELOTT (a szerkesztő, 2026-12-04, a 41. tábla): ha már csak
+        magas adu van kint, de a kiadása a többi vesztővel együtt nem fér bele a kiadási
+        keretbe, nem folytatjuk az aduzást, amíg meg nem szabadultunk a többi vesztőtől
+        (a nem-adu vesztőktől, amelyektől elvileg meg lehet szabadulni). A kiütés a terv
+        többi köre után jön; ha nincs más, akkor megy."""
+        if not SZABALY["VESZTO_A_KIUTES_ELOTT"] or not adu or not self._csak_magas_adu_kint():
+            return
+        egyeb = self._egyeb_vesztok()
+        if egyeb == 0 or len(self.j.kint(self.adu)) + egyeb <= self._tartalek():
+            return
+        for v in adu:
+            if v.leiras.startswith("adukör: a felső adu kiütése"):
+                v.ar = max(v.ar, 3.0)
 
     def _adukor_jeloltek(self, H: str, ar: float) -> list["Jelolt"]:
         j, adu = self.j, self.adu
