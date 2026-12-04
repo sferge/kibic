@@ -1600,15 +1600,59 @@ class Vegrehajto:
         mi = [l for u in self._mi_kezek() for l in j.szin(u, adu)] if adu else []
         return bool(kint and mi) and max(l.rang for l in mi) < min(l.rang for l in kint)
 
+    def _rovid_esely(self, v: str, sz: str, n: int) -> float:
+        """Annak esélye a lapszámolás szerint, hogy a `v` védőnél a `sz` színből `n`-nél
+        kevesebb lap van (n=1: üres). A védők ismeretlen lapjai a kint lévők; a már
+        kimutatott színhiány kötött (a színt a másik védő tartja). Hipergeometrikus."""
+        from math import comb
+        j = self.j
+        vedok = [u for u in "NESW" if not j.mi(u)]
+        w = next(u for u in vedok if u != v)
+        hely = {u: 13 - sum(1 for uu, _ in j.lapok if uu == u) for u in vedok}
+        kotott = {u: 0 for u in vedok}
+        szabad_szin, szabad_mas = 0, 0
+        for t in "SHDC":
+            db = len(j.kint(t))
+            if self._mutatott_hiany(v, t):
+                if t == sz:
+                    return 1.0
+                kotott[w] += db
+            elif self._mutatott_hiany(w, t):
+                if t == sz:
+                    return 0.0 if db >= n else 1.0
+                kotott[v] += db
+            elif t == sz:
+                szabad_szin += db
+            else:
+                szabad_mas += db
+        hv = hely[v] - kotott[v]                   # v szabad helyei
+        ossz = szabad_szin + szabad_mas
+        if hv < 0 or hv > ossz:
+            return 0.0
+        return sum(comb(szabad_szin, k) * comb(szabad_mas, hv - k)
+                   for k in range(0, min(n, szabad_szin + 1)) if 0 <= hv - k <= szabad_mas) / comb(ossz, hv)
+
+    def _lophat_esely(self, sz: str, n: int) -> float:
+        """Annak esélye, hogy a magas adus védő a `sz` szín `n`-edik körét ellophatja (a
+        legrosszabb védőre; adut csak az tarthat, aki nem mutatott aduhiányt)."""
+        j, adu = self.j, self.adu
+        return max((self._rovid_esely(v, sz, n) for v in "NESW"
+                    if not j.mi(v) and not self._mutatott_hiany(v, adu)), default=0.0)
+
     def _elvaghato(self, H: str) -> bool:
-        """A „rosszkor” lopás (a szerkesztő, 2026-12-04): a H kézben sok magas lapunk van egy
-        hosszú színben, amelyeket mind le szeretnénk hívni (legalább kettővel több, mint a
+        """A „rosszkor” lopás (a szerkesztő, 2026-12-04): a H kézben egy hosszú színben
+        magas lapjaink vannak, amelyeket mind le szeretnénk hívni (több nyerő, mint a
         partner lapja a színben). El leszünk vágva, ha ebbe a kézbe
         - csak egyetlen külső átmenet van, és azt ellopják; vagy
         - csak a hosszú színben van átmenet (akár több is), és az utolsót lopják el.
-        Ha a külső színekben legalább két átmenet van (egy színben több, vagy több
-        színben egy-egy), nyugodtan lophatják a hosszú szín bármelyik lapját: lesz újabb
-        átmenet. Átmenet: H nyerője egy külső színben, amelyben a partnernek is van lapja."""
+        Ha a külső színekben legalább két átmenet van, nyugodtan lophatják a hosszú szín
+        bármelyik lapját. Átmenet: H nyerője egy külső színben, amelybe a partner hívni
+        tud. A veszélyt a lapszámolás méri: elvágás akkor fenyeget, ha a magas adus védő
+        legalább ELVAGAS_KUSZOB eséllyel ellophatja az átmenetet (a 41. táblán a ♣K-t
+        csak 6-0-s treffel lophatná: ~0,2%). A magas lap ellopása önmagában nem baj: a
+        vesztőre-vesztő dobás marad.
+        Az átmenet csak akkor kell, ha a partner kerül hívásba: ha a védő lopás utáni
+        hívását H maga viszi (nyerővel, vagy üres és lop), nincs elvágás."""
         j, adu = self.j, self.adu
         P = j.partner(H)
 
@@ -1617,25 +1661,28 @@ class Vegrehajto:
             return sum(1 for l in j.szin(H, sz) if l.rang > km)
 
         def kozvetlen(sz: str) -> bool:
-            # a védő `sz` hívását H maga viszi: nyerővel, vagy üres és lop
             return nyerok(sz) > 0 or (not j.szin(H, sz) and bool(j.szin(H, adu)))
 
         def vedo_nyero(sz: str) -> bool:
-            # a védők nyerő színe: ez vesztő, nem elvágás (utána mást kell hívniuk)
             km = max((l.rang for l in j.kint(sz)), default=0)
             return all(j.szin(u, sz) and all(l.rang < km for l in j.szin(u, sz)) for u in (H, P))
         for L in "SHDC":
-            if L == adu or nyerok(L) - len(j.szin(P, L)) < 2:
+            if L == adu or nyerok(L) <= len(j.szin(P, L)):
                 continue
-            # külső átmenet: H nyerői egy külső színben, ha a partner is tud oda hívni (a
-            # lopás nem számít: a kint lévő magas adukkal a védők a lopó adunkat kihúzhatják)
-            kulso = sum(nyerok(sz) for sz in "SHDC" if sz not in (adu, L) and j.szin(P, sz))
+            kulsok = [sz for sz in "SHDC" if sz not in (adu, L) and j.szin(P, sz) and nyerok(sz)]
+            kulso = sum(nyerok(sz) for sz in kulsok)
             if kulso >= 2:
                 continue
-            # kevés a külső átmenet: elvágás, ha a lopás után a védő olyan színt hívhat,
-            # amelyet H nem visz maga (a partner kerül hívásba)
-            if any(j.kint(sz) and not kozvetlen(sz) and not vedo_nyero(sz)
-                   for sz in "SHDC" if sz != adu):
+            p_nyer = any(l.rang > max((k.rang for k in j.kint(l.szin)), default=0)
+                         for l in j.kezek[P] if l.szin != adu)
+            if j.soron() != P and not p_nyer and not any(
+                    j.kint(sz) and not kozvetlen(sz) and not vedo_nyero(sz) for sz in "SHDC" if sz != adu):
+                continue                              # a partner nem kerül hívásba: nem kell átmenet
+            if kulso == 1:
+                veszely = self._lophat_esely(kulsok[0], 1)
+            else:                                     # csak a hosszú színben: az utolsó kör
+                veszely = self._lophat_esely(L, nyerok(L))
+            if veszely >= ELVAGAS_KUSZOB:
                 return True
         return False
 
@@ -2859,6 +2906,7 @@ def _par_vilag(kulcs: int, i: int):
 # egy másik szín is kipróbálható (kombináció). Feltétel (első közelítés): az Á melletti
 # kézben, vagy a partnerében van még lap a színből, hogy az Á később lehívható legyen.
 KONTROLL_TUR = float(os.getenv("KIBIC_KONTROLL_TUR", "0.03"))
+ELVAGAS_KUSZOB = float(os.getenv("KIBIC_ELVAGAS_KUSZOB", "0.10"))
 _KONTROLL_PAR = {"SZOKTETES_FELSO_ELOBB": "SZOKTETES", "EJTES": "SZOKTETES"}
 
 

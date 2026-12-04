@@ -177,10 +177,14 @@
       #    van (egy színben több, vagy több színben egy-egy), nyugodtan lophatják a
       #    hosszú szín bármelyik lapját, lesz újabb átmenet. Ha az elvágás fenyeget, a
       #    magas adut ki kell kergetni (pl. aduhívással).
-      #    A kódban: „sok” = legalább kettővel több nyerő, mint a partner lapja a
-      #    színben; átmenet = a kéz nyerője egy külső színben, amelybe a partner hívni
-      #    tud. Nem elvágás, ha a védő lopás utáni hívását a kéz maga viszi (nyerővel,
-      #    vagy üres és lop), vagy ha a védők a saját nyerő színüket hívják.
+      #    A kódban: hosszú szín = több nyerő benne, mint a partner lapja a színben;
+      #    átmenet = a kéz nyerője egy külső színben, amelybe a partner hívni tud. A
+      #    veszélyt a lapszámolás méri: elvágás akkor fenyeget, ha a magas adus védő
+      #    legalább KIBIC_ELVAGAS_KUSZOB (10%) eséllyel ellophatja az (utolsó)
+      #    átmenetet. A 41. táblán a ♣K-t csak 6-0-s treffel lophatná: ~0,2%. A magas lap
+      #    ellopása önmagában nem baj: a vesztőre-vesztő dobás marad. Átmenet csak akkor
+      #    kell, ha a partner hívásba kerülhet (most ő hív, van nyerője, vagy a védő
+      #    olyan színt hívhat, amelyet a hosszú kéz maga nem visz).
       # Ilyenkor a magas lapjainkat hívjuk, és hagyjuk, hogy ellopják. Pl.: Axxxx /
       # xxx, a kéz egy színben üres — az első lapot ellopjuk, az ászt lehívjuk, és
       # megállunk. Forrás: BM A-2 #4; az elvágás ellenpéldája ugyanott (11-20, 21:30).
