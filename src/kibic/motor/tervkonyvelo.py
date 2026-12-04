@@ -1600,27 +1600,42 @@ class Vegrehajto:
         mi = [l for u in self._mi_kezek() for l in j.szin(u, adu)] if adu else []
         return bool(kint and mi) and max(l.rang for l in mi) < min(l.rang for l in kint)
 
-    def _visszater(self, H: str, sz: str) -> bool:
-        """A védő `sz` hívására visszaszerezzük a hívást (nyerővel vagy lopással), és
-        visszatérünk a `H` kézbe: vagy H üt, vagy a partnere, és onnan van átmenet H-ba."""
+    def _elvaghato(self, H: str) -> bool:
+        """A „rosszkor” lopás (a szerkesztő, 2026-12-04): a H kézben sok magas lapunk van egy
+        hosszú színben, amelyeket mind le szeretnénk hívni (legalább kettővel több, mint a
+        partner lapja a színben). El leszünk vágva, ha ebbe a kézbe
+        - csak egyetlen külső átmenet van, és azt ellopják; vagy
+        - csak a hosszú színben van átmenet (akár több is), és az utolsót lopják el.
+        Ha a külső színekben legalább két átmenet van (egy színben több, vagy több
+        színben egy-egy), nyugodtan lophatják a hosszú szín bármelyik lapját: lesz újabb
+        átmenet. Átmenet: H nyerője egy külső színben, amelyben a partnernek is van lapja."""
         j, adu = self.j, self.adu
-        km = max((l.rang for l in j.kint(sz)), default=0)
-
-        def ut(K: str) -> bool:
-            return any(l.rang > km for l in j.szin(K, sz)) or (not j.szin(K, sz) and bool(j.szin(K, adu)))
-        if ut(H):
-            return True
-        if not any(l.rang > km for u in self._mi_kezek() for l in j.szin(u, sz)) \
-                and all(j.szin(u, sz) for u in self._mi_kezek()):
-            return True        # a védők nyerő színe: ez vesztő, nem elvágás — utána mást hív
         P = j.partner(H)
-        if not ut(P):
-            return False
-        for s2 in "SHDC":
-            if s2 == adu or not j.szin(P, s2):
+
+        def nyerok(sz: str) -> int:
+            km = max((l.rang for l in j.kint(sz)), default=0)
+            return sum(1 for l in j.szin(H, sz) if l.rang > km)
+
+        def kozvetlen(sz: str) -> bool:
+            # a védő `sz` hívását H maga viszi: nyerővel, vagy üres és lop
+            return nyerok(sz) > 0 or (not j.szin(H, sz) and bool(j.szin(H, adu)))
+
+        def vedo_nyero(sz: str) -> bool:
+            # a védők nyerő színe: ez vesztő, nem elvágás (utána mást kell hívniuk)
+            km = max((l.rang for l in j.kint(sz)), default=0)
+            return all(j.szin(u, sz) and all(l.rang < km for l in j.szin(u, sz)) for u in (H, P))
+        for L in "SHDC":
+            if L == adu or nyerok(L) - len(j.szin(P, L)) < 2:
                 continue
-            k2 = max((l.rang for l in j.kint(s2)), default=0)
-            if any(l.rang > k2 for l in j.szin(H, s2)):
+            # külső átmenet: H nyerői egy külső színben, ha a partner is tud oda hívni (a
+            # lopás nem számít: a kint lévő magas adukkal a védők a lopó adunkat kihúzhatják)
+            kulso = sum(nyerok(sz) for sz in "SHDC" if sz not in (adu, L) and j.szin(P, sz))
+            if kulso >= 2:
+                continue
+            # kevés a külső átmenet: elvágás, ha a lopás után a védő olyan színt hívhat,
+            # amelyet H nem visz maga (a partner kerül hívásba)
+            if any(j.kint(sz) and not kozvetlen(sz) and not vedo_nyero(sz)
+                   for sz in "SHDC" if sz != adu):
                 return True
         return False
 
@@ -1629,42 +1644,21 @@ class Vegrehajto:
         hívunk több adut, ha
         1. a kint lévő aduk mind nagyobbak a mieinknél — így is, úgy is ütnek, minden
            adukör csak kiadás, és két adunkba kerül;
-        2. mindegy számunkra, mikor lop a védő: bármit hív utána, visszaszerezzük a
-           hívást, és vissza tudunk térni abba a kézbe, ahol a hosszú nyerők vannak (a
-           kint hagyott aduval nem tudja „rosszkor” lopva elvágni a két kezet — ha ez
-           fenyeget, a magas adut ki kell kergetni);
-        3. a terv nem vár dobást a hosszú adus kézből.
-        (A korábbi „belefér a kiadási keretbe” feltétel kikerült: az 1. miatt a kint
-        lévő aduk úgyis ütnek. A keret a VESZTO_A_KIUTES_ELOTT szabályé.)
+        2. a kint hagyott aduval a védő nem tud „rosszkor” lopni, vagyis nem tudja
+           elvágni a két kezet (_elvaghato). Ha ez fenyeget, a magas adut ki kell
+           kergetni.
+        A korábbi „belefér a kiadási keretbe” (a VESZTO_A_KIUTES_ELOTT szabályé lett) és
+        „a terv nem vár dobást a hosszú adus kézből” feltétel kikerült.
         ♠A5432 / ♠876, kint KQJT9: az ász után megállunk."""
         if not self.adu or not SZABALY["ADU_LEALLAS"]:
             return False
         j, adu = self.j, self.adu
         if not self._csak_magas_adu_kint():
             return False
-        fo = max(self._mi_kezek(), key=lambda u: len(j.szin(u, adu)))
         if SZABALY["ADU_LEALLAS_KERET"] and len(j.kint(adu)) + self._egyeb_vesztok() > self._tartalek():
             return False                          # a régi 2. feltétel (összevetéshez)
-        for H in self._mi_kezek():
-            Pk = j.partner(H)
-            hosszu = False
-            for sz in "SHDC":
-                if sz == adu:
-                    continue
-                km = max((l.rang for l in j.kint(sz)), default=0)
-                ny = [l for l in j.szin(H, sz) if l.rang > km]
-                if len(ny) > len(j.szin(Pk, sz)):
-                    hosszu = True
-            if not hosszu:
-                continue
-            for sz in "SHDC":
-                if sz == adu or not j.kint(sz):
-                    continue
-                if not self._visszater(H, sz):
-                    return False                  # rosszkor lopva elvághatja a két kezet
-        if any(e.el and e.p.sema.azon == "VESZTOCSERE" and e.p.szerepek.get("DK") == fo
-               for e in self.egysegek):
-            return False
+        if any(self._elvaghato(H) for H in self._mi_kezek()):
+            return False                          # rosszkor lopva elvághatja a két kezet
         return True
 
     def _mutatott_hiany(self, u: str, sz: str) -> bool:
@@ -1715,6 +1709,8 @@ class Vegrehajto:
         egyeb = self._egyeb_vesztok()
         if egyeb == 0 or len(self.j.kint(self.adu)) + egyeb <= self._tartalek():
             return
+        if any(self._elvaghato(H) for H in self._mi_kezek()):
+            return                 # rosszkor lopva elvághatja a két kezet: a magas adut kikergetjük
         for v in adu:
             if v.leiras.startswith("adukör: a felső adu kiütése"):
                 v.ar = max(v.ar, 3.0)

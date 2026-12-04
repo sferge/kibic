@@ -64,3 +64,11 @@ def test_vesztok_a_kiutes_elott(monkeypatch):
 def test_kapcsolo_nelkul_a_regi_sorrend(monkeypatch):
     for lap, utes in _vegig(monkeypatch, False, leallas=False):
         assert lap == Lap.parse("S9") and utes == 8
+
+
+def test_adu_leallas_egyedul(monkeypatch):
+    """ADU_LEALLAS (pontosítva 2026-12-04): kint csak magas adu (♠10), és nincs olyan
+    kezünk, amelyet a védő rosszkor lopva elvághatna (nincs sok magas lap egy hosszú
+    színben kevés külső átmenettel): nem aduzunk tovább — a másik két szabály nélkül is."""
+    for lap, utes in _vegig(monkeypatch, False, veszto=False, leallas=True):
+        assert lap.szin != "S" and utes == 9
