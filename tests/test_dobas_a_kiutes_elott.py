@@ -20,8 +20,10 @@ LEPES = ("W CA N C3 E C2 S C5 W CK N C6 E C4 S S4 S SA W S5 N S3 E S2 S SQ W S8 
          "S SJ W HT N H4 E SK E CT S H2 W CQ N C8 W H6 N H9 E HJ S HA").split()
 
 
-def _vegig(monkeypatch, kapcsolo: bool) -> list:
+def _vegig(monkeypatch, kapcsolo: bool, veszto: bool = False, leallas: bool = True) -> list:
     monkeypatch.setitem(tk.SZABALY, "DOBAS_A_KIUTES_ELOTT", kapcsolo)
+    monkeypatch.setitem(tk.SZABALY, "VESZTO_A_KIUTES_ELOTT", veszto)
+    monkeypatch.setitem(tk.SZABALY, "ADU_LEALLAS", leallas)
     lep = list(zip(LEPES[0::2], LEPES[1::2]))
     lement = {Lap.parse(l) for _, l in lep}
     mieink = PELDA["N"] | PELDA["S"]
@@ -52,6 +54,21 @@ def test_a_dobas_a_kiutes_elott_jon(monkeypatch):
         assert lap.szin != "S" and utes == 9
 
 
+def test_vesztok_a_kiutes_elott(monkeypatch):
+    """VESZTO_A_KIUTES_ELOTT (a szerkesztő, 2026-12-04): kint csak magas adu (♠10), de
+    vele és a ♥ vesztővel két vesztő, a keretben egy: az aduzás vár, előbb a ♥3 megy el."""
+    for lap, utes in _vegig(monkeypatch, False, veszto=True, leallas=False):
+        assert lap.szin != "S" and utes == 9
+
+
 def test_kapcsolo_nelkul_a_regi_sorrend(monkeypatch):
-    for lap, utes in _vegig(monkeypatch, False):
+    for lap, utes in _vegig(monkeypatch, False, leallas=False):
         assert lap == Lap.parse("S9") and utes == 8
+
+
+def test_adu_leallas_egyedul(monkeypatch):
+    """ADU_LEALLAS (pontosítva 2026-12-04): kint csak magas adu (♠10), és nincs olyan
+    kezünk, amelyet a védő rosszkor lopva elvághatna (nincs sok magas lap egy hosszú
+    színben kevés külső átmenettel): nem aduzunk tovább — a másik két szabály nélkül is."""
+    for lap, utes in _vegig(monkeypatch, False, veszto=False, leallas=True):
+        assert lap.szin != "S" and utes == 9
