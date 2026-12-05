@@ -39,7 +39,7 @@ import os as _os
 # a mérésekhez: a 2026-11-18-i szabályok ki-be kapcsolhatók (1: be)
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
-            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT")}
+            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
 
@@ -1749,17 +1749,44 @@ class Vegrehajto:
         magas adu van kint, de a kiadása a többi vesztővel együtt nem fér bele a kiadási
         keretbe, nem folytatjuk az aduzást, amíg meg nem szabadultunk a többi vesztőtől
         (a nem-adu vesztőktől, amelyektől elvileg meg lehet szabadulni). A kiütés a terv
-        többi köre után jön; ha nincs más, akkor megy."""
+        többi köre után jön; ha nincs más, akkor megy.
+        Prioritás (2026-12-05, a 46. tábla): ha a magas aduk + a BIZTOSAN kiadó ütések
+        (_biztos_kiadok) száma már nagyobb a keretnél, a vesztőktől meg kell próbálni
+        megszabadulni akkor is, ha a védő rosszkor lopva elvághatja a két kezet — hibátlan
+        védők a magas aduval ütésbe kerülve úgyis lehívnák a buktató ütéseket. Az elvágás
+        elleni védekezés (a magas adu kikergetése) csak akkor jön, ha a magas aduk + a
+        biztos kiadók beleférnek, de az összes vesztővel együtt már nem."""
         if not SZABALY["VESZTO_A_KIUTES_ELOTT"] or not adu or not self._csak_magas_adu_kint():
             return
         egyeb = self._egyeb_vesztok()
         if egyeb == 0 or len(self.j.kint(self.adu)) + egyeb <= self._tartalek():
             return
-        if any(self._elvaghato(H) for H in self._mi_kezek()):
+        magas = len(self.j.kint(self.adu))
+        if (not SZABALY["MAGAS_ADU_PRIORITAS"] or magas + self._biztos_kiadok() <= self._tartalek()) and \
+                any(self._elvaghato(H) for H in self._mi_kezek()):
             return                 # rosszkor lopva elvághatja a két kezet: a magas adut kikergetjük
         for v in adu:
             if v.leiras.startswith("adukör: a felső adu kiütése"):
                 v.ar = max(v.ar, 3.0)
+
+    def _biztos_kiadok(self) -> int:
+        """A BIZTOSAN kiadó ütések (a szerkesztő, 2026-12-05): vesztők, amelyekkel szemben
+        nincs kontrollunk — a védők a színben a legfelső lapunk fölötti lapjaikat
+        lehívhatják, amíg mindkét kezünk követ (az a kéz, amelyik kifogy és van adója,
+        lop). Színenként: a legfelső lapunk fölötti kint lévő lapok száma, legfeljebb az
+        adus kezeink legrövidebb hossza a színben."""
+        j, adu = self.j, self.adu
+        osszes = 0
+        for sz in "SHDC":
+            if sz == adu or not j.kint(sz):
+                continue
+            mi = [l.rang for u in self._mi_kezek() for l in j.szin(u, sz)]
+            felso = max(mi, default=0)
+            felett = sum(1 for l in j.kint(sz) if l.rang > felso)
+            hatar = min((len(j.szin(u, sz)) for u in self._mi_kezek()
+                         if adu and j.szin(u, adu)), default=13)
+            osszes += min(felett, hatar)
+        return osszes
 
     def _adukor_jeloltek(self, H: str, ar: float) -> list["Jelolt"]:
         j, adu = self.j, self.adu
