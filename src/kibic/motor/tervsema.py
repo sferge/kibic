@@ -376,6 +376,66 @@ def fogalmak(allas: Allas) -> dict:
         masik = [l for l in a.szin(kez, sz) if l != v]
         return [masik[-1]] if masik else []
 
+    def _valodi_vesztok(H, P, kihagy=None):
+        """H valódi vesztői (a klasszikus vesztőszámolás): nem adu színenként H lapjainak
+        száma, mínusz a két kéz felső lapjai (a kint lévők fölött), H hosszáig."""
+        n = 0
+        for t in "SHDC":
+            if t in (a.adu, kihagy) or not a.szin(H, t):
+                continue
+            km = max((l.rang for l in a.kint_szin(t)), default=0)
+            felso = sum(1 for l in a.szin(H, t) + a.szin(P, t) if l.rang > km)
+            n += max(0, len(a.szin(H, t)) - felso)
+        return n
+
+    def _dh(sz):
+        """DOBOHELY_VARAS (a szerkesztő, 2026-12-05): a védő hívja az `sz` színt, a még nem
+        tett, a színből üres, adus kezünk (H) lopás helyett valódi vesztőt dob. Biztos
+        forrást (a partner M lapját, a dobóhelyet) akkor teremt, ha az ütés után M fölött
+        nem marad kint lap:
+        C) az ütés eddigi legnagyobb lapja M fölött van, és rajta kívül nincs kint M-nél
+           nagyobb (a ♦D lehívása vagy üttetése az Á, K után);
+        B) a hívott lap M alatt van, M fölött egy lap van még kint, és a partner a
+           negyedik kéz: vagy az a lap esik le, vagy M üt (a ♦10-re pikk, a ♦D üt).
+        Feltétel: legalább két valódi vesztő (egy most, egy M-re) — egy vesztővel a
+        dobás nem jobb a lopásnál (C), vagy találgatás (B). Ha M fölött az ütés után is
+        marad kint lap (a ♦K-ra, a ♦D még kint), a dobás csak vesztőcsere, forrás nélkül:
+        a séma nem alkalmazható. Vissza: (H, P, M, KISERO) vagy None."""
+        if not a.adu or sz == a.adu or hivott_lap(sz) is None:
+            return None
+        tett = [u for u, _ in a.utes]
+        for H in a.kezek:
+            P = next(u for u in a.kezek if u != H)
+            if H in tett or a.szin(H, sz) or not a.szin(H, a.adu) or not a.szin(P, sz):
+                continue
+            M = a.szin(P, sz)[0]                          # P legnagyobb még meglévő lapja
+            ut_max = max((l.rang for _, l in a.utes if l.szin == sz), default=0)
+            felett = [l for l in a.kint_szin(sz) if l.rang > M.rang]
+            if ut_max > M.rang:
+                if felett:
+                    continue                              # D) csak vesztőcsere
+            else:
+                # B) a partner a negyedik kéz: H után a másik védő, aztán P
+                if len(felett) != 1 or len(tett) != 1 or P in tett:
+                    continue
+            if _valodi_vesztok(H, P, sz) < 2:
+                continue
+            kisero = [l for l in a.szin(P, sz) if l != M]
+            return H, P, M, ([kisero[-1]] if kisero else [])
+        return None
+
+    def dh_kez(sz):
+        v = _dh(sz)
+        return v[0] if v else None
+
+    def dh_dobohely(sz):
+        v = _dh(sz)
+        return [v[2]] if v else []
+
+    def dh_kiserok(sz):
+        v = _dh(sz)
+        return list(v[3]) if v else []
+
     def vk_kez(sz):
         v = _vk(sz)
         return v[0] if v else None
@@ -450,6 +510,7 @@ def fogalmak(allas: Allas) -> dict:
         "lopo_kez": lopo_kez,
         "vesztore_adu_kez": vesztore_adu_kez,
         "kiseroje": kiseroje,
+        "dh_kez": dh_kez, "dh_dobohely": dh_dobohely, "dh_kiserok": dh_kiserok,
         "vk_kez": vk_kez, "vk_szam": vk_szam, "vk_dobohely": vk_dobohely, "vk_kiserok": vk_kiserok,
         "vk_kikergeto": vk_kikergeto, "vk_magas": vk_magas,
         "figura": lambda l: l is not None and l.rang >= 11,
