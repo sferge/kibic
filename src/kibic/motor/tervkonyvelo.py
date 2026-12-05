@@ -1646,13 +1646,11 @@ class Vegrehajto:
         - csak egyetlen külső átmenet van, és azt ellopják; vagy
         - csak a hosszú színben van átmenet (akár több is), és az utolsót lopják el.
         Ha a külső színekben legalább két átmenet van, nyugodtan lophatják a hosszú szín
-        bármelyik lapját. Átmenet: H nyerője egy külső színben, amelybe a partner hívni
-        tud. A veszélyt a lapszámolás méri: elvágás akkor fenyeget, ha a magas adus védő
+        bármelyik lapját. Átmenet: H nyerője egy külső (nem adu) színben. A veszélyt a lapszámolás méri: elvágás akkor fenyeget, ha a magas adus védő
         legalább ELVAGAS_KUSZOB eséllyel ellophatja az átmenetet (a 41. táblán a ♣K-t
         csak 6-0-s treffel lophatná: ~0,2%). A magas lap ellopása önmagában nem baj: a
-        vesztőre-vesztő dobás marad.
-        Az átmenet csak akkor kell, ha a partner kerül hívásba: ha a védő lopás utáni
-        hívását H maga viszi (nyerővel, vagy üres és lop), nincs elvágás."""
+        vesztőre-vesztő dobás marad. Átmenet csak akkor kell, ha a partner hívásba
+        kerülhet."""
         j, adu = self.j, self.adu
         P = j.partner(H)
 
@@ -1660,24 +1658,25 @@ class Vegrehajto:
             km = max((l.rang for l in j.kint(sz)), default=0)
             return sum(1 for l in j.szin(H, sz) if l.rang > km)
 
-        def kozvetlen(sz: str) -> bool:
+        # A partner hívásba kerülhet-e? Ha nem — most nem ő hív, nincs nyerője, és a
+        # védő bármit hív, H maga viszi (nyerővel, vagy üres és lop) —, H-ba nem kell
+        # átmenet, és nincs mit elvágni (BM A-2 #4: Dél ♦K ♣KDB, Észak csak kőr és adu).
+        def h_viszi(sz: str) -> bool:
             return nyerok(sz) > 0 or (not j.szin(H, sz) and bool(j.szin(H, adu)))
+        p_nyer = any(l.rang > max((k.rang for k in j.kint(l.szin)), default=0)
+                     for l in j.kezek[P] if l.szin != adu)
+        if j.soron() != P and not p_nyer and all(h_viszi(sz) for sz in "SHDC"
+                                                 if sz != adu and j.kint(sz)):
+            return False
 
-        def vedo_nyero(sz: str) -> bool:
-            km = max((l.rang for l in j.kint(sz)), default=0)
-            return all(j.szin(u, sz) and all(l.rang < km for l in j.szin(u, sz)) for u in (H, P))
         for L in "SHDC":
             if L == adu or nyerok(L) <= len(j.szin(P, L)):
                 continue
-            kulsok = [sz for sz in "SHDC" if sz not in (adu, L) and j.szin(P, sz) and nyerok(sz)]
+            # külső átmenet: H nyerője egy másik (nem adu) színben
+            kulsok = [sz for sz in "SHDC" if sz not in (adu, L) and nyerok(sz)]
             kulso = sum(nyerok(sz) for sz in kulsok)
             if kulso >= 2:
                 continue
-            p_nyer = any(l.rang > max((k.rang for k in j.kint(l.szin)), default=0)
-                         for l in j.kezek[P] if l.szin != adu)
-            if j.soron() != P and not p_nyer and not any(
-                    j.kint(sz) and not kozvetlen(sz) and not vedo_nyero(sz) for sz in "SHDC" if sz != adu):
-                continue                              # a partner nem kerül hívásba: nem kell átmenet
             if kulso == 1:
                 veszely = self._lophat_esely(kulsok[0], 1)
             else:                                     # csak a hosszú színben: az utolsó kör
