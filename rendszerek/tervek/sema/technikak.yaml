@@ -596,18 +596,24 @@
   elfogyaszt: [KIK, MAGAS]
 
 - technika: DOBOHELY_VARAS
-  nev: "Dobóhely a védők hívására: a színből üres adus kéz nem lop, hanem vesztőt dob; a partner kicsit tesz, és a felső lap kiesése után a magas lapjára is vesztő megy"
+  nev: "Dobóhely a védők hívására: a színből üres adus kéz nem lop, hanem vesztőt dob, és ezzel a partner lapja (M) magas lesz; arra is vesztő megy"
   rovid: "dobóhely (vesztőre vesztő)"
-  # (a szerkesztő, 2026-12-03) 2. eset: a védők maguk hívják a színt (rövidíteni
-  # akarnak): H lopás helyett vesztőt dob, P a kísérőjét teszi (a legkisebbet), és a
-  # dobóhely (M) megmarad. Ha a kint lévő felső lap(ok) lementek, M magas: P lehívja,
-  # és H arra is vesztőt dob. A 30./36. parti: ♦B8 az asztalon, a ♦Á, K után csak a
-  # ♦D van fölötte — a ♦10-re pikk, a ♦D üt, a ♦B magas, arra a második pikk. Ha a
-  # védők nem hívják a színt, az egység vár (nem bukik); a hozamot a szimuláció méri.
+  # (a szerkesztő, 2026-12-03; pontosítva 2026-12-05) A védők hívják a színt; a színből
+  # üres, adus kezünk (H) lopás helyett valódi vesztőt dob. Biztos forrást (M, a
+  # dobóhely) csak akkor teremt, ha az ütés után M fölött nem marad kint lap:
+  #   C) az utolsó M feletti lapra (a ♦D lehívása vagy üttetése az Á, K után);
+  #   B) M alatti hívásra, ha M fölött egy lap van kint, és a partner a negyedik kéz:
+  #      vagy az a lap esik le, vagy M üt (a 30./36. tábla: a ♦10-re pikk, a ♦D üt).
+  # Feltétel: legalább két valódi vesztő (egy most, egy M-re). Egy vesztővel a C nem
+  # jobb a lopásnál (a ♦D-t ellopva M ugyanúgy magas, arra megy az egy vesztő), a B
+  # találgatás. Ha M fölött az ütés után is marad kint lap (a ♦K-ra, a ♦D még kint), a
+  # dobás csak vesztőcsere, forrás nélkül: a séma nem alkalmazható. Ha M már magas, az
+  # egyszerű dobás (nem ez a séma). A forrás csak akkor biztos, ha M-hez megmarad az
+  # átmenet (ATMENET_VEDES).
   szerepek:
-    H: "vk_kez(SZ)"
-    M: "vk_dobohely(SZ)"
-    KISERO: "vk_kiserok(SZ)"
+    H: "dh_kez(SZ)"
+    M: "dh_dobohely(SZ)"
+    KISERO: "dh_kiserok(SZ)"
   alkalmazhato: ["nem_adu(SZ)", "van(H)", "hossz(M) == 1"]
   korok:
     - {fajta: lehiv, lap: M, csak_ha: siker}

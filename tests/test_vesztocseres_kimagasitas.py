@@ -32,11 +32,10 @@ def _p(allas, azon):
     return [p for p in peldanyok(allas, technikak_betoltese()) if p.sema.azon == azon]
 
 
-def test_dobohely_a_vedok_hivasara():
-    """♣B8 az asztalon, a ♣Á, K után csak a ♣D van fölötte: dobóhely, a dobó kéz Dél."""
-    p = _p(_allas(), "DOBOHELY_VARAS")
-    assert len(p) == 1 and p[0].szin == "C" and p[0].szerepek["H"] == "S"
-    assert [str(k.lap) for k in p[0].korok] == ["CJ"]
+def test_dobohely_a_kiralyra_nem():
+    """♣B8 az asztalon, a ♣K-hívásra a ♣D még kint: a dobás csak vesztőcsere, forrást nem
+    teremt (a szerkesztő, 2026-12-05) — a DOBOHELY_VARAS nem alkalmazható."""
+    assert not _p(_allas(), "DOBOHELY_VARAS")
     # a B8-ból saját hívással nem megy: a B kikergeti a D-t, de a 8 fölött kint a 10, 9
     assert not _p(_allas(), "VESZTOCSERES_KIMAGASITAS")
 
@@ -56,31 +55,19 @@ def test_nincs_valodi_veszto_nincs_sema():
     assert not _p(_allas(kezek), "DOBOHELY_VARAS")
 
 
-def test_vegrehajto_dob_a_dobohely_mellett():
-    """A dobóhelyes tervben a ♣K-ra Dél nem lop, hanem kőrvesztőt dob."""
-    from kibic.domain import Leosztas
-    from kibic.domain.kartya import Kez
-    from kibic.domain.pontozas import Kontraktus
-    from kibic.motor.tervkonyvelo import lejatszik, tervjeloltek
-    from kibic.solver.dds import lap_elemzes
-    t = [x for x in tervjeloltek(_allas(), technikak_betoltese(), max_db=60, igeny=1, ures=(11, 11),
-                                 max_szim=400)
-         if any(p.sema.azon == "DOBOHELY_VARAS" for p in x.lepesek)]
-    assert t
-    lo = Leosztas({u: Kez(frozenset(PELDA[u])) for u in "NESW"})
-    k = Kontraktus(3, "S", "", "S")
-    jk: list = []
-    lejatszik(t[0], lo, "S", "S", [(u, Lap.parse(l)) for u, l in LEPES],
-              lambda jj: tj._vedo_lap(lap_elemzes(lo, [str(l) for _, l in jj.lapok], k)), [], cel=9,
-              jatek_ki=jk)
-    u, l = jk[0].lapok[7]
-    assert u == "S" and l.szin == "H"
+def test_a_kiralynal_nincs_dobohelyes_terv():
+    """A ♣K-hívásnál (a ♣D még kint) a tervek nem épülhetnek dobóhelyre: a lopás és a
+    vesztőre-vesztő dobás összevetése nem a dobóhely „biztos” forrásán múlik."""
+    from kibic.motor.tervkonyvelo import tervjeloltek
+    t = tervjeloltek(_allas(), technikak_betoltese(), max_db=60, igeny=1, ures=(11, 11), max_szim=400)
+    assert t and not any(any(p.sema.azon == "DOBOHELY_VARAS" for p in x.lepesek) for x in t)
 
 
 def test_szinhianynal_a_dobast_nem_a_szimulacio_valasztja(monkeypatch, tmp_path):
     """DOBAS_ELEMZES (a 38. tábla színcserével: ♠ adu, ♣-ból rövidítenek): az asztal a
     ♠J-re üres, dobnia kell. 20 világon a ♦7 (a ♦K1097 negyedik lapja) két világgal
-    „jobbnak” tűnt a ♥4-nél — zaj. A dobás szabálya dönt: ♥4 (DD: ♥4 9 ütés, ♦7 8)."""
+    „jobbnak” tűnt a ♥4-nél — zaj. A dobás szabálya dönt: nem a ♦ (DD: ♥4, ♥9, ♣8, ♣B 9
+    ütés; ♦7, ♦9, ♦10, ♥D 8). A dobóhely pontosítása óta (2026-12-05) a ♣B8 nem foglalt."""
     import json
     import pathlib
     from kibic.szolgaltatas import tervmuhely as tm
@@ -88,4 +75,4 @@ def test_szinhianynal_a_dobast_nem_a_szimulacio_valasztja(monkeypatch, tmp_path)
     monkeypatch.setattr(tm, "SZABALY_HATARIDO", False)
     q = json.loads((pathlib.Path(__file__).parent / "adat_dobas_elemzes.json").read_text())
     v = tm.step_valasz(q)
-    assert v["action"]["card"] == "H4", v.get("summary")
+    assert v["action"]["card"] in ("H4", "H9", "C8", "CJ"), v.get("summary")

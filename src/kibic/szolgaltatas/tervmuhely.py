@@ -106,6 +106,7 @@ SZABALY_VESZTORE_ADU = os.getenv("KIBIC_K_VESZTORE_ADU", "1") != "0"
 SZABALY_GYENGE = os.getenv("KIBIC_K_GYENGE_TERV", "1") != "0"
 # DOBAS_ELEMZES: színhiánynál a dobás lapját a dobás szabálya adja, nem a lapok szimulációja
 SZABALY_DOBAS_ELEMZES = os.getenv("KIBIC_K_DOBAS_ELEMZES", "1") != "0"
+SZABALY_DOBOHELY = os.getenv("KIBIC_K_DOBOHELY_UJRATERV", "1") != "0"
 # a lapok egyenkénti kipróbálása a hívásra tett lapnál (régi működés); alapból ki
 SZABALY_LAPOK_PROBAJA = os.getenv("KIBIC_K_LAPOK_PROBAJA", "0") != "0"
 GYENGE_ESELY = float(os.getenv("KIBIC_GYENGE_TERV_ESELY", "0.70"))
@@ -788,6 +789,24 @@ def _utes_dontes_kell(rek: Rekord, h: Helyzet, v: Vegrehajto) -> bool:
     return True
 
 
+def _uj_dobohely(rek: Rekord, h: Helyzet) -> str | None:
+    """A folyó ütésben most alkalmazható DOBOHELY_VARAS, amellyel a terv még nem számol:
+    a hívott lap neve (pl. „♦D”), vagy None."""
+    from ..motor.tervsema import peldanyok
+    if not len(h.lejatszott) % 4:
+        return None
+    try:
+        allas, _ = _allas(h, h.lejatszott)
+        uj = [p for p in peldanyok(allas, technikak_betoltese()) if p.sema.azon == "DOBOHELY_VARAS"]
+    except Exception:                            # noqa: BLE001
+        return None
+    van = {p.szin for p in rek.terv.lepesek if p.sema.azon == "DOBOHELY_VARAS"}
+    for p in uj:
+        if p.szin not in van:
+            return _szep(str(allas.utes[0][1]))
+    return None
+
+
 def _lepesnel_hozzatetel(h: Helyzet) -> bool:
     """Van-e a folyó ütésben lépéskérésnél is mérlegelendő hozzátevési séma (`dob`)."""
     from ..motor.tervsema import hozzatetelek
@@ -1161,6 +1180,11 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
             ok = "eltérés a tervtől: " + elteresek[-1]
         elif rek.felbe and not tartalekban and len(h.lejatszott) >= (len(rek.lejatszott) // 4 + 1) * 4:
             ok = "a terv az előző ütés közben készült (a hátralévő védőlapok előtt)"
+        elif SZABALY_DOBOHELY and (dh := _uj_dobohely(rek, h)):
+            # DOBOHELY_VARAS (a szerkesztő, 2026-12-05): a dobóhely csak a védő hívásánál
+            # születik meg (az utolsó M feletti lapra, vagy M alatti hívásra a negyedik
+            # kézzel) — ha a terv még nem számol vele, most újratervezünk
+            ok = f"dobóhely: a {dh} hívására vesztőre vesztő"
         elif SZABALY_GYENGE and not tartalekban and len(h.lejatszott) // 4 > len(rek.lejatszott) // 4:
             # GYENGE_TERV (a szerkesztő, 2026-12-03): ha a terv gyenge (kevés a biztos
             # ütés, kevés a jó esélyű forrás), minden új ütés elején újratervezünk —
