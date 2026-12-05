@@ -199,7 +199,14 @@
       # az aduzást, amíg meg nem szabadultunk a többi vesztőtől (a nem-adu vesztőktől,
       # amelyektől elvileg meg lehet szabadulni: dobás, vesztőcsere, lopás). A kiütés a
       # terv többi köre után jön. Ha a két kéz elvágása fenyeget (ADU_LEALLAS 2.), a
-      # magas adut ki kell kergetni: ilyenkor ez a szabály nem vár. Pl. a 41. tábla 8. ütése: kint a ♥10, a ♠3 vesztő, a
+      # magas adut ki kell kergetni: ilyenkor ez a szabály nem vár — kivéve (prioritás,
+      # 2026-12-05, a 46. tábla), ha a magas aduk + a BIZTOSAN kiadó ütések (vesztők,
+      # amelyekkel szemben nincs kontrollunk) száma már nagyobb a keretnél: ekkor is meg
+      # kell próbálni megszabadulni a vesztőktől, mert hibátlan védők a magas aduval
+      # ütésbe kerülve úgyis lehívnák a buktató ütéseket; az elvágás kockázata ennél
+      # kisebb. Az elvágás elleni védekezés tehát csak akkor jön, ha a magas aduk + a
+      # biztos kiadók beleférnek a keretbe, de az összes vesztővel együtt már nem
+      # (kapcsoló: KIBIC_K_MAGAS_ADU_PRIORITAS). Pl. a 41. tábla 8. ütése: kint a ♥10, a ♠3 vesztő, a
       # keretben egy ütés — ♣K-val az asztalra, a ♦B-re a ♠3, és csak aztán a ♥10.
       # Kód: Vegrehajto._veszto_a_kiutes_elott; kapcsoló: KIBIC_K_VESZTO_A_KIUTES_ELOTT.
     - szabaly: ATMENET_ELOSZTAS
