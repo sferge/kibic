@@ -230,6 +230,16 @@
       #   - az átmenet lopással drága, ha a lopó kéz után jövő védő felüllophat.
       # Kód: Vegrehajto._lophato_lapok, _kiadando_aduk, _kiutes_varjon,
       # _varo_adu_egysegek; kapcsoló: KIBIC_K_LOPHATO_NYERO.
+    - szabaly: LOPASOS_ATMENET
+      nev: "A lopás is átmenet"
+      # (a szerkesztő, 2026-12-06, az 54. tábla) A színenkénti elemzőben egy kezünknek
+      # lopásos átmenete van, ha egy mellékszínből (nem az elemzett szín, nem adu) üres,
+      # van adója, és a védőknél még van abból a színből — kezenként legfeljebb egy, csak
+      # a rövidebb adus kézben (a hosszú adus kéz lopása az adukontrollt rontja; durva
+      # becslés: a védő másik színt is hívhat; a szimuláció dönt). Az 54. tábla 8. ütése:
+      # Észak ♥8 ♦KD1094, Dél ♠KD ♥B109 ♦6 — a ♦K-t kiadjuk, a pikk visszahívást Észak
+      # lopja, a ♦D-re Dél pikket dob (10 ütés; a ♥8-cal kézbe menve 9).
+      # Kód: elemzo_atmenetek, lopasos_atmenet; kapcsoló: KIBIC_K_LOPASOS_ATMENET.
     - szabaly: ATMENET_ELOSZTAS
       nev: "Ha két kezelés ugyanazokra az átmenetekre számít, a terv osztja el őket"
       # (a szerkesztő, 2026-11-20) A két színkezelés együttes esélye legyen a legnagyobb.
