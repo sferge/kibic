@@ -1,4 +1,4 @@
-"""KIADAS_KIKERGETES (a szerkesztő, 2026-12-06, az 56. tábla): ha egy színben ütést adunk
+"""KIMAGASITAS_KIKERGETESSEL (a szerkesztő, 2026-12-06, az 56. tábla): ha egy színben ütést adunk
 ki, és a védőknél a legfelső lapunk fölött van lap, a kiadás a kikergető lappal megy, nem
 kicsivel — a kicsi egy olcsó ütést ad, a felső lapjuk is kint marad, és a kint lévő magas
 aduval a védő a magas lapunk előtt lehívhatja.
@@ -65,6 +65,14 @@ def test_kikergeto_lap():
     v = tk.Vegrehajto.__new__(tk.Vegrehajto)
     v.j, v.adu = j, "H"
     assert str(v._kikergeto("N", "D")) == "DQ"
+    # ha a terv a színből több ütést vár, mint amennyi nyerő a kikergetés után marad
+    # (♦KD: az ♦Á után egy), nincs kikergetés
+    from types import SimpleNamespace as NS
+    v.egysegek = [NS(el=True, p=NS(szin="D", szerepek={"k": 3}))]
+    assert v._kikergeto("N", "D") is None
+    v.egysegek = [NS(el=True, p=NS(szin="D", szerepek={"k": 1}))]
+    assert str(v._kikergeto("N", "D")) == "DQ"
+    v.egysegek = []
     j2 = tj.Jatek({"N": lapok("DK D4 H8 H7 C2 C3 C4"), "S": lapok("D6 HJ HT H9 H3 CK C8"),
                    "E": lapok("DA DJ D8 D7 D5 D3 D2"), "W": lapok("SA S9 S7 S5 S4 ST HK")},
                   "S", "H", [], tj.Terv(()))
