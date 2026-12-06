@@ -39,7 +39,7 @@ import os as _os
 # a mérésekhez: a 2026-11-18-i szabályok ki-be kapcsolhatók (1: be)
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
-            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS",
+            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET",
                     "LOPHATO_NYERO")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
@@ -250,7 +250,33 @@ def elemzo_atmenetek(kezek: dict, F: str, A: str, kint: list, adu: str | None, s
     átmenet van, ezért a ♣-ot egy kiengedéssel kell kezdeni, nem két lopással."""
     if not SZABALY["ELEMZO_ATM"]:
         return None, None
-    return atmenet_szam(kezek, F, A, kint, sz)
+    ax, ay = atmenet_szam(kezek, F, A, kint, sz)
+    if SZABALY["LOPASOS_ATMENET"] and adu and sz != adu:
+        # csak a rövidebb adus kézben: a hosszú adus kéz lopása az adukontrollt rontja
+        # (BM A-2 #5: Dél ♥QJ9875, ♦ szingli — az ő lopása nem átmenet)
+        nf = sum(1 for l in kezek[F] if l.szin == adu)
+        na = sum(1 for l in kezek[A] if l.szin == adu)
+        if nf < na:
+            ax += lopasos_atmenet(kezek[F], kint, adu, sz)
+        if na < nf:
+            ay += lopasos_atmenet(kezek[A], kint, adu, sz)
+    return ax, ay
+
+
+def lopasos_atmenet(kez, kint: list, adu: str, sz: str) -> int:
+    """LOPASOS_ATMENET (a szerkesztő, 2026-12-06, a 54. tábla): a kéznek lopásos átmenete
+    van, ha egy mellékszínből (nem `sz`, nem adu) üres, van adója, és a védőknél még van
+    abból a színből — kezenként legfeljebb egy, csak a rövidebb adus kézben. Durva becslés: a védő másik színt is
+    hívhat; a szimuláció dönt. ♥8 ♦KD1094 (Észak) / ♠KD ♥B109 ♦6, kint az ♦Á: az ♦Á után
+    a pikkre Észak lop — a ♦ 1 ütése biztos."""
+    if not any(l.szin == adu for l in kez):
+        return 0
+    for s in "SHDC":
+        if s in (sz, adu):
+            continue
+        if not any(l.szin == s for l in kez) and any(x.szin == s for x in kint):
+            return 1
+    return 0
 
 
 def atmenet_szam(kezek: dict, F: str, A: str, kint: list, sz: str) -> tuple[int, int]:
