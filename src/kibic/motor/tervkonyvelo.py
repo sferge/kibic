@@ -39,7 +39,8 @@ import os as _os
 # a mérésekhez: a 2026-11-18-i szabályok ki-be kapcsolhatók (1: be)
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
-            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS")}
+            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS",
+                    "LOPHATO_NYERO")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
 
@@ -1333,7 +1334,7 @@ class Vegrehajto:
             return sor
         return sor
 
-    def _kovetkezo_kor(self, csak: str | None = None) -> tuple[Egyseg, Kor] | None:
+    def _kovetkezo_kor(self, csak: str | None = None, kihagy: tuple = ()) -> tuple[Egyseg, Kor] | None:
         """Az esélyek sorában az első élő egység soron következő köre. A már lement
         lapok köreit (átmenetként vagy védői hívásra tettük le) átlépi; a `csak_ha:
         siker` körnél dönt: a lap most nyerő-e (megfigyelt tény)."""
@@ -1342,6 +1343,8 @@ class Vegrehajto:
         sor = self._egyseg_sor(csak)
         for e in sor:
             if csak is not None and e.fazis != csak:
+                continue
+            if e in kihagy:
                 continue
             if self._bedobasra_var(e):
                 continue
@@ -1502,7 +1505,8 @@ class Vegrehajto:
         if self.szakaszos:
             return self._jeloltek_szakaszos(H)
         out: list[Jelolt] = []
-        kk = self._kovetkezo_kor()
+        kihagy = self._varo_adu_egysegek()
+        kk = self._kovetkezo_kor(kihagy=kihagy)
         if self._kint_adu() and self._adukor_mehet():
             adu = self._adukor_jeloltek(H, 0)
             # a nyerők begyűjtése előtt aduzni kell (különben ellopják): ilyenkor a felső
@@ -1522,9 +1526,10 @@ class Vegrehajto:
                 break
             e.allapot = "kudarc"
             self._jegyez(f"{e.p.rovid}: nem játszható (nincs átmenet)")
-            kk = self._kovetkezo_kor()
+            kk = self._kovetkezo_kor(kihagy=kihagy)
         if kk is None:
             out += self._begyujtes_jeloltek(H, 1)
+        out += self._varo_adu_jeloltek(H, kihagy)
         if not out:
             out.append(self._feladas(H))
         out.sort(key=lambda v: v.ar)
@@ -1535,14 +1540,36 @@ class Vegrehajto:
                 egyedi.append(v)
         return egyedi
 
+    def _varo_adu_egysegek(self) -> tuple:
+        """VESZTO_A_KIUTES_ELOTT (a 49. tábla): ha a kiütésnek várnia kell, az adu színében
+        játszó egységek (pl. „♠ színkezelés”) is várnak — azok is kiaduzás."""
+        if not SZABALY["LOPHATO_NYERO"] or not self._kiutes_varjon():
+            return ()
+        return tuple(e for e in self.egysegek if e.el and e.p.szin == self.adu)
+
+    def _varo_adu_jeloltek(self, H: str, kihagy: tuple) -> list["Jelolt"]:
+        """A váró adu-egység köre hátul (ár 3): ha nincs más, akkor megy."""
+        for e in kihagy:
+            if not e.el:
+                continue
+            kk = self._kovetkezo_kor(kihagy=tuple(x for x in kihagy if x is not e))
+            if kk is None or kk[0] is not e:
+                continue
+            ej = self._egyseg_jeloltek(H, e, kk[1], 1)
+            for v in ej:
+                v.ar = max(v.ar, 3.0)
+            return ej
+        return []
+
     def _jeloltek_szakaszos(self, H: str) -> list["Jelolt"]:
         """A szakaszos terv: előbb a kiaduzás előtti egységek (aduzás nélkül), aztán a
         kiaduzás (felső aduval vagy a felső adu kiütésével), aztán a többi egység és a
         begyűjtés."""
         out: list[Jelolt] = []
         kk = None
+        kihagy = self._varo_adu_egysegek()
         if self._elotte_aktiv():
-            kk = self._kovetkezo_kor("E")
+            kk = self._kovetkezo_kor("E", kihagy)
             while kk is not None:
                 e, k = kk
                 ej = self._egyseg_jeloltek(H, e, k, 1)
@@ -1551,7 +1578,7 @@ class Vegrehajto:
                     break
                 e.allapot = "kudarc"
                 self._jegyez(f"{e.p.rovid}: nem játszható (nincs átmenet)")
-                kk = self._kovetkezo_kor("E")
+                kk = self._kovetkezo_kor("E", kihagy)
         if not out:
             if self._kint_adu() and self._adukor_mehet():
                 adu = self._adukor_jeloltek(H, 0)
@@ -1560,7 +1587,7 @@ class Vegrehajto:
                 self._dobas_a_kiutes_elott(adu, self._kovetkezo_kor())
                 self._veszto_a_kiutes_elott(adu)
                 out += adu
-            kk = self._kovetkezo_kor()
+            kk = self._kovetkezo_kor(kihagy=kihagy)
             while kk is not None:
                 e, k = kk
                 ej = self._egyseg_jeloltek(H, e, k, 1)
@@ -1569,9 +1596,10 @@ class Vegrehajto:
                     break
                 e.allapot = "kudarc"
                 self._jegyez(f"{e.p.rovid}: nem játszható (nincs átmenet)")
-                kk = self._kovetkezo_kor()
+                kk = self._kovetkezo_kor(kihagy=kihagy)
             if kk is None:
                 out += self._begyujtes_jeloltek(H, 1)
+            out += self._varo_adu_jeloltek(H, kihagy)
         if not out:
             out.append(self._feladas(H))
         out.sort(key=lambda v: v.ar)
@@ -1759,18 +1787,31 @@ class Vegrehajto:
         védők a magas aduval ütésbe kerülve úgyis lehívnák a buktató ütéseket. Az elvágás
         elleni védekezés (a magas adu kikergetése) csak akkor jön, ha a magas aduk + a
         biztos kiadók beleférnek, de az összes vesztővel együtt már nem."""
-        if not SZABALY["VESZTO_A_KIUTES_ELOTT"] or not adu or not self._csak_magas_adu_kint():
+        if not adu or not self._kiutes_varjon():
             return
-        egyeb = self._egyeb_vesztok()
-        if egyeb == 0 or len(self.j.kint(self.adu)) + egyeb <= self._tartalek():
-            return
-        magas = len(self.j.kint(self.adu))
-        if (not SZABALY["MAGAS_ADU_PRIORITAS"] or magas + self._biztos_kiadok() <= self._tartalek()) and \
-                any(self._elvaghato(H) for H in self._mi_kezek()):
-            return                 # rosszkor lopva elvághatja a két kezet: a magas adut kikergetjük
         for v in adu:
             if v.leiras.startswith("adukör: a felső adu kiütése"):
                 v.ar = max(v.ar, 3.0)
+
+    def _kiutes_varjon(self) -> bool:
+        """A VESZTO_A_KIUTES_ELOTT feltétele: a kiaduzás várjon, előbb a vesztők."""
+        if not SZABALY["VESZTO_A_KIUTES_ELOTT"] or not self.adu:
+            return False
+        # (2026-12-06, a 49. tábla) nem csak ha minden kint lévő adu magasabb: elég, ha van
+        # köztük a mieinknél magasabb (a kiaduzás kiadja a hívást); a kint maradó alacsonyabb
+        # adu is veszélyes (felüllop, vagy a magas adunkkal elé-lopás kimagasítja)
+        magas = self._kiadando_aduk() if SZABALY["LOPHATO_NYERO"] else \
+            (len(self.j.kint(self.adu)) if self._csak_magas_adu_kint() else 0)
+        if magas == 0:
+            return False
+        lophato = self._lophato_nyerok() if SZABALY["LOPHATO_NYERO"] else 0
+        egyeb = self._egyeb_vesztok() + lophato
+        if egyeb == 0 or magas + egyeb <= self._tartalek():
+            return False
+        if (not SZABALY["MAGAS_ADU_PRIORITAS"] or magas + self._biztos_kiadok() <= self._tartalek()) and \
+                any(self._elvaghato(H) for H in self._mi_kezek()):
+            return False           # rosszkor lopva elvághatja a két kezet: a magas adut kikergetjük
+        return True
 
     def _biztos_kiadok(self) -> int:
         """A BIZTOSAN kiadó ütések (a szerkesztő, 2026-12-05): vesztők, amelyekkel szemben
@@ -1789,7 +1830,49 @@ class Vegrehajto:
             hatar = min((len(j.szin(u, sz)) for u in self._mi_kezek()
                          if adu and j.szin(u, adu)), default=13)
             osszes += min(felett, hatar)
+        if SZABALY["LOPHATO_NYERO"]:
+            osszes += self._lophato_nyerok()
         return osszes
+
+    def _kiadando_aduk(self) -> int:
+        """A kint lévő aduk közül a legnagyobb adunknál magasabbak száma: ennyiszer adja ki
+        a kiaduzás a hívást (0: a kiaduzás nem ad ki ütést)."""
+        j, adu = self.j, self.adu
+        mi = [l.rang for u in self._mi_kezek() for l in j.szin(u, adu)] if adu else []
+        if not mi:
+            return 0
+        return sum(1 for l in j.kint(adu) if l.rang > max(mi))
+
+    def _lophato_nyerok(self) -> int:
+        """LOPHATO_NYERO (a szerkesztő, 2026-12-06, a 49. tábla): a nem-adu nyerőnk (a
+        kint lévők fölötti lap) vesztő, amíg van kint adu, egy adut tartható védő a színből
+        kimutatott vagy nagy valószínűséggel üres (MAGAS_LOPAS (b)), és nem tudjuk
+        felüllopni (nincs olyan, a színből üres kezünk, amelynek az adui között van a kint
+        lévő aduk legnagyobbjánál magasabb)."""
+        return len(self._lophato_lapok())
+
+    def _lophato_lapok(self) -> set:
+        """LOPHATO_NYERO: az ellopható nyerőink (lásd _lophato_nyerok)."""
+        j, adu = self.j, self.adu
+        out: set = set()
+        if not SZABALY["LOPHATO_NYERO"] or not adu or not j.kint(adu):
+            return out
+        kint_max = max(l.rang for l in j.kint(adu))
+        vedok = [x for x in "NESW" if not j.mi(x) and not self._mutatott_hiany(x, adu)]
+        for sz in "SHDC":
+            if sz == adu:
+                continue
+            km = max((l.rang for l in j.kint(sz)), default=0)
+            nyerok = [l for u in self._mi_kezek() for l in j.szin(u, sz) if l.rang > km]
+            if not nyerok:
+                continue
+            if not any(self._ures_esely(x, sz) >= FELULLOPAS_KUSZOB for x in vedok):
+                continue
+            if any(not j.szin(u, sz) and any(l.rang > kint_max for l in j.szin(u, adu))
+                   for u in self._mi_kezek()):
+                continue                       # felül tudunk lopni
+            out |= set(nyerok)
+        return out
 
     def _adukor_jeloltek(self, H: str, ar: float) -> list["Jelolt"]:
         j, adu = self.j, self.adu
@@ -1971,6 +2054,13 @@ class Vegrehajto:
                 felul = max((x.rang for x in kint_a), default=0)
                 # magas aduval lopva a negyedik kéz sem lophat felül
                 ar = 0 if kint_adu == 0 else (1 if all(l.rang > felul for l in j.szin(R, adu)) else 3)
+                if ar == 3 and SZABALY["LOPHATO_NYERO"]:
+                    # (a 49. tábla) a lopó kéz után jövő védő kimutatott a színből vagy nagy
+                    # valószínűséggel üres benne, és felüllophat: ez az átmenet ütést ad
+                    utana = "NESW"[("NESW".index(R) + 1) % 4]
+                    if not self._mutatott_hiany(utana, adu) and \
+                            self._ures_esely(utana, sz) >= FELULLOPAS_KUSZOB:
+                        ar = 8
                 ki.append(Jelolt(hivo[0], ar0 + (ar + hivo_ar) / 10, f"átmenet lopással ({SZINJEL[sz]})",
                                  {R: ("lop",)}))
         if adu_atmenet is not None and SZABALY["ATMENET_ADUKOR"] and kint_adu \
@@ -2696,6 +2786,10 @@ class Vegrehajto:
         # nyerőt csak akkor dobunk, ha nincs más; utána a foglalt lapokat kíméljük;
         # DOBAS_POTENCIAL: a szín későbbi ütését (hosszúsági ütés, dobóhely kísérője) sem
         koltseg = self._dobas_koltseg(u)
+        # LOPHATO_NYERO (a 49. tábla): az ellopható nyerő vesztő — azt dobjuk el elsőként
+        lophato = self._lophato_lapok() & set(j.kezek[u])
+        if lophato:
+            return min(lophato, key=lambda l: l.rang)
         # (a költség a foglalásnál is előbb: egy elemzős színkezelés a szín minden lapját
         # foglalja — a 30. partin az asztal ♠Q954-éből a ♠4 szabad volt, a ♦B8 nem)
         if SZABALY["DOBAS_POTENCIAL"] and self.adu:
