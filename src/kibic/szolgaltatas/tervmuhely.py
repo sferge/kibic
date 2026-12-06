@@ -107,6 +107,12 @@ SZABALY_GYENGE = os.getenv("KIBIC_K_GYENGE_TERV", "1") != "0"
 # DOBAS_ELEMZES: színhiánynál a dobás lapját a dobás szabálya adja, nem a lapok szimulációja
 SZABALY_DOBAS_ELEMZES = os.getenv("KIBIC_K_DOBAS_ELEMZES", "1") != "0"
 SZABALY_DOBOHELY = os.getenv("KIBIC_K_DOBOHELY_UJRATERV", "1") != "0"
+# CELCSOKKENTES (a szerkesztő, 2026-12-06, a 47. tábla): ha egyik terv sem teljesít, a
+# terv eggyel kisebb céllal készül (a bukások száma a legkevesebb), legfeljebb CEL_LENT_MAX
+# lépcsőig; a régi lejátszó csak akkor dönt, ha így sincs terv
+SZABALY_CELCSOKKENTES = os.getenv("KIBIC_K_CELCSOKKENTES", "1") != "0"
+CEL_LENT_MAX = int(os.getenv("KIBIC_CEL_LENT_MAX", "3"))
+CEL_LENT_MIN_S = float(os.getenv("KIBIC_CEL_LENT_MIN_S", "4"))
 # a lapok egyenkénti kipróbálása a hívásra tett lapnál (régi működés); alapból ki
 SZABALY_LAPOK_PROBAJA = os.getenv("KIBIC_K_LAPOK_PROBAJA", "0") != "0"
 GYENGE_ESELY = float(os.getenv("KIBIC_GYENGE_TERV_ESELY", "0.70"))
@@ -176,6 +182,12 @@ class Rekord:
     utes_dontes_nev: str | None = None
     utes_megtart: list | None = None          # a séma megtartott lapjai (fogás), szövegként
     felbe: bool = False                       # FELBE_TERV: ütés közben, kimutatás / eltérés miatt készült
+    cel_lent: int = 0                         # CELCSOKKENTES: ennyi bukással számoló terv
+
+
+def _cel(kontraktus, lent: int = 0) -> int:
+    """A terv célja: a felvétel ütésszáma, CELCSOKKENTES-nél `lent` bukással kevesebb."""
+    return 6 + kontraktus.szint - lent
 
 
 _ZAR = threading.Lock()
@@ -227,7 +239,7 @@ def ment(kulcs: tuple, rek: Rekord, ok: str, html_nezet: str | None = None) -> N
             "vilag": rek.vilag, "ido_s": round(rek.ido_s, 2), "dd_felso": rek.dd_felso,
             "esely_most": rek.esely_most, "ellenorzott": [list(x) for x in rek.ellenorzott],
             "utes_dontes": rek.utes_dontes, "utes_dontes_nev": rek.utes_dontes_nev,
-            "utes_megtart": rek.utes_megtart, "felbe": rek.felbe,
+            "utes_megtart": rek.utes_megtart, "felbe": rek.felbe, "cel_lent": rek.cel_lent,
             "tortenet": tortenet}
     tmp = ut.with_suffix(".tmp")
     tmp.write_text(json.dumps(adat, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -306,7 +318,7 @@ def betolt(kulcs: tuple, h: "Helyzet") -> Rekord | None:
                   utes_dontes=adat.get("utes_dontes") or ([list(adat["elso_lap"]) + [None]]
                                                           if adat.get("elso_lap") else None),
                   utes_dontes_nev=adat.get("utes_dontes_nev"), utes_megtart=adat.get("utes_megtart"),
-                  felbe=bool(adat.get("felbe")))
+                  felbe=bool(adat.get("felbe")), cel_lent=int(adat.get("cel_lent") or 0))
 
 
 def _lap(l: Lap) -> str:
@@ -502,9 +514,9 @@ def _szinhianyok(lejatszott: list, vedok) -> list[Korlat]:
 
 # --- tervezés -------------------------------------------------------------------------
 
-def _allas(h: Helyzet, lejatszott: list) -> tuple[Allas, set[Lap]]:
+def _allas(h: Helyzet, lejatszott: list, lent: int = 0) -> tuple[Allas, set[Lap]]:
     j = _jatek(h, lejatszott)
-    cel = 6 + h.kontraktus.szint
+    cel = _cel(h.kontraktus, lent)
     lement = {l for _, l in lejatszott}
     mieink = h.kezek[h.felvevo] | h.kezek[h.asztal]
     kint = {Lap.parse(s + r) for s in "SHDC" for r in "23456789TJQKA"} - mieink - lement
@@ -520,12 +532,12 @@ def _allas(h: Helyzet, lejatszott: list) -> tuple[Allas, set[Lap]]:
     return allas, kint
 
 
-def igeny(h: Helyzet, lejatszott: list) -> int:
+def igeny(h: Helyzet, lejatszott: list, lent: int = 0) -> int:
     """Hány ütést (szanban) / vesztőt (színjátékban) kell a forrásoknak hozniuk: a
     helyzetfelmérés hiánya, illetve vesztőtöbblete."""
     import math
     from ..motor.tervfelmeres import felmeres_jatekbol
-    f = felmeres_jatekbol(_jatek(h, lejatszott), 6 + h.kontraktus.szint)
+    f = felmeres_jatekbol(_jatek(h, lejatszott), _cel(h.kontraktus, lent))
     if f.adu:
         return max(0, math.ceil(f.vesztotobblet - 0.25))
     return f.hiany
@@ -537,16 +549,16 @@ def _peldanyok(h: Helyzet, lejatszott: list):
 
 
 def tervez(h: Helyzet, dd_fv, hatarido_s: float, vilag_db: int | None = None,
-           elozo: list | None = None) -> Rekord:
+           elozo: list | None = None, lent: int = 0) -> Rekord:
     t0 = time.time()
     from ..motor.tervszinpolitika import urites
     urites()                                     # az elemzők memóriája: tervenként tiszta lap
     vilag_db = vilag_db or VILAG
-    cel = 6 + h.kontraktus.szint
-    allas, kint = _allas(h, h.lejatszott)
+    cel = _cel(h.kontraktus, lent)
+    allas, kint = _allas(h, h.lejatszott, lent)
     v1_, v2_ = kovetkezo_ules(h.felvevo, 1), kovetkezo_ules(h.felvevo, 3)
     ures = szabad_helyek(h.lejatszott, v1_, v2_)
-    ig = igeny(h, h.lejatszott)
+    ig = igeny(h, h.lejatszott, lent)
     tervek = tervjeloltek(allas, technikak_betoltese(), max_db=200, igeny=ig, ures=ures, max_szim=SZIM_TERV)
     if SZABALY_IGENY_TOBBLET:
         # IGENY_TOBBLET: a felmérés igénye becslés — eggyel több forrás is jelölt; a szimuláció dönt
@@ -603,7 +615,7 @@ def tervez(h: Helyzet, dd_fv, hatarido_s: float, vilag_db: int | None = None,
     return Rekord(uuid.uuid4().hex, 1, ered[0].terv, ered, list(h.lejatszott),
                   {u: set(h.kezek[u]) for u in (h.felvevo, h.asztal)}, h.felvevo, k, hasznalt,
                   time.time() - t0, dd_felso=dd_tel / dd['n'] if dd['n'] else None,
-                  utes_dontes=dontes, utes_dontes_nev=dontes_nev, utes_megtart=megtart)
+                  utes_dontes=dontes, utes_dontes_nev=dontes_nev, utes_megtart=megtart, cel_lent=lent)
 
 
 def _vilag_keszlet(h: Helyzet, kint: set, vilag_db: int, dd_fv):
@@ -822,7 +834,7 @@ def _lepes_utes_dontes(keres: dict, h: Helyzet, rek: Rekord, dd_zar):
     állásból, a változatok ugyanazokon a világokon (`utes_dontes`)."""
     _, kint = _allas(h, h.lejatszott)
     vl, tar = _vilag_keszlet(h, kint, VILAG, _dd_fv(dd_zar))
-    v = utes_dontes(h, vl, tar, 6 + h.kontraktus.szint, max(1.0, _hatarido_s(keres) / 2), [rek.terv],
+    v = utes_dontes(h, vl, tar, _cel(h.kontraktus, rek.cel_lent), max(1.0, _hatarido_s(keres) / 2), [rek.terv],
                     hatar=time.time() + _hatarido_s(keres) if SZABALY_HATARIDO else None)
     return (v[0], v[1], v[3]) if v else None
 
@@ -832,6 +844,33 @@ def _terv_nev(rek: Rekord) -> str:
     return (f"{rek.utes_dontes_nev} → " if rek.utes_dontes_nev else "") + rek.terv.nev
 
 
+def _vilag_fv(h: Helyzet):
+    """MAGAS_LOPAS (b): a mostani állás sorsolt világai (a licit és az indulás szerint), a
+    végrehajtónak lustán — csak a mostani lapszámnál (a régebbi lapok újrajátszásánál a
+    mostani világok jövőbeli tudást hordoznának)."""
+    tar: dict = {}
+
+    def fv(n: int):
+        if n != len(h.lejatszott):
+            return None
+        if "vl" not in tar:
+            try:
+                _, kint = _allas(h, h.lejatszott)
+                v1, v2 = sorted(h.vedok)
+                jatszott_v = {u: {l for uu, l in h.lejatszott if uu == u} for u in (v1, v2)}
+                kint_l = sorted(kint, key=str)
+                n1 = 13 - len(jatszott_v[v1])
+                lo = Leosztas({h.felvevo: Kez(frozenset(h.kezek[h.felvevo])),
+                               h.asztal: Kez(frozenset(h.kezek[h.asztal])),
+                               v1: Kez(frozenset(set(kint_l[:n1]) | jatszott_v[v1])),
+                               v2: Kez(frozenset(set(kint_l[n1:]) | jatszott_v[v2]))})
+                tar["vl"] = _vilagok(lo, h, kint, VILAG, (v1, v2))
+            except Exception:                    # noqa: BLE001
+                tar["vl"] = None
+        return tar["vl"]
+    return fv
+
+
 def vegrehajto(rek: Rekord, h: Helyzet) -> tuple[Vegrehajto, tj.Jatek, list[str]]:
     """A terv végrehajtója a tervezés pillanatától a mostani állásig: a lement
     lapokon végigmegy (a saját döntéseit is meghozza, hogy az egységek állapota a
@@ -839,7 +878,8 @@ def vegrehajto(rek: Rekord, h: Helyzet) -> tuple[Vegrehajto, tj.Jatek, list[str]
     (a mi oldalunkon nem a javasolt lap ment le)."""
     j = _jatek(h, rek.lejatszott)
     v = Vegrehajto(rek.terv, j, naplo=[])
-    v.cel = 6 + rek.kontraktus.szint
+    v.cel = _cel(rek.kontraktus, rek.cel_lent)
+    v.vilag_fv = _vilag_fv(h)
     v.kenyszer = _kenyszer(rek)
     v.megtart = {Lap.parse(x) for x in rek.utes_megtart or []}
     elteresek = []
@@ -886,7 +926,7 @@ def terv_esely_most(rek: Rekord, h: Helyzet, dd_zar=None, vilag_db: int | None =
                    v2: Kez(frozenset(set(kint_l[n1:]) | jatszott_v[v2]))})
     vl = _vilagok(lo, h, kint, vilag_db, (v1, v2))
     tar = tj.DDTar(_dd_fv(dd_zar), h.kontraktus)
-    cel = 6 + h.kontraktus.szint
+    cel = _cel(h.kontraktus, rek.cel_lent)
     kenyszer = h.lejatszott[len(rek.lejatszott):]
     ok = 0
     for i, w in enumerate(vl):
@@ -940,7 +980,7 @@ def _html(cim: str, reszek: list[tuple[str, str]]) -> dict:
 
 def _helyzet_html(h: Helyzet, rek: Rekord) -> str:
     j = _jatek(h, rek.lejatszott)
-    cel = 6 + rek.kontraktus.szint
+    cel = _cel(rek.kontraktus, rek.cel_lent)
     kesz = len(rek.lejatszott) // 4
     k = rek.kontraktus
     sor = (f"<p>{k.szint}{'NT' if k.szin == 'NT' else SZIN[k.szin]} {KEZ_NEV[rek.felvevo]}ról. "
@@ -1014,8 +1054,22 @@ def _uj_terv(keres: dict, h: Helyzet, kulcs: tuple, dd_zar, ok: str,
         elso = betolt(kulcs, h) is None          # ELSO_TERV: a parti első terve
     hosszu = elso and ELSO_MAX_S > 0 and getattr(_SZAL, "hosszu_elso", False)
     hat = max(_hatarido_s(keres, elso), ELSO_MAX_S) if hosszu else _hatarido_s(keres, elso)
+    t_kezd = time.time()
+    lent = elozo.cel_lent if elozo is not None else 0
     rek = tervez(h, _dd_fv(dd_zar), hat, elozo=regi_egysegek,
-                 vilag_db=max(VILAG, ELSO_VILAG) if hosszu else None)
+                 vilag_db=max(VILAG, ELSO_VILAG) if hosszu else None, lent=lent)
+    if SZABALY_CELCSOKKENTES:
+        # CELCSOKKENTES: ha egyik terv sem teljesít, eggyel kisebb cél (egy bukással több),
+        # amíg van rá idő, és a cél több a már megszerzett ütéseinknél
+        nyert = _jatek(h, h.lejatszott).felvevo_utesek()
+        while (not rek.eredmenyek or rek.eredmenyek[0].esely <= 0) and lent < CEL_LENT_MAX \
+                and _cel(h.kontraktus, lent + 1) > nyert:
+            marad = hat - (time.time() - t_kezd)
+            if marad < CEL_LENT_MIN_S:
+                break
+            lent += 1
+            rek = tervez(h, _dd_fv(dd_zar), marad, elozo=regi_egysegek, lent=lent)
+            ok = f"{ok} — célcsökkentés: {lent} bukással"
     rek.felbe = SZABALY_FELBE and len(h.lejatszott) % 4 != 0 and ok.startswith(("kimutatás", "eltérés"))
     with _ZAR:
         regi = betolt(kulcs, h)
@@ -1028,7 +1082,7 @@ def _uj_terv(keres: dict, h: Helyzet, kulcs: tuple, dd_zar, ok: str,
 
 def _felmeres_html(h: Helyzet, rek: Rekord) -> str:
     from ..motor.tervfelmeres import felmeres_jatekbol
-    f = felmeres_jatekbol(_jatek(h, rek.lejatszott), 6 + rek.kontraktus.szint)
+    f = felmeres_jatekbol(_jatek(h, rek.lejatszott), _cel(rek.kontraktus, rek.cel_lent))
     sorok = "".join(
         f"<tr><td>{SZIN[s.szin]}</td><td>{s.mi[0]}–{s.mi[1]}</td><td>{s.kint}</td><td>{s.biztos}</td>"
         f"<td>{s.kiado_biztos}</td><td>{s.tempo}</td>"
@@ -1076,7 +1130,7 @@ def _forras_html(h: Helyzet, rek: Rekord) -> str:
 
 def _felmeres_adat(h: Helyzet, rek: Rekord) -> dict:
     from ..motor.tervfelmeres import felmeres_jatekbol
-    f = felmeres_jatekbol(_jatek(h, rek.lejatszott), 6 + rek.kontraktus.szint)
+    f = felmeres_jatekbol(_jatek(h, rek.lejatszott), _cel(rek.kontraktus, rek.cel_lent))
     return {"needed": f.cel, "remaining": f.hatra, "sure_tricks": f.biztos, "missing": f.hiany,
             "allowed_losers": f.megengedett, "sure_losers": f.kiado, "balance": f.egyenleg,
             "certain_losers": f.kiado_biztos, "tempo_losers": f.tempo, "certain_balance": f.egyenleg_biztos,
@@ -1127,7 +1181,8 @@ def _terv_adat(rek: Rekord) -> dict:
     return {"name": _szep(_terv_nev(rek)), "units": ([rek.utes_dontes_nev] if rek.utes_dontes_nev else []) + [p.nev for p in rek.terv.lepesek],
             "probability": round(rek.eredmenyek[0].esely, 3) if rek.eredmenyek else None,
             "dd_upper_bound": None if rek.dd_felso is None else round(rek.dd_felso, 3),
-            "hybrid_fallback": _hibrid(rek), "worlds": rek.vilag}
+            "hybrid_fallback": _hibrid(rek), "worlds": rek.vilag,
+            "target_tricks": _cel(rek.kontraktus, rek.cel_lent), "undertricks_accepted": rek.cel_lent}
 
 
 def _jeloltek_adat(rek: Rekord) -> dict:
@@ -1238,7 +1293,9 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
     else:
         szoveg = _szep("; ".join(s.split(": ", 1)[1] if ": " in s else s for s in indok)) or "a terv szerint"
         ki = _alap_valasz(keres, "step", "action_available",
-                          f"{_lap(lap)} — {szoveg}" + (f" (új terv: {_szep(ok)})" if ok else ""))
+                          f"{_lap(lap)} — {szoveg}" + (f" (új terv: {_szep(ok)})" if ok else "")
+                          + (f" [cél: {_cel(rek.kontraktus, rek.cel_lent)} ütés, {rek.cel_lent} bukással]"
+                             if rek.cel_lent else ""))
         ki["action"] = {"type": "play", "card": legalis[lap]}
         if esely >= 1.0 and not j.aktualis():
             claim = _terites(h)
