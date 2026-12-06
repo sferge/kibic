@@ -114,6 +114,13 @@ SZABALY_DOBOHELY = os.getenv("KIBIC_K_DOBOHELY_UJRATERV", "1") != "0"
 SZABALY_CELCSOKKENTES = os.getenv("KIBIC_K_CELCSOKKENTES", "1") != "0"
 CEL_LENT_MAX = int(os.getenv("KIBIC_CEL_LENT_MAX", "3"))
 CEL_LENT_MIN_S = float(os.getenv("KIBIC_CEL_LENT_MIN_S", "4"))
+# VISSZALEPES_MERES (a szerkesztő, 2026-12-06): a visszalépést a szimuláció igazolja —
+# mindig az eredeti céllal tervezünk; ha a legjobb terv esélye VISSZALEPES_KUSZOB alatt
+# van, a csökkentett célú tervek is értékelődnek ugyanazokon a világokon, és a várható
+# pontérték (a világonkénti ütésszámból) dönt. 0: a régi szabály (csak 0%-nál, és a
+# visszalépés öröklődik).
+SZABALY_VISSZALEPES_MERES = os.getenv("KIBIC_K_VISSZALEPES_MERES", "1") != "0"
+VISSZALEPES_KUSZOB = float(os.getenv("KIBIC_VISSZALEPES_KUSZOB", "0.5"))
 # a lapok egyenkénti kipróbálása a hívásra tett lapnál (régi működés); alapból ki
 SZABALY_LAPOK_PROBAJA = os.getenv("KIBIC_K_LAPOK_PROBAJA", "0") != "0"
 GYENGE_ESELY = float(os.getenv("KIBIC_GYENGE_TERV_ESELY", "0.70"))
@@ -184,6 +191,19 @@ class Rekord:
     utes_megtart: list | None = None          # a séma megtartott lapjai (fogás), szövegként
     felbe: bool = False                       # FELBE_TERV: ütés közben, kimutatás / eltérés miatt készült
     cel_lent: int = 0                         # CELCSOKKENTES: ennyi bukással számoló terv
+
+
+def _varhato_pont(rek: "Rekord", beli: str) -> float | None:
+    """VISSZALEPES_MERES: a terv (a rekord legjobbja) várható pontértéke a világonkénti
+    ütésszámokból (teljesítés: + a felvétel értéke, bukás: − bukásonként)."""
+    from ..domain.pontozas import pontszam
+    if not rek.eredmenyek:
+        return None
+    r = rek.eredmenyek[0]
+    ut = getattr(r, "vilag_utes", None) or {}
+    if not ut:
+        return None
+    return sum(pontszam(rek.kontraktus, n, beli) for n in ut.values()) / len(ut)
 
 
 def _cel(kontraktus, lent: int = 0) -> int:
@@ -1063,10 +1083,38 @@ def _uj_terv(keres: dict, h: Helyzet, kulcs: tuple, dd_zar, ok: str,
     # mondható formában — lapot nem nevez meg)
     _eletjel("tervezes" if elso else "ujratervezes", keret_s=hat, elso=elso or None,
              ok=None if elso else ujratervezes_oka(ok))
-    lent = elozo.cel_lent if elozo is not None else 0
+    lent = elozo.cel_lent if (elozo is not None and not SZABALY_VISSZALEPES_MERES) else 0
     rek = tervez(h, _dd_fv(dd_zar), hat, elozo=regi_egysegek,
                  vilag_db=max(VILAG, ELSO_VILAG) if hosszu else None, lent=lent)
-    if SZABALY_CELCSOKKENTES:
+    if SZABALY_CELCSOKKENTES and SZABALY_VISSZALEPES_MERES:
+        nyert = _jatek(h, h.lejatszott).felvevo_utesek()
+        beli = getattr(h.allas_mb, "beliallas", "NONE")
+        pont = _varhato_pont(rek, beli)
+        while rek.eredmenyek and rek.eredmenyek[0].esely < VISSZALEPES_KUSZOB and lent < CEL_LENT_MAX \
+                and _cel(h.kontraktus, lent + 1) > nyert:
+            marad = hat - (time.time() - t_kezd)
+            if marad < CEL_LENT_MIN_S:
+                break
+            uj = tervez(h, _dd_fv(dd_zar), marad, elozo=regi_egysegek, lent=lent + 1)
+            uj_pont = _varhato_pont(uj, beli)
+            # egyenlőségnél a csökkentett cél nyer, ha az eredeti célra egyik terv sem teljesít
+            # (különben a terv helyett a régi lejátszó döntene)
+            if uj_pont is None or (pont is not None and (
+                    uj_pont < pont or (uj_pont == pont and rek.eredmenyek[0].esely > 0))):
+                break
+            ok = f"{ok} — célcsökkentés: {lent + 1} bukással (várható pont: " \
+                 f"{'?' if pont is None else round(pont)} → {round(uj_pont)})"
+            rek, pont, lent = uj, uj_pont, lent + 1
+        if not rek.eredmenyek and lent < CEL_LENT_MAX:
+            # nincs jelölt sem: a régi lépcsőzés
+            while not rek.eredmenyek and lent < CEL_LENT_MAX and _cel(h.kontraktus, lent + 1) > nyert:
+                marad = hat - (time.time() - t_kezd)
+                if marad < CEL_LENT_MIN_S:
+                    break
+                lent += 1
+                rek = tervez(h, _dd_fv(dd_zar), marad, elozo=regi_egysegek, lent=lent)
+                ok = f"{ok} — célcsökkentés: {lent} bukással"
+    elif SZABALY_CELCSOKKENTES:
         # CELCSOKKENTES: ha egyik terv sem teljesít, eggyel kisebb cél (egy bukással több),
         # amíg van rá idő, és a cél több a már megszerzett ütéseinknél
         nyert = _jatek(h, h.lejatszott).felvevo_utesek()
