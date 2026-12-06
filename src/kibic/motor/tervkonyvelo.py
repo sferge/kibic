@@ -2171,8 +2171,8 @@ class Vegrehajto:
         ütést adunk ki, és a védőknél a legfelső lapunk fölött van lap, a kiadás a kikergető
         lappal megy (H legkisebb lapja, amely a védők többi lapjánál nagyobb), nem kicsivel —
         a cél a kimagasítással szerzett plusz ütés; a kicsi egy olcsó ütést ad, és a felső
-        lapjuk is kint marad. Csak ha a kikergetés után marad a terv teljesítéséhez
-        szükséges számú nyerőnk a színben: a színt kezelő egység még hiányzó ütései
+        lapjuk is kint marad. Csak ha a kikergetés után marad a terv által az adott
+        színben várt számú kimagasított lap: a színt kezelő egység még hiányzó ütései
         (ha nincs ilyen egység: 1). ♦KD1094 / ♦6, kint ♦ÁB8...: a ♦D (nem a ♦4)."""
         j = self.j
         mi = j.szin(H, sz) + j.szin(j.partner(H), sz)

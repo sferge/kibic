@@ -124,6 +124,12 @@ VISSZALEPES_KUSZOB = float(os.getenv("KIBIC_VISSZALEPES_KUSZOB", "0.5"))
 # a lapok egyenkénti kipróbálása a hívásra tett lapnál (régi működés); alapból ki
 SZABALY_LAPOK_PROBAJA = os.getenv("KIBIC_K_LAPOK_PROBAJA", "0") != "0"
 GYENGE_ESELY = float(os.getenv("KIBIC_GYENGE_TERV_ESELY", "0.70"))
+# GYENGE_ELAGAZAS (a szerkesztő, 2026-12-06): a gyenge terv sem tervez újra minden ütésben —
+# amíg a terv „fonalasan” megy (a saját hívásaink követik egymást, váratlan esemény nélkül),
+# marad; újratervezés csak elágazási ponton: ha a terv készülte óta egy ütést a védők vittek
+# (ők választanak hívást). A váratlan események (kimutatás, eltérés, dobóhely…) ettől
+# függetlenül újraterveznek.
+SZABALY_GYENGE_ELAGAZAS = os.getenv("KIBIC_K_GYENGE_ELAGAZAS", "1") != "0"
 GYENGE_RES = float(os.getenv("KIBIC_GYENGE_TERV_RES", "0.25"))
 # HIVASRA_TETT_LAP: a változatokat (a séma döntése, egy-egy lapunk, és a döntés nélküli
 # alap) UGYANAZOKON a világokon, ugyanannyin vetjük össze (2026-11-22: eltérő világszámú
@@ -204,6 +210,18 @@ def _varhato_pont(rek: "Rekord", beli: str) -> float | None:
     if not ut:
         return None
     return sum(pontszam(rek.kontraktus, n, beli) for n in ut.values()) / len(ut)
+
+
+def _vedo_vitte(h: "Helyzet", rek: "Rekord") -> bool:
+    """GYENGE_ELAGAZAS: a terv készülte óta befejezett ütések közül vitt-e egyet a védő."""
+    j = _jatek(h, h.lejatszott)
+    tol = (len(rek.lejatszott) // 4) * 4
+    ig = (len(h.lejatszott) // 4) * 4
+    for i in range(tol, ig, 4):
+        gy, _ = j.nyertes(j.lapok[i:i + 4])
+        if not j.mi(gy):
+            return True
+    return False
 
 
 def _cel(kontraktus, lent: int = 0) -> int:
@@ -1311,7 +1329,8 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
             # születik meg (az utolsó M feletti lapra, vagy M alatti hívásra a negyedik
             # kézzel) — ha a terv még nem számol vele, most újratervezünk
             ok = f"dobóhely: a {dh} hívására vesztőre vesztő"
-        elif SZABALY_GYENGE and not tartalekban and len(h.lejatszott) // 4 > len(rek.lejatszott) // 4:
+        elif SZABALY_GYENGE and not tartalekban and len(h.lejatszott) // 4 > len(rek.lejatszott) // 4 \
+                and (not SZABALY_GYENGE_ELAGAZAS or _vedo_vitte(h, rek)):
             # GYENGE_TERV (a szerkesztő, 2026-12-03): ha a terv gyenge (kevés a biztos
             # ütés, kevés a jó esélyű forrás), minden új ütés elején újratervezünk —
             # ütésenként legfeljebb egyszer (az új terv már ebben az ütésben készül)
