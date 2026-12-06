@@ -240,6 +240,15 @@
       # Észak ♥8 ♦KD1094, Dél ♠KD ♥B109 ♦6 — a ♦K-t kiadjuk, a pikk visszahívást Észak
       # lopja, a ♦D-re Dél pikket dob (10 ütés; a ♥8-cal kézbe menve 9).
       # Kód: elemzo_atmenetek, lopasos_atmenet; kapcsoló: KIBIC_K_LOPASOS_ATMENET.
+    - szabaly: KIADAS_KIKERGETES
+      nev: "Kiadáskor a kikergető lappal, nem kicsivel"
+      # (a szerkesztő, 2026-12-06, az 56. tábla) Ha egy színben ütést adunk ki, és a
+      # védőknél a legfelső lapunk fölött van lap, a kikergető lappal adjuk ki (a védők
+      # többi lapjánál nagyobb legkisebb lapunkkal), ha utána marad nyerőnk. A kicsi egy
+      # olcsó ütést ad, a felső lapjuk is kint marad, és ha kint van egy magas adu, a
+      # védő az ütésbe kerülve lehívja, mielőtt a színünk kimagasodik. Az 56. tábla 7.
+      # ütése: Észak ♥87 ♦KD1094, kint a ♥K és az ♦Á, ♦B — a ♦D (10 ütés), nem a ♦4 (9).
+      # Kód: Vegrehajto._feladas, _kikergeto; kapcsoló: KIBIC_K_KIADAS_KIKERGETES.
     - szabaly: ATMENET_ELOSZTAS
       nev: "Ha két kezelés ugyanazokra az átmenetekre számít, a terv osztja el őket"
       # (a szerkesztő, 2026-11-20) A két színkezelés együttes esélye legyen a legnagyobb.

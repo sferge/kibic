@@ -46,6 +46,10 @@ def lassu_dd(monkeypatch):
     from kibic.szolgaltatas import atjaro
     monkeypatch.setattr(atjaro, "LEJATSZAS_MS", 20000)
     monkeypatch.setattr(atjaro, "GONDOLKODAS_MS", "0")
+    # a döntés ne állhasson meg magától a sürgetés előtt (terhelés alatt, 16 párhuzamos
+    # munkással a „BIZTOS” megállás néha megelőzte a sürgetést: 'ready' a 'working' helyett)
+    from kibic.motor import lejatszas
+    monkeypatch.setattr(lejatszas, "MIN_MINTA", 400)
 
 
 # --- a nyilvántartás és a válasz ------------------------------------------

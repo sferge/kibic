@@ -196,7 +196,7 @@ def test_mag_mellett_nem_az_ido_dont(monkeypatch):
     import kibic.cli.jatekmeres as jm
     kapott = {}
 
-    def init(rendszer, ido_s, minta, kov_ms=15000, mag=None):
+    def init(rendszer, ido_s, minta, kov_ms=15000, mag=None, kulso=None):
         kapott.update(ido=ido_s, kov=kov_ms)
         jm._MUNKAS["fv"] = lambda k: (k["legal_actions"]["cards"][0], {"kibic": {"stopped": "BIZTOS",
                                                                                    "samples": 80}})
