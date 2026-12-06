@@ -704,6 +704,9 @@ class Vegrehajto:
         self.feldolgozott = len(j.lapok) - len(j.lapok) % 4
         self.kitekintes_db = 5
         self.kitekintes_vilag = 4
+        # MAGAS_LOPAS: a licit és a lejátszás szerint sorsolt világok (a lépéskérésnél a
+        # tervműhely adja, lustán): f(lapszám) -> list[Leosztas] | None
+        self.vilag_fv = None
 
     # -- látott tények --
     def _mi_kezek(self) -> tuple[str, str]:
@@ -2314,6 +2317,12 @@ class Vegrehajto:
         kint_szin = [x for x in j.kint(hivott) if x != nyl]
         # a mögöttünk ülő védő lophat-e: ha a színből alig van kint, és van kint adu
         vedo_lophat = bool(adu) and hivott != adu and self._kint_adu() and len(kint_szin) < 2
+        if bool(adu) and hivott != adu and self._kint_adu() and SZABALY["MAGAS_LOPAS"]:
+            # (a 47. tábla, 2026-12-06) a mögöttünk ülő védő kimutatott a színből, vagy nagy
+            # valószínűséggel üres benne: ellopja a partnerünk nyerőjét
+            vedo_lophat = vedo_lophat or any(
+                self._ures_esely(x, hivott) >= FELULLOPAS_KUSZOB
+                for x in self._hatra(utes) if not j.mi(x) and not self._mutatott_hiany(x, adu))
         if not van and len(utes) == 1 and hatra_van_partner and hivott != adu and not vedo_lophat:
             p_nyero = [l for l in j.szin(P, hivott) if self._nyero(l)]
             if p_nyero:
@@ -2466,13 +2475,12 @@ class Vegrehajto:
             return adu_l[0]
         j = self.j
         hivott = utes[0][1].szin
-        hatra = [x for x in self._hatra(utes) if not j.mi(x)]
-        # felüllopás csak akkor fenyeget, ha a hátralévő védő már kimutatott a színből,
-        # vagy alig van kint a színből (BM A-2 #5: Nyugatnak volt kárója, nem kell a ♥B)
-        kimutatott = any(not any(l.szin == hivott for l in j.kezek[x]) and
-                         any(uu == x and ll.szin != hivott and ut0[1].szin == hivott
-                             for uu, ll, ut0 in self._lejatszott_kovetesek()) for x in hatra)
-        if not kimutatott and len(j.kint(hivott)) >= 2:
+        hatra = [x for x in self._hatra(utes) if not j.mi(x) and not self._mutatott_hiany(x, self.adu)]
+        # (a) a hátralévő védő már kimutatott a színből: biztos veszély
+        kimutatott = any(self._mutatott_hiany(x, hivott) for x in hatra)
+        # (b) NAGY VALÓSZÍNŰSÉGGEL üres a színben (a licit, az indulás és a lapszámolás
+        # szerint): legalább FELULLOPAS_KUSZOB esély
+        if not kimutatott and max((self._ures_esely(x, hivott) for x in hatra), default=0.0) < FELULLOPAS_KUSZOB:
             return adu_l[0]
         # asztalfordításnál a hosszú adus kéz nagy adui a kiaduzáshoz kellenek: csak a
         # tényleges kimutatás (biztos felüllopás-veszély) ér meg egy nagy adut (BM A-6 #2)
@@ -2486,6 +2494,20 @@ class Vegrehajto:
         hatar = max(kint)
         jo = [l for l in adu_l if l.rang > hatar]
         return jo[0] if jo else adu_l[0]
+
+    def _ures_esely(self, v: str, sz: str) -> float:
+        """Annak esélye, hogy a `v` védő most üres a `sz` színben. A lépéskérésnél a licit
+        és az indulás szerint sorsolt világokból (azok aránya, ahol v-nél már nincs a
+        színből); egyébként (és ha kevés a világ) a lapszámolásból (_rovid_esely)."""
+        if self._mutatott_hiany(v, sz) or not self.j.kint(sz):
+            return 1.0
+        vl = self.vilag_fv(len(self.j.lapok)) if self.vilag_fv is not None else None
+        if vl and len(vl) >= 10:
+            jatszott = {l for u, l in self.j.lapok if u == v}
+            ures = sum(1 for w in vl
+                       if not any(l.szin == sz and l not in jatszott for l in w.kezek[v].lapok))
+            return ures / len(vl)
+        return self._rovid_esely(v, sz, 1)
 
     def _lejatszott_kovetesek(self):
         """(ki, mit tett, az ütés első lapja) a lement lapokra — a kimutatások ebből."""
@@ -2933,6 +2955,9 @@ def _par_vilag(kulcs: int, i: int):
 # kézben, vagy a partnerében van még lap a színből, hogy az Á később lehívható legyen.
 KONTROLL_TUR = float(os.getenv("KIBIC_KONTROLL_TUR", "0.03"))
 ELVAGAS_KUSZOB = float(os.getenv("KIBIC_ELVAGAS_KUSZOB", "0.10"))
+# MAGAS_LOPAS (finomítva, a szerkesztő, 2026-12-06): a felüllopás veszélye „nagy
+# valószínűség”, ha a mögöttünk jövő védő legalább ennyi eséllyel üres a színben
+FELULLOPAS_KUSZOB = float(os.getenv("KIBIC_FELULLOPAS_KUSZOB", "0.50"))
 _KONTROLL_PAR = {"SZOKTETES_FELSO_ELOBB": "SZOKTETES", "EJTES": "SZOKTETES"}
 
 

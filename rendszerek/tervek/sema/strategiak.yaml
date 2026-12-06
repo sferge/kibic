@@ -237,10 +237,19 @@
       # KIBIC_K_NEGYEDIK_KOVETKEZTETES (alap: 0).
     - szabaly: MAGAS_LOPAS
       nev: "Magasan lopunk, ha felüllophatnak"
-      # Ha utánunk még védő jön, aki már kimutatott a színből (vagy alig van kint
-      # belőle), annyira magasan lopunk, hogy csak a természetes aduütései (a mi
-      # legnagyobb adunk fölötti lapjai) üthessék felül — azok úgyis ütnek.
-      # Kód: Vegrehajto._lopo_lap; kapcsoló: KIBIC_K_MAGAS_LOPAS.
+      # Ha utánunk még (adut tartó) védő jön, aki
+      #   (a) már kimutatott a színből — biztos veszély; vagy
+      #   (b) NAGY VALÓSZÍNŰSÉGGEL üres benne (a szerkesztő, 2026-12-06): a licit és az
+      #       indulás szerint sorsolt világok legalább FELULLOPAS_KUSZOB (0,5) részében
+      #       (licitált szingli, 5-5-ös kétszínű lap, ...; a lapszámolás, ha nincs világ),
+      # annyira magasan lopunk, hogy csak a természetes aduütései (a mi legnagyobb adunk
+      # fölötti lapjai) üthessék felül — azok úgyis ütnek. Ugyanezért második kézben nem
+      # dobunk a partner nyerőjére, ha a köztünk ülő védő ellophatja (a 47. tábla: a ♦K-ra
+      # nem ♣-t dobunk, hanem ♠D-vel lopunk; kint ♠Á 10 3). A régi „alig van kint a
+      # színből” feltétel a (b) része lett. Még hiányzik: az indulás második lapja
+      # (nagy-kicsi dubló) és a partner jelzése a sorsolásban.
+      # Kód: Vegrehajto._lopo_lap, _ures_esely; kapcsoló: KIBIC_K_MAGAS_LOPAS,
+      # küszöb: KIBIC_FELULLOPAS_KUSZOB.
     - szabaly: KENYSZERHIVAS
       nev: "Kényszerhívás: a bedobott védő hívására dob-lop, impasszba hívás, fagyott szín"
       # (a szerkesztő, 2026-11-21; forrás: BM A-6 #1) A BEDOBAS technika (technikak.yaml)
