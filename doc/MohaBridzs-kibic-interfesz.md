@@ -769,7 +769,8 @@ fallback` (az MB ezt elutasításnak veszi).
 ### 5.7 `POST /v1/bridge/urge` ✅ (2026-10-31) — életjel és sürgetés
 
 Az MB 1.1.76 opcionális interfésze (`AI_URGE_INTERFACE_1.1.76.md`): egy már
-futó `/bid` vagy `/play` kérésre kérdez rá (`original_request_id`). A
+futó `/bid`, `/play` — és 2026-12-06-tól a tervműhely `/plan` és `/step`, meg a
+`/claim` — kérésre kérdez rá (`original_request_id`). A
 `capabilities`:
 
 ```json
@@ -779,7 +780,7 @@ futó `/bid` vagy `/play` kérésre kérdez rá (`original_request_id`). A
                       "progress": true, "expedite_returns_best_so_far": ["play"]}}
 ```
 
-**Hogyan működik.** A gateway a `bid` és a `play` döntéseket request_id
+**Hogyan működik.** A gateway a `bid`, `play`, `plan`, `step` és `claim` döntéseket request_id
 szerint nyilvántartja (`szolgaltatas/surgetes.py`, `FELADATOK`) — a `play`-t
 még az eseményhurkon, mielőtt a szálkészletbe kerülne, így a foglalt
 szálkészlet mellett is látszik. A kész döntés `KIBIC_URGE_MEGORZES_S`-ig
@@ -808,10 +809,37 @@ számol újra: megvárja az elsőt (más törzzsel 409).
 ```
 
 `progress` (kibic-bővítés; az MB 1.1.76 nem olvassa): `phase` = `sorban` /
-`kovetkeztetes` (a licitből a rejtett lapokra) / `mintavetel` / `dds_var` (más
-asztal számol a DDS-en) / `dontes`; `leader_confidence` = a minták hányadában
-a legjobb (az egyik legjobb) a jelenleg vezető lap; `dds_wait_ms` = eddig
-összesen ennyit várt a DDS-re; `eta_ms` = becsült hátralévő idő.
+`licit` (a rendszer szerint választ) / `licit_szimulacio` (a licitmenetet
+mérlegeli szimulációval) / `kovetkeztetes` (a licitből a rejtett lapokra) /
+`mintavetel` (lapválasztás vagy ellenjáték: DD-minták) / `dds_var` (más asztal
+számol a DDS-en) / `tervezes` (a felvevőjáték-terv) / `ujratervezes` /
+`terv_lepes` / `terv_ellenorzes` / `terv_lap` (a hívásra tett lap a terv szerint)
+/ `terites` / `dontes`; `role` = `licit` / `felvevo` / `vedo` / `terites`;
+`plans`, `worlds`, `worlds_target` (tervezésnél: hány jelölt terv, hány sorsolt
+világon kész); `simulated_deals` (licitnél: a szimulált leosztások);
+`leader_confidence` = a minták hányadában a legjobb (az egyik legjobb) a
+jelenleg vezető lap; `dds_wait_ms` = eddig összesen ennyit várt a DDS-re;
+`eta_ms` = becsült hátralévő idő.
+
+A `message` a szerepet és a fázist mondja, lapot nem nevez meg. Példák:
+
+| Fázis | `message` |
+|---|---|
+| `licit` | „A licitemet választom a rendszerünk szerint (3 mp).” |
+| `licit_szimulacio` | „A licitmenetet tervezem: szimulációval mérlegelem a jelölt liciteket (eddig 96 lehetséges leosztás, 9 mp).” |
+| `tervezes` | „Még dolgozom a felvevőjáték-terven: 12 jelölt tervet próbálok ki, eddig 34/120 sorsolt leosztáson (41 mp). A parti első terve tovább tart, utána gyorsabban lépek.” |
+| `ujratervezes` | „Újratervezek (egy védő kimutatott): még dolgozom az új felvevőjáték-terven: …” |
+| `mintavetel`, védő | „Az ellenjátékot tervezem: eddig 140 lehetséges leosztást elemeztem (6 mp).” |
+| `mintavetel`, felvevő | „Felvevőként lapot választok: eddig 140 lehetséges leosztást elemeztem (6 mp). …” |
+| `unknown` | „Ezt a döntéskérést nem ismerem: nem érkezett meg hozzám, vagy azóta újraindultam. Most 2 más döntésen dolgozom.” |
+
+**Több folyamat** (uvicorn `--workers N`): a nyilvántartás folyamatonként külön
+van, az életjel viszont bármelyik folyamathoz érkezhet. Ezért minden feladat
+pillanatképe egy közös könyvtárba is kerül (`KIBIC_URGE_KOZOS`; alap
+`/dev/shm/kibic-urge-<uid>`, `0` = ki): fázisváltáskor azonnal, a számok
+legfeljebb másodpercenként, a kész válasz is. Ha a kérés helyben nincs meg,
+onnan olvassuk (a leállt folyamat dolgozó feladata nem számít); az `expedite` /
+`cancel` jelzőfájlként jut el a dolgozó folyamathoz (≤ 0,25 s).
 
 **`ready`**: `response` = a `/play` (`/bid`) teljes, változatlan válasza.
 
@@ -825,7 +853,7 @@ a legjobb (az egyik legjobb) a jelenleg vezető lap; `dds_wait_ms` = eddig
 | Párok beállításakor | — | páronként: ismert rendszer kódja, vagy családja, vagy kód + család |
 | Minden licitnél | `POST /v1/bridge/bid` | **`game.systems` (MUST az 1.2-ben)**; `auction[].alert` (SHOULD); a `meta.kibic.explain_requests`-re a magyarázat a következő kérésekben (SHOULD) |
 | Minden lapnál | `POST /v1/bridge/play` | **`game.systems`** |
-| Ha egy AI-döntés soká tart (kézi gomb) | `POST /v1/bridge/urge` | `original_request_id`, `command` (`status` / `expedite`) |
+| Ha egy AI-döntés (licit, lap, terv, lépés, terítés) soká tart | `POST /v1/bridge/urge` | `original_request_id`, `command` (`status` / `expedite`) |
 | Ha valaki megkérdez egy licitet | `POST /v1/bridge/explain` | **`game.systems`**; a licitáló vonalán ülő AI kapja |
 | „Mutasd a kártyádat” | `POST /v1/bridge/card` | `system` nélkül (a saját vonal rendszere a `game.systems`-ből, ha küldik) |
 | Leosztás végén (elemzés) | `POST /v1/kibic/dd-tabla` (és állásonként `/v1/kibic/dd`) | a négy kéz, kontraktus, felvevő, beli |

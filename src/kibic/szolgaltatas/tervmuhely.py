@@ -50,6 +50,7 @@ from ..motor.tervellenorzo import vilagok
 from ..motor.tervkonyvelo import Eredmeny, KTerv, Vegrehajto, ertekel_lepcsos, lejatszik, szabad_helyek, tervjeloltek
 from ..motor.tervsema import Allas, technikak_betoltese
 from ..motor.tervszamolo import Korlat
+from .surgetes import jelez as _eletjel
 
 PROTOKOLL = "bridzsrobot.workbench/1.0"       # a tervműhely-válasz alakja (Robiéval azonos)
 VILAG = int(os.getenv("KIBIC_TERVMUHELY_VILAG", "60"))
@@ -573,6 +574,8 @@ def tervez(h: Helyzet, dd_fv, hatarido_s: float, vilag_db: int | None = None,
                                                      -round(getattr(t, "elozetes", None) or 0.0, 3),
                                                      len(t.lepesek)))[:SZIM_TERV]
     k = h.kontraktus
+    # életjel (/urge): hány jelölt tervet próbálunk ki, hány világon
+    _eletjel(tervek=len(tervek), vilag=0, vilag_cel=vilag_db)
     from ..motor import tervkonyvelo as _tk
     donto = _tk.SZABALY["DONTO_SZAKASZ"] and _tk.DONTO_MAX > vilag_db
     vl, tar = _vilag_keszlet(h, kint, max(vilag_db, _tk.DONTO_MAX) if donto else vilag_db, dd_fv)
@@ -585,6 +588,7 @@ def tervez(h: Helyzet, dd_fv, hatarido_s: float, vilag_db: int | None = None,
     def dd_felso(i, w):
         ossz = [e.felvevo_osszesen for e in tar(i, w, h.lejatszott)]
         dd["n"] += 1
+        _eletjel(vilag=min(dd["n"], vilag_db))
         dd["tel"] += (max(ossz) if mi_jon else min(ossz)) >= cel
 
     # HATARIDO_OR: a teljes tervezés kemény határa t0 + hatarido_s. Ha utána még a
@@ -1055,6 +1059,10 @@ def _uj_terv(keres: dict, h: Helyzet, kulcs: tuple, dd_zar, ok: str,
     hosszu = elso and ELSO_MAX_S > 0 and getattr(_SZAL, "hosszu_elso", False)
     hat = max(_hatarido_s(keres, elso), ELSO_MAX_S) if hosszu else _hatarido_s(keres, elso)
     t_kezd = time.time()
+    # életjel (/urge): a parti első terve, vagy újratervezés (az ok a játékosnak is
+    # mondható formában — lapot nem nevez meg)
+    _eletjel("tervezes" if elso else "ujratervezes", keret_s=hat, elso=elso or None,
+             ok=None if elso else ujratervezes_oka(ok))
     lent = elozo.cel_lent if elozo is not None else 0
     rek = tervez(h, _dd_fv(dd_zar), hat, elozo=regi_egysegek,
                  vilag_db=max(VILAG, ELSO_VILAG) if hosszu else None, lent=lent)
@@ -1078,6 +1086,20 @@ def _uj_terv(keres: dict, h: Helyzet, kulcs: tuple, dd_zar, ok: str,
             rek.plan_id = regi.plan_id
         ment(kulcs, rek, ok, _terv_nezet(h, rek)["html"])
     return rek
+
+
+def ujratervezes_oka(ok: str | None) -> str | None:
+    """Az újratervezés oka az életjel szövegébe: rövid, lapot nem nevez meg."""
+    ok = (ok or "").lower()
+    for eleje, szoveg in (("kimutatás", "egy védő kimutatott"),
+                          ("eltérés", "a játék eltért a tervemtől"),
+                          ("a terv egysége elakadt", "a tervem elakadt"),
+                          ("gyenge terv", "jobb tervet keresek"),
+                          ("dobóhely", "új dobóhelyet kaptam"),
+                          ("a terv az előző ütés közben", "a védők lapjai után pontosítok")):
+        if ok.startswith(eleje):
+            return szoveg
+    return None
 
 
 def _felmeres_html(h: Helyzet, rek: Rekord) -> str:
@@ -1218,6 +1240,7 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
             # TERV_MEGTARTAS: a kimutatás nem ok újratervezésre, csak ha a terv esélye
             # érezhetően csökkent (a terv „borult")
             elotte = rek.esely_most if rek.esely_most is not None else rek.eredmenyek[0].esely
+            _eletjel("terv_ellenorzes")
             most, n = terv_esely_most(rek, h, dd_zar)
             szoveg = _kimutatas_szoveg(km)
             if terv_borult(elotte, most, n):
@@ -1258,6 +1281,7 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
     if ok is None and _utes_dontes_kell(rek, h, v):
         # HIVASRA_TETT_LAP: a terv a folyó ütésben készült (pl. az asztal lapjánál); a
         # felvevő lapja is a terv döntése — most, hogy a védő lapja is látszik
+        _eletjel("terv_lap")
         uj = _lepes_utes_dontes(keres, h, rek, dd_zar)
         rek.utes_dontes = list(rek.utes_dontes or []) + (uj[0] if uj else [[len(h.lejatszott), u, None, None]])
         if uj and uj[1]:

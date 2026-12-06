@@ -701,9 +701,11 @@ def play_dontes(keres: dict, betolto=None, jelzes_fv=None, dd_zar=None,
     megáll; a kész döntés a gondolkodási idő ELŐTT bekerül, így a sürgetés
     azonnal megkapja, és a várakozás is megszakad.
     """
+    from . import surgetes as _surg
     start = time.time()
     try:
-        valasz = _play_dontes(keres, betolto, jelzes_fv, dd_zar, feladat)
+        with _surg.aktiv(feladat):               # a tervműhely és a DDS is jelenthet
+            valasz = _play_dontes(keres, betolto, jelzes_fv, dd_zar, feladat)
     except Exception as e:                       # noqa: BLE001 — az életjel lássa
         if feladat is not None:
             feladat.hibas(type(e).__name__)
@@ -739,7 +741,9 @@ def _muhely_play(keres: dict, allas, start: float, figyelem: list, feladat=None)
         return None
     from . import tervmuhely as tm
     if feladat is not None:
-        feladat.szakaszba("tervezes")
+        # a terv következő lépése; ha nincs terv vagy borult, a tervműhely maga jelzi a
+        # tervezést / újratervezést (életjel)
+        feladat.szakaszba("terv_lepes")
     # sürgetésre (/urge expedite) a tervezés a következő világ előtt megáll
     tm.megallitoval(feladat.megallito if feladat is not None else None, hosszu_elso=True)
     try:
@@ -849,6 +853,9 @@ def _play_dontes(keres: dict, betolto=None, jelzes_fv=None, dd_zar=None,
         return valasz
 
     figyelem: list[str] = []
+    if feladat is not None:
+        # életjel: felvevőként (vagy az asztalt irányítva) lapot választ, védőként ellenjátékot tervez
+        feladat.jelent(szerep="vedo" if allas.vedo else "felvevo")
     # a kibic nem néz bele abba, amit a játékos nem láthat (pl. tanári nézet)
     eldobott = lj.lathato_szures(allas, str(szereplo.get("seat") or "").upper() or None)
     if eldobott:
@@ -857,7 +864,8 @@ def _play_dontes(keres: dict, betolto=None, jelzes_fv=None, dd_zar=None,
     # PLAY_TERVMUHELY: a felvevő lapja a tervműhely terve szerint (mint a /step)
     muhely_valasz = _muhely_play(keres, allas, start, figyelem, feladat)
     if muhely_valasz is not None:
-        if feladat is not None:
+        if feladat is not None and feladat.dontes == "play":
+            # (a /step tartalékaként futva a /step maga teszi le a saját válaszát)
             feladat.kesz(muhely_valasz)
         return muhely_valasz
     # a sémákból dolgozó felvevő tervező (KIBIC_TERVEZO / KIBIC_TERVEZO_PROFILOK)
