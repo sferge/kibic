@@ -209,6 +209,24 @@
       # (kapcsoló: KIBIC_K_MAGAS_ADU_PRIORITAS). Pl. a 41. tábla 8. ütése: kint a ♥10, a ♠3 vesztő, a
       # keretben egy ütés — ♣K-val az asztalra, a ♦B-re a ♠3, és csak aztán a ♥10.
       # Kód: Vegrehajto._veszto_a_kiutes_elott; kapcsoló: KIBIC_K_VESZTO_A_KIUTES_ELOTT.
+    - szabaly: LOPHATO_NYERO
+      nev: "Az ellopható nyerő vesztő; a kiaduzás előtt ettől is megszabadulunk"
+      # (a szerkesztő, 2026-12-06, a 49. tábla) Egy nem-adu nyerőnk (a 49. táblán Kelet
+      # ♦K-ja) vesztő, amíg van kint adu (bármilyen), egy adut tartható védő a színből
+      # kimutatott vagy nagy valószínűséggel üres benne (MAGAS_LOPAS (b)), és nem tudjuk
+      # felüllopni (nincs olyan, a színből üres kezünk, amelynek van a kint lévő aduk
+      # legnagyobbjánál magasabb adója). Beszámít a biztos kiadók közé.
+      # A VESZTO_A_KIUTES_ELOTT ezzel együtt akkor is él, ha a kint lévő aduk közül csak
+      # egy magasabb a mieinknél (a kiaduzás kiadja a hívást): a kint maradó alacsonyabb
+      # adu is veszélyes — felüllop, vagy a magas adunkkal elé-lopás kimagasítja (adu-
+      # szűrku). Az egyetlen jó eset, ha mi tudjuk felüllopni: ehhez a kiaduzás előtt el
+      # kell dobni az ellopható nyerőt (a 49. táblán: ♣4-re ♣D, ♥10-zel át ♥B-re, a ♣K-ra
+      # a ♦K; DD 9 ütés, a kiaduzással 8). Közben:
+      #   - az adu színében játszó egység (pl. „♠ színkezelés”) is vár, mint a kiütés;
+      #   - a dobás az ellopható nyerőt választja elsőként;
+      #   - az átmenet lopással drága, ha a lopó kéz után jövő védő felüllophat.
+      # Kód: Vegrehajto._lophato_lapok, _kiadando_aduk, _kiutes_varjon,
+      # _varo_adu_egysegek; kapcsoló: KIBIC_K_LOPHATO_NYERO.
     - szabaly: ATMENET_ELOSZTAS
       nev: "Ha két kezelés ugyanazokra az átmenetekre számít, a terv osztja el őket"
       # (a szerkesztő, 2026-11-20) A két színkezelés együttes esélye legyen a legnagyobb.
