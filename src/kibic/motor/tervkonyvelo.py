@@ -39,7 +39,7 @@ import os as _os
 # a mérésekhez: a 2026-11-18-i szabályok ki-be kapcsolhatók (1: be)
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
-            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET",
+            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIADAS_KIKERGETES",
                     "LOPHATO_NYERO")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
@@ -2145,7 +2145,33 @@ class Vegrehajto:
         szabad = [l for l in j.kezek[H] if l not in fogl] or list(j.kezek[H])
         hossz = {sz: len(j.szin(H, sz)) for sz in "SHDC"}
         l = min(szabad, key=lambda l: (l.szin == self.adu, -hossz[l.szin], l.rang))
+        k = self._kikergeto(H, l.szin) if SZABALY["KIADAS_KIKERGETES"] else None
+        if k is not None:
+            return Jelolt(k, 9, f"kiadás kikergetéssel {k}")
         return Jelolt(l, 9, f"kiadás {l}")
+
+    def _kikergeto(self, H: str, sz: str):
+        """KIADAS_KIKERGETES (a szerkesztő, 2026-12-06, az 56. tábla): ha egy színben ütést
+        adunk ki, és a védőknél a legfelső lapunk fölött van lap, a kiadás a kikergető lappal
+        megy (H legkisebb lapja, amely a védők többi lapjánál nagyobb), nem kicsivel — a
+        kicsi egy olcsó ütést ad, és a felső lapjuk is kint marad. Csak ha a kikergetés
+        után marad nyerőnk (a kikergető sorozat hosszabb a fölötte lévő kint lapoknál).
+        ♦KD1094 / ♦6, kint ♦ÁB8...: a ♦D (nem a ♦4)."""
+        j = self.j
+        mi = j.szin(H, sz) + j.szin(j.partner(H), sz)
+        kint = j.kint(sz)
+        if not mi or not kint or sz == self.adu:
+            return None
+        felso = max(l.rang for l in mi)
+        felett = [x for x in kint if x.rang > felso]
+        if not felett:
+            return None
+        alatt = max((x.rang for x in kint if x.rang < felso), default=0)
+        sor = [l for l in mi if l.rang > alatt]
+        if len(sor) <= len(felett):
+            return None
+        kik = [l for l in j.szin(H, sz) if l.rang > alatt]
+        return min(kik, key=lambda l: l.rang) if kik else None
 
     def _kitekint(self, jel: list["Jelolt"]) -> "Jelolt":
         """A jelölt körök közül az, amelyikkel a terv további körei a legjobban
