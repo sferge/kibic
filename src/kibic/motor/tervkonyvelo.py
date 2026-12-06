@@ -2956,6 +2956,7 @@ class Eredmeny:
     utesek: int = 0
     naplok: list = field(default_factory=list)
     vilag_siker: dict = field(default_factory=dict)   # világ sorszáma -> teljesült-e (párosításhoz)
+    vilag_utes: dict = field(default_factory=dict)    # világ sorszáma -> ütésszám (a várható pontértékhez)
 
     @property
     def esely(self) -> float:
@@ -3221,6 +3222,7 @@ def ertekel_lepcsos(tervek: list[KTerv], vilagok: list, felvevo: str, adu: str |
                 r.utesek += n
                 r.teljesult += n >= cel
                 r.vilag_siker[i] = n >= cel
+                r.vilag_utes[i] = n
         return kesz
 
     def _futtat_parhuzamos(ts, idx, also, megall):
@@ -3253,6 +3255,7 @@ def ertekel_lepcsos(tervek: list[KTerv], vilagok: list, felvevo: str, adu: str |
                         r.utesek += n
                         r.teljesult += n >= cel
                         r.vilag_siker[i] = n >= cel
+                        r.vilag_utes[i] = n
                     kesz += 1
         finally:
             _PAR_TAR.pop(id(kulcs_), None)
