@@ -705,6 +705,8 @@ NEGYEDIK_KOVETKEZTETES = _os.getenv("KIBIC_K_NEGYEDIK_KOVETKEZTETES", "0") != "0
 
 # a hozzátevési séma teendője a kényszerben (Vegrehajto.kenyszer): a színből a legkisebb lap
 KICSI = "KICSI"
+KIUTES = "KIUTES"      # KIUTES_DONTES: a kiaduzás most
+HALASZT = "HALASZT"    # KIUTES_DONTES: a kiaduzás vár
 DOB = "DOB"          # VESZTORE_ADU: lopás helyett egy valódi vesztő dobása
 
 
@@ -1319,7 +1321,11 @@ class Vegrehajto:
             d = kv[len(j.lapok)]
             l = d[1]
             ok = d[2] if len(d) > 2 and d[2] else "a terv lapja a hívásra (a tervek szimulációja szerint)"
-            if l == KICSI:
+            if l in (KIUTES, HALASZT):
+                # KIUTES_DONTES: a hívás a terv szerint, de a kiaduzás most / később
+                self.kiutes_kenyszer = (len(j.lapok), l)
+                l = None
+            elif l == KICSI:
                 utes = j.aktualis()
                 van = j.szin(u, utes[0][1].szin) if utes else []
                 l = min(van, key=lambda x: x.rang) if van else None
@@ -1504,6 +1510,22 @@ class Vegrehajto:
     # -- hívás: a jelölt körök, és a lánc előrenézése --
     def _hivas(self, H: str) -> Lap:
         jel = self._jeloltek(H)
+        kk = getattr(self, "kiutes_kenyszer", None)
+        if kk and kk[0] == len(self.j.lapok) and self.adu:
+            # KIUTES_DONTES (a szerkesztő, 2026-12-07): a lépéskérés szimulációja döntött —
+            # KIUTES: az adu hívása (kiaduzás) előre; HALASZT: a nem-adu hívások előre
+            adu = [v for v in jel if v.lap.szin == self.adu]
+            mas = [v for v in jel if v.lap.szin != self.adu]
+            if kk[1] == KIUTES and adu:
+                jel = adu + mas
+            elif kk[1] == HALASZT and mas:
+                jel = mas + adu
+            if jel:
+                v = jel[0]
+                self._alkalmaz(v)
+                self._jegyez(f"{'kiaduzás most' if kk[1] == KIUTES else 'a kiaduzás vár'} "
+                             f"(a szimuláció döntése)")
+                return v.lap
         if self.kitekintes and len(jel) > 1:
             v = self._kitekint(jel)
         else:
