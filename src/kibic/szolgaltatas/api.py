@@ -291,7 +291,10 @@ def bridge_bid(
     if feladat is not None and not uj:
         return _ugyanaz_mar_fut(feladat, keres)
     try:
-        valasz = _terheles.mert("bid", bid_dontes, keres, _rendszer_betolto)
+        with _surg.aktiv(feladat):
+            if feladat is not None:
+                feladat.jelent("licit")
+            valasz = _terheles.mert("bid", bid_dontes, keres, _rendszer_betolto)
     except AtjaroHiba as e:
         if feladat is not None:
             feladat.hibas("értelmezhetetlen kérés")
@@ -607,14 +610,39 @@ async def bridge_plan(
     kesz = _idempotencia(keres, idempotency_key)
     if kesz is not None:
         return kesz
+    feladat, uj = _surg.FELADATOK.indul(keres, "plan", _IDEM.lenyomat(keres))
+    if feladat is not None and not uj:
+        return await run_in_threadpool(_ugyanaz_mar_fut, feladat, keres)
+
     def _plan_mert():
         v = plan_valasz(keres, _DDS_ZAR)
         from .atjaro import naploz
         naploz(keres, None, _naplo_nelkul_html(v), "/v1/bridge/plan")
         return v
-    valasz = await run_in_threadpool(_terheles.mert, "plan", _plan_mert)
+    valasz = await run_in_threadpool(_eletjellel, feladat, "tervezes", _terheles.mert, "plan", _plan_mert)
     _IDEM.ir(idempotency_key, keres, valasz)
     return valasz
+
+
+def _eletjellel(feladat, szakasz: str, fv, *a, **kw):
+    """Egy döntés a szálkészletben, az életjel-nyilvántartás feladatával: a szálhoz
+    kötve (a mélyebb rétegek `jelez()`-zel jelentenek), a tervműhely sürgetésre
+    megáll, a végén kész / hibás. Feladat nélkül (nincs request_id) csak futtat."""
+    if feladat is None:
+        return fv(*a, **kw)
+    from . import tervmuhely as tm
+    feladat.jelent(szakasz)
+    tm.megallitoval(feladat.megallito)
+    try:
+        with _surg.aktiv(feladat):
+            v = fv(*a, **kw)
+    except Exception as e:
+        feladat.hibas(type(e).__name__)
+        raise
+    finally:
+        tm.megallitoval(None)
+    feladat.kesz(v)
+    return v
 
 
 def _naplo_nelkul_html(valasz: dict) -> dict:
@@ -639,13 +667,17 @@ async def bridge_step(
     from .atjaro import _play_dontes
 
     def tartalek(k):
-        return _play_dontes(k, _rendszer_betolto, _jelzesek_rendszerhez, _DDS_ZAR)
+        return _play_dontes(k, _rendszer_betolto, _jelzesek_rendszerhez, _DDS_ZAR,
+                            _surg.aktualis())
     def _step_mert():
         v = step_valasz(keres, _DDS_ZAR, tartalek)
         from .atjaro import naploz
         naploz(keres, None, _naplo_nelkul_html(v), "/v1/bridge/step")
         return v
-    valasz = await run_in_threadpool(_terheles.mert, "step", _step_mert)
+    feladat, uj = _surg.FELADATOK.indul(keres, "step", _IDEM.lenyomat(keres))
+    if feladat is not None and not uj:
+        return await run_in_threadpool(_ugyanaz_mar_fut, feladat, keres)
+    valasz = await run_in_threadpool(_eletjellel, feladat, "terv_lepes", _terheles.mert, "step", _step_mert)
     _IDEM.ir(idempotency_key, keres, valasz)
     return valasz
 
@@ -653,7 +685,7 @@ async def bridge_step(
 @app.post("/v1/bridge/urge", dependencies=[Depends(_jogosultsag_atjaro)])
 async def bridge_urge(keres: dict) -> dict:
     """
-    Életjel és sürgetés (MB 1.1.76): egy futó /bid vagy /play kérés állapota
+    Életjel és sürgetés (MB 1.1.76): egy futó /bid, /play, /plan, /step vagy /claim kérés állapota
     (`status`), „siess” (`expedite`: a mintavétel megáll, a pillanatnyi legjobb
     lap megy), és kibic-bővítésként `cancel`. Szándékosan az eseményhurkon fut,
     és csak memóriát olvas: a foglalt szálkészlet nem akaszthatja meg.
@@ -664,12 +696,17 @@ async def bridge_urge(keres: dict) -> dict:
     except _surg.UrgeHiba as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     feladat = _surg.FELADATOK.keres(eredeti)
+    tarolt = None if feladat is not None else _IDEM.kesz_valasz(eredeti)
+    if feladat is None and tarolt is None:
+        # több uvicorn-folyamatnál a kérés egy másik folyamatban fut: a közös pillanatkép
+        feladat = _surg.FELADATOK.kozos_keres(eredeti)
     _surg.parancs_vegrehajt(feladat, parancs)
     if parancs == "expedite" and feladat is not None:
         hatar = asyncio.get_running_loop().time() + _surg.VARAKOZAS_S
         while feladat.allapot == "working" and asyncio.get_running_loop().time() < hatar:
             await asyncio.sleep(0.05)
-    tarolt = None if feladat is not None else _IDEM.kesz_valasz(eredeti)
+            if feladat.tavoli_pid is not None:
+                feladat = _surg.FELADATOK.kozos_keres(eredeti) or feladat
     return _surg.valasz(keres, feladat, tarolt)
 
 
@@ -684,8 +721,11 @@ async def bridge_claim(
     kesz = _idempotencia(keres, idempotency_key)
     if kesz is not None:
         return kesz
+    feladat, uj = _surg.FELADATOK.indul(keres, "claim", _IDEM.lenyomat(keres))
+    if feladat is not None and not uj:
+        return await run_in_threadpool(_ugyanaz_mar_fut, feladat, keres)
     try:
-        valasz = await run_in_threadpool(claim_dontes, keres, _DDS_ZAR)
+        valasz = await run_in_threadpool(_eletjellel, feladat, "terites", claim_dontes, keres, _DDS_ZAR)
     except AtjaroHiba as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     _IDEM.ir(idempotency_key, keres, valasz)

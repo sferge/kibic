@@ -205,12 +205,23 @@ def _utes_gyoztes(lapok: list[tuple[str, Lap]], adu: str | None) -> str:
 
 # --- 1. Teljes DD-tábla ----------------------------------------------
 
+def _eletjel_tabla(db: int) -> None:
+    """Életjel (/urge): licitnél a táblás DDS-hívás a mérlegelő szimuláció — a futó
+    kérés szálán jelezzük (a surgetes.py számolja; más döntésnél nem hat)."""
+    try:
+        from ..szolgaltatas.surgetes import dd_tabla_jelzes
+        dd_tabla_jelzes(db)
+    except Exception:                                    # noqa: BLE001 — a DDS ettől nem állhat meg
+        pass
+
+
 @_zarral
 def dd_tabla(leosztas: Leosztas) -> dict[str, dict[str, int]]:
     """
     Mind a 20 érték. Visszaad: {ules: {szin: utesszam}}, ahol a `szin`
     kulcsok 'S','H','D','C','NT'.
     """
+    _eletjel_tabla(1)
     ep = _betolt()
     d = ep["Deal"](leosztas.pbn("N"))
     t = ep["calc_dd_table"](d)
@@ -226,6 +237,7 @@ def dd_tablak(leosztasok: list[Leosztas], koteg: int = 32
     Kötegelt kiszámítás — lényegesen gyorsabb, mint egyesével.
     A DDS egy hívásban legfeljebb 32 táblát kezel, ezért kötegelünk.
     """
+    _eletjel_tabla(len(leosztasok))
     ep = _betolt()
     eredmeny: list[dict[str, dict[str, int]]] = []
     szinek = list(SZINEK) + ["NT"]
