@@ -222,7 +222,10 @@
       # szűrku). Az egyetlen jó eset, ha mi tudjuk felüllopni: ehhez a kiaduzás előtt el
       # kell dobni az ellopható nyerőt (a 49. táblán: ♣4-re ♣D, ♥10-zel át ♥B-re, a ♣K-ra
       # a ♦K; DD 9 ütés, a kiaduzással 8). Közben:
-      #   - az adu színében játszó egység (pl. „♠ színkezelés”) is vár, mint a kiütés;
+      #   - ha alacsonyabb adu is kint van, csak az ellopható nyerő ok a várakozásra (a
+      #     hiányzó felső aduk mellett egyébként a kiaduzás jön előbb: BM A-2 #5);
+      #   - az adu színében játszó színkezelés (pl. „♠ színkezelés”) is vár, mint a kiütés
+      #     (a bedobás adukiadása nem: az a végjáték része, BM A-6 #3);
       #   - a dobás az ellopható nyerőt választja elsőként;
       #   - az átmenet lopással drága, ha a lopó kéz után jövő védő felüllophat.
       # Kód: Vegrehajto._lophato_lapok, _kiadando_aduk, _kiutes_varjon,

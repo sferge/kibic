@@ -1545,7 +1545,8 @@ class Vegrehajto:
         játszó egységek (pl. „♠ színkezelés”) is várnak — azok is kiaduzás."""
         if not SZABALY["LOPHATO_NYERO"] or not self._kiutes_varjon():
             return ()
-        return tuple(e for e in self.egysegek if e.el and e.p.szin == self.adu)
+        return tuple(e for e in self.egysegek
+                     if e.el and e.p.szin == self.adu and e.p.sema.azon == "SZINKEZELES")
 
     def _varo_adu_jeloltek(self, H: str, kihagy: tuple) -> list["Jelolt"]:
         """A váró adu-egység köre hátul (ár 3): ha nincs más, akkor megy."""
@@ -1805,6 +1806,10 @@ class Vegrehajto:
         if magas == 0:
             return False
         lophato = self._lophato_nyerok() if SZABALY["LOPHATO_NYERO"] else 0
+        if lophato == 0 and not self._csak_magas_adu_kint():
+            # ha alacsonyabb adu is kint van, csak az ellopható nyerő ok a várakozásra
+            # (enélkül a hiányzó felső aduk mellett is a kiaduzás jön előbb)
+            return False
         egyeb = self._egyeb_vesztok() + lophato
         if egyeb == 0 or magas + egyeb <= self._tartalek():
             return False
