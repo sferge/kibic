@@ -112,6 +112,12 @@ class Felmeres:
         return ki
 
 
+import os as _os
+# BIZTOS_ADUVESZTO (a szerkesztő, 2026-12-07, a 69./73. tábla): a felmérés a kimutatott
+# színhiányt figyelembe veszi (a 3-0-s adunál a ♥D biztos vesztő, nem 0,48)
+VOID_TUDAS = _os.getenv("KIBIC_K_BIZTOS_ADUVESZTO", "1") != "0"
+
+
 def _rangok(lapok, sz) -> list[int]:
     return sorted((l.rang for l in lapok if l.szin == sz), reverse=True)
 
@@ -198,18 +204,26 @@ def _dd_vesztok(X: list[int], Y: list[int], K: list[int], n1: int, n2: int, koro
 
 
 def felmeres(kezek: dict[str, set[Lap]], felvevo: str, asztal: str, kint: set[Lap],
-             vedo_lapok: tuple[int, int], adu: str | None, cel: int, hatra: int) -> Felmeres:
+             vedo_lapok: tuple[int, int], adu: str | None, cel: int, hatra: int,
+             hianyok: tuple[set, set] | None = None) -> Felmeres:
     """`kezek`: a két kezünk MOSTANI lapjai; `kint`: a védők még le nem játszott lapjai;
     `vedo_lapok`: a két védő kezében lévő lapok száma, a felvevő bal- és jobbkeze
-    sorrendjében."""
+    sorrendjében; `hianyok`: ugyanígy a két védő megfigyelt színhiányai (BIZTOS_ADUVESZTO:
+    ha az egyik védő a színből már nem követett, a szín kint lévő lapjai mind a másiknál)."""
     fo = None
     if adu:
         a1, a2 = (len([l for l in kezek[u] if l.szin == adu]) for u in (felvevo, asztal))
         fo = felvevo if a1 >= a2 else asztal
     mas = asztal if fo == felvevo else felvevo
     f = Felmeres(adu, fo, cel, hatra)
-    n1, n2 = vedo_lapok
+    n1_, n2_ = vedo_lapok
     for sz in "SHDC":
+        n1, n2 = n1_, n2_
+        if hianyok is not None:
+            if sz in hianyok[0] and sz not in hianyok[1]:
+                n1 = 0
+            elif sz in hianyok[1] and sz not in hianyok[0]:
+                n2 = 0
         X, Y = _rangok(kezek[felvevo], sz), _rangok(kezek[asztal], sz)
         K = sorted((l.rang for l in kint if l.szin == sz), reverse=True)
         kmax = K[0] if K else 0
@@ -282,4 +296,13 @@ def felmeres_jatekbol(j, cel_osszes: int) -> Felmeres:
     n = tuple(13 - lejatszott[u] for u in vedok)
     hatra = 13 - len(j.lapok) // 4
     cel = max(0, cel_osszes - j.felvevo_utesek())
-    return felmeres({F: set(j.kezek[F]), A: set(j.kezek[A])}, F, A, kint, n, j.adu, cel, hatra)
+    hiany = {u: set() for u in vedok}
+    for i in range(0, len(j.lapok) - len(j.lapok) % 4 + (4 if len(j.lapok) % 4 else 0), 4):
+        utes = j.lapok[i:i + 4]
+        if not utes:
+            continue
+        for u, l in utes[1:]:
+            if u in hiany and l.szin != utes[0][1].szin:
+                hiany[u].add(utes[0][1].szin)
+    return felmeres({F: set(j.kezek[F]), A: set(j.kezek[A])}, F, A, kint, n, j.adu, cel, hatra,
+                    hianyok=(hiany[vedok[0]], hiany[vedok[1]]) if VOID_TUDAS else None)

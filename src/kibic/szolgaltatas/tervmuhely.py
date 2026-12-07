@@ -673,8 +673,17 @@ def _allas(h: Helyzet, lejatszott: list, lent: int = 0) -> tuple[Allas, set[Lap]
     allas = Allas(felvevo=h.felvevo, adu=h.adu,
                   kezek={u: set(j.kezek[u]) for u in (h.felvevo, h.asztal)}, kint=kint,
                   cel=max(0, cel - j.felvevo_utesek()), hatra=13 - len(lejatszott) // 4,
-                  soron=j.soron(), kovetes=kovetes, utes=list(ut))
+                  soron=j.soron(), kovetes=kovetes, utes=list(ut),
+                  hiany=_hiany_szotar(lejatszott, h.vedok))
     return allas, kint
+
+
+def _hiany_szotar(lejatszott: list, vedok) -> dict:
+    """BIZTOS_ADUVESZTO: a védők megfigyelt színhiányai (ülés -> színek)."""
+    ki: dict = {}
+    for k in _szinhianyok(lejatszott, vedok):
+        ki.setdefault(k.kez, set()).add(k.szin)
+    return ki
 
 
 def igeny(h: Helyzet, lejatszott: list, lent: int = 0) -> int:

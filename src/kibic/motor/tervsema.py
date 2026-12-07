@@ -124,6 +124,9 @@ class Allas:
     # a folyó ütés eddigi lapjai [(kéz, lap)] — a hozzátevési sémák (pl. Bath-csel) ebből
     # látják, mit hívott a védő
     utes: list = field(default_factory=list)
+    # BIZTOS_ADUVESZTO (a szerkesztő, 2026-12-07): a védők megfigyelt színhiányai (kimutatás):
+    # ülés -> a színek, amelyekből már nem követtek
+    hiany: dict = field(default_factory=dict)
 
     @property
     def asztal(self) -> str:
@@ -155,6 +158,106 @@ class Allas:
         felso = [l for l in self.mi_szin(sz) if not kint or l.rang > kint[0].rang]
         hosszabb = max(len(self.szin(k, sz)) for k in self.kezek)
         return min(len(felso), hosszabb)
+
+
+def _dobo_szin(a: Allas, VK: str, HK: str, kihagy: set) -> tuple | None:
+    """Dobóhely: egy mellékszín, amelyben VK rövidebb, és HK többletnyerőire VK dobhat:
+    (szín, a lehívandó nyerők — a rövidebb kéz előbb —, a dobások száma)."""
+    for d in "SHDC":
+        if d in kihagy or d == a.adu:
+            continue
+        v, h = a.szin(VK, d), a.szin(HK, d)
+        kint = a.kint_szin(d)
+        kmax = max((l.rang for l in kint), default=0)
+        nyv = [l for l in v if l.rang > kmax]
+        nyh = [l for l in h if l.rang > kmax]
+        if len(h) <= len(v) or not nyh:
+            continue
+        tobblet = min(len(nyv) + len(nyh), len(h)) - len(v)
+        if tobblet >= 1 and len(nyh) >= tobblet:
+            # a lehívások: a rövidebb kéz nyerői előbb, aztán a hosszabbé — a hosszabb kéz
+            # hosszáig (VK a kis lapjait adja, aztán dob)
+            lap = sorted(nyv, key=lambda l: -l.rang) + sorted(nyh, key=lambda l: -l.rang)
+            return d, lap[:len(h)], tobblet
+    return None
+
+
+def _figurapar(a: Allas, sz: str) -> dict | None:
+    """FIGURAPAR_IMPASSZ_LOPIMPASSZ: a színben két szomszédos kint lévő figura (F1 > F2); a
+    VK kezünkben az ász (F1 fölött) és egy kis lap (T, a többi lapunk F2 alatt), a HK
+    kézben legalább két lap F2 alatt (a lopimpassz sorozata: a T-vel együtt sorozat F2
+    alatt); VK-ban van adu; van dobóhely VK-nak egy másik színben."""
+    if not a.adu or sz == a.adu:
+        return None
+    kint = sorted((l for l in a.kint_szin(sz)), key=lambda l: -l.rang)
+    if len(kint) < 2:
+        return None
+    F1, F2 = kint[0], kint[1]
+    mi = a.mi_szin(sz)
+    if any(F2.rang < l.rang < F1.rang for l in mi) or any(F2.rang < x.rang < F1.rang for x in kint[2:]):
+        return None
+    for VK in a.kezek:
+        HK = next(k for k in a.kezek if k != VK)
+        v, h = a.szin(VK, sz), a.szin(HK, sz)
+        if len(v) != 2 or len(h) < 2:
+            continue
+        A_, T_ = max(v, key=lambda l: l.rang), min(v, key=lambda l: l.rang)
+        if A_.rang < F1.rang or T_.rang > F2.rang or not a.szin(VK, a.adu):
+            continue
+        # a sorozat F2 alatt: a kint lévő lapok a T fölött nem lehetnek (a T a finessz lapja)
+        if any(T_.rang < x.rang < F2.rang for x in kint):
+            continue
+        sor = sorted((l for l in h if l.rang < F2.rang), key=lambda l: -l.rang)
+        # a lopimpassz lapjai: a HK legfelső lapjai, amelyek fölött (F2-ig) csak a mi lapunk van
+        lop = []
+        for l in sor:
+            if any(l.rang < x.rang < F2.rang for x in kint):
+                break
+            lop.append(l)
+        if not lop:
+            continue
+        dobo = _dobo_szin(a, VK, HK, {sz})
+        if dobo is None:
+            continue
+        return {"VK": VK, "HK": HK, "A": A_, "T": T_, "F1": F1, "F2": F2, "LOP": lop[:1],
+                "D": dobo[0], "DNY": dobo[1], "DT": dobo[2]}
+    return None
+
+
+def _lopimpassz(a: Allas, sz: str) -> dict | None:
+    """LOPIMPASSZ: L kezünk a színből üres (vagy egyetlen lapja a „nagy” lap: a sorozat
+    teteje fölött kettővel, nyerő), és van adója; a H kézben a hiányzó figura (F) alatti
+    sorozat (fölötte H-ban lehet a nagy lap is: ÁDBT a K ellen, KBT98 a D ellen)."""
+    if not a.adu or sz == a.adu:
+        return None
+    kint = sorted(a.kint_szin(sz), key=lambda l: -l.rang)
+    if not kint:
+        return None
+    for L in a.kezek:
+        H = next(k for k in a.kezek if k != L)
+        if not a.szin(L, a.adu):
+            continue
+        lsz, hsz = a.szin(L, sz), a.szin(H, sz)
+        kmax = kint[0].rang
+        nagy = [l for l in lsz + hsz if l.rang > kmax]
+        # a hiányzó figura: a legnagyobb kint lévő lap, amely alatt H sorozata kezdődik
+        F = kint[0]
+        sor = sorted((l for l in hsz if l.rang < F.rang), key=lambda l: -l.rang)
+        lop = []
+        for l in sor:
+            if any(l.rang < x.rang < F.rang for x in kint):
+                break
+            lop.append(l)
+        if not lop or not any(x.rang == F.rang - 1 for x in kint) and lop[0].rang != F.rang - 1:
+            pass
+        if not lop or lop[0].rang != max(r for r in range(F.rang - 1, 1, -1)
+                                         if not any(x.rang == r for x in kint)):
+            continue
+        # L: üres, vagy egyetlen lapja nyerő („nagy” lap); H-ban a nagy lap(ok) is lehívhatók
+        if len(lsz) > 1 or (lsz and lsz[0].rang < kmax):
+            continue
+        return {"L": L, "H": H, "F": F, "NAGY": sorted(nagy, key=lambda l: -l.rang), "LOP": lop[:1]}
+    return None
 
 
 def fogalmak(allas: Allas) -> dict:
@@ -544,6 +647,9 @@ def fogalmak(allas: Allas) -> dict:
         "bedobo_kiad": lambda sz: _bd.bedobo_kiad(a, sz),
         "lopva_eliminalando": lambda sz: _bd.lopva_eliminalando(a, sz),
         "tartalek_szinek": lambda sz: _bd.tartalek_szinek(a, sz),
+        # FIGURAPAR_IMPASSZ_LOPIMPASSZ, LOPIMPASSZ (a szerkesztő, 2026-12-08)
+        "fp_szerep": lambda sz, n: (_figurapar(a, sz) or {}).get(n),
+        "li_szerep": lambda sz, n: (_lopimpassz(a, sz) or {}).get(n),
         "sajat_lopva_szin": lambda sz: (_bd.sajat_lopva(a, sz) or (None,) * 5)[0],
         "sajat_lopva_lopo": lambda sz: (_bd.sajat_lopva(a, sz) or (None,) * 5)[1],
         "sajat_lopva_hivo": lambda sz: (_bd.sajat_lopva(a, sz) or (None,) * 5)[2],
@@ -742,6 +848,11 @@ class Kor:
     begyujtes: bool = False    # a biztos nyerők lehívása (halasztható)
     dob: str | None = None     # kiad: a partner, ha a színből üres, ebből a színből dob
                                # (vesztőre vesztő, BM A-13)
+    # ÁGAS KÖRÖK (a szerkesztő, 2026-12-08, a 73. tábla): a kör csak akkor fut, ha az
+    # egység ága ez („fed”: a védő figurát tett, az ász ütött; „nem”: a kis lap ütött)
+    ag: str | None = None
+    # az ágat eldöntő kör (impassz): ha ez a lapunk ütött, az ág „fed”, különben „nem”
+    ag_lap: Lap | None = None
 
 
 @dataclass
@@ -844,7 +955,9 @@ def peldanyok(allas: Allas, technikak: dict[str, TechnikaSema]) -> list[Peldany]
                                          lopo=kifejezes(k.get("lopo"), kor) if k.get("lopo") else None,
                                          csak_ha_siker=k.get("csak_ha") == "siker",
                                          begyujtes=bool(k.get("begyujtes")),
-                                         dob=kifejezes(k.get("dob"), kor) if k.get("dob") else None))
+                                         dob=kifejezes(k.get("dob"), kor) if k.get("dob") else None,
+                                         ag=k.get("ag"),
+                                         ag_lap=kifejezes(k.get("ag_lap"), kor) if k.get("ag_lap") else None))
                 hasznal = {l for x in sema.hasznal for l in _lapok(kifejezes(x, kor))}
                 elfogy = {l for x in sema.elfogyaszt for l in _lapok(kifejezes(x, kor))}
             except KifejezesHiba:
