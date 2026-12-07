@@ -626,7 +626,8 @@ def tervjeloltek(allas: Allas, technikak: dict, max_db: int = 60, igeny: int = 1
         # eltüntetnie (pl. asztalfordítás) — enélkül a bedobás nem működik
         for p in lepesek:
             for sz in (p.szerepek.get("LOPVA") or []) if p.sema.azon in ("BEDOBAS", "BEDOBAS_IMPASSZ") else []:
-                if not any(q is not p and any(k.fajta == "lop" and k.szin == sz for k in q.korok)
+                # (ELIM_LOPASSAL: a bedobás saját lopó körei is eliminálhatják)
+                if not any(any(k.fajta == "lop" and k.szin == sz for k in q.korok)
                            for q in lepesek):
                     return
         if SZABALY["HASZNOS_DOBAS"] and any(
@@ -814,8 +815,11 @@ class Vegrehajto:
                 and e.p.szin in (b.p.szerepek.get("K") or []) for b in self.egysegek):
             e.allapot = "elmarad"
             return True
+        # ELIM_TARTALEK: a tartalékszín (TK) egysége is vár a bedobás végéig, de utána
+        # nem marad el — a bedobás erre a színre nem kényszerít
         return any(b is not e and b.allapot == "var" and b.p.sema.azon in ("BEDOBAS", "BEDOBAS_IMPASSZ")
-                   and e.p.szin in (b.p.szerepek.get("K") or []) for b in self.egysegek)
+                   and e.p.szin in ((b.p.szerepek.get("K") or []) + (b.p.szerepek.get("TK") or []))
+                   for b in self.egysegek)
 
     def _bedobas_folosleges(self, e: "Egyseg", k: Kor) -> bool:
         if not SZABALY["BEDOBAS_TARTALEK"] or e.p.sema.azon != "BEDOBAS":
