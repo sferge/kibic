@@ -121,6 +121,14 @@ CEL_LENT_MIN_S = float(os.getenv("KIBIC_CEL_LENT_MIN_S", "4"))
 # visszalépés öröklődik).
 SZABALY_VISSZALEPES_MERES = os.getenv("KIBIC_K_VISSZALEPES_MERES", "1") != "0"
 VISSZALEPES_KUSZOB = float(os.getenv("KIBIC_VISSZALEPES_KUSZOB", "0.5"))
+# BIZONYTALAN_ALLAPOT (a szerkesztő, 2026-12-07): a bizonytalan helyzet közös definíciója —
+#   lehetetlen: a DD-felső határ (a mindent látó felvevő esélye) ≤ LEHETETLEN_KUSZOB →
+#               célcsökkentés (a várható pontérték dönt);
+#   nagy rés:   DD-felső határ − a legjobb terv esélye ≥ GYENGE_RES → újratervezés
+#               (később: előkészíthető tervek);
+#   egyébként a terv megy. A régi 50% (visszalépés) és 70% (gyenge terv) küszöb helyett.
+SZABALY_BIZONYTALAN = os.getenv("KIBIC_K_BIZONYTALAN_ALLAPOT", "1") != "0"
+LEHETETLEN_KUSZOB = float(os.getenv("KIBIC_LEHETETLEN_KUSZOB", "0.05"))
 # a lapok egyenkénti kipróbálása a hívásra tett lapnál (régi működés); alapból ki
 SZABALY_LAPOK_PROBAJA = os.getenv("KIBIC_K_LAPOK_PROBAJA", "0") != "0"
 GYENGE_ESELY = float(os.getenv("KIBIC_GYENGE_TERV_ESELY", "0.70"))
@@ -1183,16 +1191,28 @@ def _uj_terv(keres: dict, h: Helyzet, kulcs: tuple, dd_zar, ok: str,
         nyert = _jatek(h, h.lejatszott).felvevo_utesek()
         beli = getattr(h.allas_mb, "beliallas", "NONE")
         pont = _varhato_pont(rek, beli)
-        while rek.eredmenyek and rek.eredmenyek[0].esely < VISSZALEPES_KUSZOB and lent < CEL_LENT_MAX \
+        def gyenge(r):
+            if not r.eredmenyek:
+                return False
+            if SZABALY_BIZONYTALAN:
+                # csak ha a felvétel gyakorlatilag lehetetlen: mindent látva is legfeljebb
+                # LEHETETLEN_KUSZOB arányban teljesíthető
+                return r.dd_felso is not None and r.dd_felso <= LEHETETLEN_KUSZOB
+            return r.eredmenyek[0].esely < VISSZALEPES_KUSZOB
+        while gyenge(rek) and lent < CEL_LENT_MAX \
                 and _cel(h.kontraktus, lent + 1) > nyert:
             marad = hat - (time.time() - t_kezd)
-            if marad < CEL_LENT_MIN_S:
+            # BIZONYTALAN_ALLAPOT: ha a felvétel lehetetlen, az első csökkentés kötelező (a
+            # teljes célú terv úgysem teljesít) — erre a határidő mellett is jut idő
+            kotelezo = SZABALY_BIZONYTALAN and lent == 0
+            if marad < CEL_LENT_MIN_S and not kotelezo:
                 break
-            uj = tervez(h, _dd_fv(dd_zar), marad, elozo=regi_egysegek, lent=lent + 1)
+            uj = tervez(h, _dd_fv(dd_zar), max(marad, 2 * CEL_LENT_MIN_S if kotelezo else 0),
+                        elozo=regi_egysegek, lent=lent + 1)
             uj_pont = _varhato_pont(uj, beli)
             # egyenlőségnél a csökkentett cél nyer, ha az eredeti célra egyik terv sem teljesít
             # (különben a terv helyett a régi lejátszó döntene)
-            if uj_pont is None or (pont is not None and (
+            if uj_pont is None or (not kotelezo and pont is not None and (
                     uj_pont < pont or (uj_pont == pont and rek.eredmenyek[0].esely > 0))):
                 break
             ok = f"{ok} — célcsökkentés: {lent + 1} bukással (várható pont: " \
@@ -1411,8 +1431,9 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
             # ütésenként legfeljebb egyszer (az új terv már ebben az ütésben készül)
             es = rek.esely_most if rek.esely_most is not None else rek.eredmenyek[0].esely
             dd = rek.dd_felso
-            if es < GYENGE_ESELY or (dd is not None and dd - es >= GYENGE_RES):
-                ok = f"gyenge terv: esélye {es:.0%}" + (f", a mindent látó felvevőé {dd:.0%}" if dd is not None else "")
+            if (not SZABALY_BIZONYTALAN and es < GYENGE_ESELY) or (dd is not None and dd - es >= GYENGE_RES):
+                ok = (f"nagy rés: a terv esélye {es:.0%}" if SZABALY_BIZONYTALAN else f"gyenge terv: esélye {es:.0%}") \
+                    + (f", a mindent látó felvevőé {dd:.0%}" if dd is not None else "")
     if ok is not None:
         folytat = rek is not None and h.lejatszott[:len(rek.lejatszott)] == rek.lejatszott
         rek = _uj_terv(keres, h, kulcs, dd_zar, ok, rek if folytat else None)
