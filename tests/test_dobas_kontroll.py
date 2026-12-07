@@ -150,4 +150,19 @@ def test_kiadas_elotti_felulvizsgalat(monkeypatch, tmp_path):
     tm.step_valasz(_keres_n(8))
     monkeypatch.setitem(tk.SZABALY, "ADU_KERET_TERV", True)
     v = tm.step_valasz(_keres_n(12))
-    assert v["action"]["card"][0] == "H"                # ♥K / ♥8 (az eredetiben ♠), nem ♦10
+    # DD (a valódi lapokon): ♦10, ♣5 és a kis adu (♠4, az eredetiben ♥4) 11 ütés, minden más 12
+    assert v["action"]["card"] not in ("DT", "C5", "S4")
+
+
+def test_biztos_aduvesztő_a_kimutatasbol(monkeypatch):
+    # BIZTOS_ADUVESZTO: Kelet a 2. ütésben nem adott adut — a ♠D10 Nyugatnál, a ♠D biztos
+    # vesztő (a felmérés eddig 0,48-at mondott)
+    from kibic.motor import tervfelmeres as tf
+    h = tm.helyzet(_keres_n(8))
+    allas, _ = tm._allas(h, h.lejatszott)
+    assert allas.hiany == {"E": {"S"}}
+    adu = next(x for x in tk._felmeres(allas, None).szinek if x.szin == "S")
+    assert adu.kiado == 1 and abs(adu.vesztok - 1.0) < 1e-9
+    monkeypatch.setattr(tf, "VOID_TUDAS", False)
+    adu = next(x for x in tk._felmeres(allas, None).szinek if x.szin == "S")
+    assert adu.vesztok < 0.9

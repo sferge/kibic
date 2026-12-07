@@ -228,11 +228,34 @@ ADU_KERET_MAX = float(_os.getenv("KIBIC_ADU_KERET_MAX", "1.0"))
 ELEMZO_MAX_KINT = int(_os.getenv("KIBIC_K_ELEMZO_KINT", "8"))   # ennél több kint lévő lapnál lassú
 
 
+def _vedo_hianyok(allas: Allas):
+    """BIZTOS_ADUVESZTO: a két védő (a felvevő bal-, jobbkeze) megfigyelt színhiányai."""
+    from .tervfelmeres import VOID_TUDAS
+    h = getattr(allas, "hiany", None) or {}
+    if not VOID_TUDAS or not h:
+        return None
+    from ..domain import kovetkezo_ules as _ku
+    return (set(h.get(_ku(allas.felvevo, 1), ())), set(h.get(_ku(allas.felvevo, 3), ())))
+
+
+def _szin_ures(allas: Allas, ures: tuple[int, int] | None, sz: str) -> tuple[int, int]:
+    """A szabad helyek a színre: a kimutatott védőnél 0 (a szín lapjai a másiknál)."""
+    u1, u2 = ures or (13, 13)
+    hy = _vedo_hianyok(allas)
+    if hy is not None:
+        if sz in hy[0] and sz not in hy[1]:
+            u1 = 0
+        elif sz in hy[1] and sz not in hy[0]:
+            u2 = 0
+    return u1, u2
+
+
 def _felmeres(allas: Allas, ures: tuple[int, int] | None):
     from .tervfelmeres import felmeres
     u1, u2 = ures or (13, 13)
     return felmeres({allas.felvevo: set(allas.kezek[allas.felvevo]), allas.asztal: set(allas.kezek[allas.asztal])},
-                    allas.felvevo, allas.asztal, set(allas.kint), (u1, u2), allas.adu, allas.cel, allas.hatra)
+                    allas.felvevo, allas.asztal, set(allas.kint), (u1, u2), allas.adu, allas.cel, allas.hatra,
+                    hianyok=_vedo_hianyok(allas))
 
 
 # a kiaduzáshoz várhatóan szükséges adukörök a kint lévő aduk számából (a leggyakoribb
@@ -347,7 +370,7 @@ def szinkezeles_peldany(allas: Allas, technikak: dict, sz: str, k: int, m: int,
     if sema is None:
         return None
     F, A = allas.felvevo, allas.asztal
-    ures1, ures2 = ures or (13, 13)
+    ures1, ures2 = _szin_ures(allas, ures, sz)
     X = frozenset(l.rang for l in allas.szin(F, sz))
     Y = frozenset(l.rang for l in allas.szin(A, sz))
     kint = frozenset(l.rang for l in allas.kint_szin(sz))

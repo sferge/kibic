@@ -124,6 +124,9 @@ class Allas:
     # a folyó ütés eddigi lapjai [(kéz, lap)] — a hozzátevési sémák (pl. Bath-csel) ebből
     # látják, mit hívott a védő
     utes: list = field(default_factory=list)
+    # BIZTOS_ADUVESZTO (a szerkesztő, 2026-12-07): a védők megfigyelt színhiányai (kimutatás):
+    # ülés -> a színek, amelyekből már nem követtek
+    hiany: dict = field(default_factory=dict)
 
     @property
     def asztal(self) -> str:
