@@ -100,3 +100,54 @@ def test_atmenet_megorzes():
                      "W": "SQ ST H9 H8 H7 H6", "E": "H5 H4 H3 H2 D2 D3"})
     assert v._hid_megorzes("S", Lap.parse("S4")) == Lap.parse("S6")
     assert v._hid_megorzes("S", Lap.parse("SJ")) == Lap.parse("SJ")   # nincs egyenértékű
+
+
+# --- KIADAS_ELOTTI_FELULVIZSGALAT (a 72. tábla: a 69. ismétlése, élő tervvel) -----------
+
+TELJES = {"N": "HA HQ HJ SA SK S5 S3 DJ D9 D4 C6 C4 C2",
+          "S": "HK H8 SJ S9 S7 S6 S4 S2 DA DT CA CK C5"}
+JATEK = [("W", "CQ"), ("N", "C2"), ("E", "C7"), ("S", "CK"), ("S", "S2"), ("W", "S8"),
+         ("N", "SK"), ("E", "H2"), ("N", "D4"), ("E", "DK"), ("S", "DA"), ("W", "D3")]
+NYERO = {4: "S", 8: "N", 12: "S"}
+
+
+def _keres_n(n: int) -> dict:
+    play = [{"seat": u, "card": c} for u, c in JATEK[:n]]
+    lement = {c for _, c in JATEK[:n]}
+    kezek = {u: [c for c in x.split() if c not in lement] for u, x in TELJES.items()}
+    tel = n - n % 4
+    soron = NYERO[tel] if n == tel else {"N": "E", "E": "S", "S": "W", "W": "N"}[JATEK[n - 1][0]]
+    hivas = play[tel:]
+    lehet = [c for c in kezek[soron] if not hivas or c[0] == hivas[0]["card"][0]] or kezek[soron]
+    k = _keres()
+    k["state"].update(current_seat=soron, visible_hands=kezek, current_trick=hivas,
+                      completed_tricks=[{"cards": play[i:i + 4], "winner": NYERO[i + 4]}
+                                        for i in range(0, tel, 4)],
+                      ns_tricks=tel // 4)
+    k["actor"].update(acting_for_seat=soron)
+    k["history"]["play"] = play
+    k["legal_actions"] = {"cards": lehet}
+    return k
+
+
+def test_kiadas_elotti_felulvizsgalat_feltetele():
+    from types import SimpleNamespace
+    h = tm.helyzet(_keres_n(12))
+    j = tm._jatek(h, h.lejatszott)
+    rek = SimpleNamespace(utes_dontes=[], lejatszott=list(h.lejatszott[:8]))
+    assert tm._kiadas_elotti_kell(rek, h, j, "S", Lap.parse("DT"))      # a ♦KD kint: kiad
+    assert not tm._kiadas_elotti_kell(rek, h, j, "S", Lap.parse("H8"))  # az ♥Á nálunk
+    assert not tm._kiadas_elotti_kell(rek, h, j, "S", Lap.parse("S4"))  # az ♠Á nálunk
+    rek.utes_dontes = [[12, "S", None, "felülvizsgálat"]]
+    assert not tm._kiadas_elotti_kell(rek, h, j, "S", Lap.parse("DT"))  # ütésenként egyszer
+
+
+def test_kiadas_elotti_felulvizsgalat(monkeypatch, tmp_path):
+    # a 3. ütés terve a régi jelöltgyártással készül; a 4. ütésben (ha a terv lapja kiadja
+    # az ütést, felülvizsgálat után) pikk jön (DD 12), nem ♦10 (DD 11)
+    monkeypatch.setattr(tm, "TAR", tmp_path)
+    monkeypatch.setitem(tk.SZABALY, "ADU_KERET_TERV", False)
+    tm.step_valasz(_keres_n(8))
+    monkeypatch.setitem(tk.SZABALY, "ADU_KERET_TERV", True)
+    v = tm.step_valasz(_keres_n(12))
+    assert v["action"]["card"][0] == "H"                # ♥K / ♥8 (az eredetiben ♠), nem ♦10
