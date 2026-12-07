@@ -404,19 +404,32 @@
     # az aduszín a kiadó szín: a bedobás borulása (4-1) felismerhető — csak ilyenkor
     # kaphat tartalékot a kényszerszín (BEDOBAS_TARTALEK)
     ADUKIAD: "not nem_adu(SZ)"
+    # ELIM_TARTALEK (a szerkesztő, 2026-12-07, a 67. tábla): a védőnek maradó színek,
+    # amelyek hívása nem ad biztosan ütést — a kezelésük a bedobás után jön (helyes
+    # sorrend: az elimináció kudarca a színkezelést nem rontja, fordítva igen)
+    TK: "tartalek_szinek(SZ)"
+    # ELIM_LOPASSAL (a szerkesztő, 2026-12-07): egy mellékszín eliminálása a saját
+    # körökben, lopással — LR a lopó kéz (előbb a nyerőit, LNY, hívjuk le), LM a partnere
+    LSZ: "sajat_lopva_szin(SZ)"
+    LR: "sajat_lopva_lopo(SZ)"
+    LM: "sajat_lopva_hivo(SZ)"
+    LNY: "sajat_lopva_nyerok(SZ)"
+    LDB: "sajat_lopva_db(SZ)"
   # Az aduszín is lehet bedobó szín (BM A-6 #3): a kiaduzás a felső adukkal megáll, a
   # kint maradt egyetlen nagyobb adut az elimináció után adjuk ki.
-  alkalmazhato: ["van(adu())", "KIAD >= 1", "KIAD <= 2", "hossz(K) >= 1",
+  alkalmazhato: ["van(adu())", "KIAD >= 1", "KIAD <= 2", "hossz(K) + hossz(TK) >= 1",
                  "ha(nem_adu(SZ), adu_marad(), KIAD == 1 and min_adu() >= hossz(NY) + KIAD + 1)"]
   korok:
+    - {ismetles: "hossz(LNY)", fajta: lehiv, lap: LNY}
+    - {ismetles: "LDB", fajta: lop, hivo: LM, lopo: LR, szin: LSZ}
     - {ismetles: "hossz(ELIM)", fajta: lehiv, lap: ELIM}
     - {ismetles: "hossz(NY)", fajta: lehiv, lap: NY}
     - {ismetles: "KIAD", fajta: kiad}
   siker: "True"
   kudarc_koltseg: 0
   hozam: 1
-  hasznal: [ELIM, NY]
-  elfogyaszt: [ELIM, NY]
+  hasznal: [ELIM, NY, LNY]
+  elfogyaszt: [ELIM, NY, LNY]
 
 - technika: ASZTALFORDITAS
   nev: "Asztalfordítás (dummy reverse): a hosszabb adus kéz lop annyiszor, hogy ő legyen a rövidebb"

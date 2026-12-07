@@ -543,6 +543,12 @@ def fogalmak(allas: Allas) -> dict:
         "kenyszer_szinek": lambda sz: _bd.kenyszer_szinek(a, sz),
         "bedobo_kiad": lambda sz: _bd.bedobo_kiad(a, sz),
         "lopva_eliminalando": lambda sz: _bd.lopva_eliminalando(a, sz),
+        "tartalek_szinek": lambda sz: _bd.tartalek_szinek(a, sz),
+        "sajat_lopva_szin": lambda sz: (_bd.sajat_lopva(a, sz) or (None,) * 5)[0],
+        "sajat_lopva_lopo": lambda sz: (_bd.sajat_lopva(a, sz) or (None,) * 5)[1],
+        "sajat_lopva_hivo": lambda sz: (_bd.sajat_lopva(a, sz) or (None,) * 5)[2],
+        "sajat_lopva_nyerok": lambda sz: (_bd.sajat_lopva(a, sz) or (None, None, None, [], 0))[3],
+        "sajat_lopva_db": lambda sz: (_bd.sajat_lopva(a, sz) or (None, None, None, [], 0))[4],
         # a kéz hossza a színben a folyó ütés követése után
         "kezhossz_k": lambda k, sz: len(_bd._szin(a, k, sz)) if k else 0,
         "kihagy": lambda xs, n: list(xs)[max(0, n):],

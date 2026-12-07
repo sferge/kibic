@@ -11,9 +11,25 @@ BEDOBAS) ezekből építi a köröket.
 """
 from __future__ import annotations
 
+import math
+import os
 from itertools import product
 
 from ..domain import SZINEK
+
+# ELIM_TARTALEK (a szerkesztő, 2026-12-07, a 67. tábla — HELYES_SORREND): a bedobás akkor is
+# jelölt, ha a védőnek marad olyan színe, amelynek a hívása nem ad biztosan ütést (a
+# „tartalékszín”, TK). Ilyenkor az elimináció és a kiadás előbb jön, a tartalékszín
+# kezelése (pl. színkezelés) utána — ha a védő dob-lopot ad vagy a tartalékszínt nyitja
+# meg, az nekünk jó; ha nem, a színkezelés még megvan (fordítva nem működik). 0: a régi
+# feltétel (minden maradó szín kényszerszín).
+ELIM_TARTALEK = os.getenv("KIBIC_K_ELIM_TARTALEK", "1") != "0"
+# ELIM_LOPASSAL (a szerkesztő, 2026-12-07): a bedobás a saját köreiben lopással is eliminál —
+# az egyik kezünk (R) a színben a nyerői után üres, a másik (M) maradékát R lopja; R-ben a
+# kiaduzás (a kint lévő aduk fele, felfelé kerekítve) és a lopások után legalább
+# ELIM_LOP_MARAD adu marad (a dob-lophoz). 0: lopva csak egy külön lopó egység eliminál.
+ELIM_LOPASSAL = os.getenv("KIBIC_K_ELIM_LOPASSAL", "1") != "0"
+ELIM_LOP_MARAD = int(os.getenv("KIBIC_ELIM_LOP_MARAD", "1"))
 
 
 def _szin(a, k: str, sz: str) -> list:
@@ -143,9 +159,36 @@ def lopva_eliminalhato(a, sz: str) -> bool:
     return False
 
 
+def sajat_lopva(a, sz: str):
+    """ELIM_LOPASSAL: az első mellékszín, amelyet a bedobás saját köreiben lopással
+    eliminálunk: (szín, R lopó kéz, M partner, R lehívandó nyerői, lopások száma) vagy None.
+    R a színben csupa nyerőt tart (vagy üres), M-ben több lap van; R aduja a kiaduzás és a
+    lopások után is legalább ELIM_LOP_MARAD."""
+    if not ELIM_LOPASSAL or not a.adu:
+        return None
+    k1, k2 = a.kezek
+    kint_adu = len(a.kint_szin(a.adu))
+    for s in SZINEK:
+        if s in (a.adu, sz) or ures_mindket(a, s) or eliminalhato(a, s):
+            continue
+        kint = a.kint_szin(s)
+        for R, M in ((k1, k2), (k2, k1)):
+            rl, ml = _szin(a, R, s), _szin(a, M, s)
+            if len(rl) >= len(ml):
+                continue
+            if any(kint and l.rang < kint[0].rang for l in rl):
+                continue                             # R-ben vesztő is van: nem üríthető ingyen
+            db = len(ml) - len(rl)
+            if len(a.szin(R, a.adu)) - math.ceil(kint_adu / 2) >= db + ELIM_LOP_MARAD:
+                return s, R, M, sorted(rl, key=lambda l: -l.rang), db
+    return None
+
+
 def lopva_eliminalando(a, sz: str) -> list[str]:
+    sajat = sajat_lopva(a, sz)
     return [s for s in SZINEK if s not in (a.adu, sz) and not ures_mindket(a, s)
-            and not eliminalhato(a, s) and lopva_eliminalhato(a, s)]
+            and not eliminalhato(a, s) and lopva_eliminalhato(a, s)
+            and not (sajat and sajat[0] == s)]
 
 
 def kenyszer_szinek(a, sz: str) -> list[str]:
@@ -157,9 +200,22 @@ def kenyszer_szinek(a, sz: str) -> list[str]:
         if s in (a.adu, sz) or ures_mindket(a, s) or eliminalhato(a, s) or lopva_eliminalhato(a, s):
             continue
         if not vedo_hivas_nyer(a, s):
+            if ELIM_TARTALEK:
+                continue                     # tartalékszín (tartalek_szinek), nem kizáró
             return []
         ki.append(s)
     return ki
+
+
+def tartalek_szinek(a, sz: str) -> list[str]:
+    """ELIM_TARTALEK: a bedobás után a védőnek maradó mellékszínek, amelyek hívása nem ad
+    biztosan ütést — ezekre a bedobás nem kényszerít; a kezelésük (pl. színkezelés) a
+    bedobás után jön."""
+    if not ELIM_TARTALEK:
+        return []
+    return [s for s in SZINEK
+            if s not in (a.adu, sz) and not ures_mindket(a, s) and not eliminalhato(a, s)
+            and not lopva_eliminalhato(a, s) and not vedo_hivas_nyer(a, s)]
 
 
 def eliminalo_lapok(a, sz: str) -> list:
