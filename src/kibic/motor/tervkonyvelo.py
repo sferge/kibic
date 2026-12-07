@@ -224,6 +224,7 @@ def hasznos_dobas(p: Peldany, lepesek: list[Peldany], allas: Allas) -> str | Non
     return legjobb
 
 
+ADU_KERET_MAX = float(_os.getenv("KIBIC_ADU_KERET_MAX", "1.0"))
 ELEMZO_MAX_KINT = int(_os.getenv("KIBIC_K_ELEMZO_KINT", "8"))   # ennél több kint lévő lapnál lassú
 
 
@@ -597,6 +598,7 @@ def tervjeloltek(allas: Allas, technikak: dict, max_db: int = 60, igeny: int = 1
             # többi szín biztos kiadásait a terv mellékszín-egységei (dobás, lopás, bedobás)
             # eltüntethetik — ezekkel csökkentve marad keret az aduvesztőnek (a ♥D)
             adu_keret = (fm.megengedett, fm.kiado - sfa.kiado, sfa.vesztok)
+            szin_vesztok = {x.szin: x.vesztok for x in fm.szinek}
             keret_adu = max(0, fm.megengedett - (fm.kiado - sfa.kiado))
             # (a legrosszabb elosztással kötelezővé téve rontott: 4A01 #1, 4Q01 #2 — az
             # aduszín-egység ott jelölt, de a szimuláció dönt)
@@ -649,12 +651,20 @@ def tervjeloltek(allas: Allas, technikak: dict, max_db: int = 60, igeny: int = 1
             adu_h = sum(p.hozam for p in lepesek if p.szin == allas.adu)
             mellek = sum(p.hozam for p in lepesek if p.szin != allas.adu)
             ai = adu_igeny
-            if SZABALY["ADU_KERET_TERV"] and adu_keret is not None:
+            if SZABALY["ADU_KERET_TERV"] and adu_keret is not None and adu_keret[2] <= ADU_KERET_MAX:
+                # (csak legfeljebb egy aduvesztőnél — a biztos aduvesztő, pl. a ♥D; több
+                # várható aduvesztőnél az aduszín kezelése kell: 4♠ K8752 / D43)
                 meg, tobbi_kiado, adu_v = adu_keret
                 # csak a kontroll nélküli színek (biztos kiadás) vesztőit eltüntető
                 # egységek számítanak (a dobás színe, ill. a bedobás / lopás színe)
-                fedo = sum(p.hozam for p in lepesek if p.szin != allas.adu and not kontrollos(
-                    allas, p.szerepek.get("CELSZIN") or p.szin))
+                # (színenként legfeljebb a szín vesztőinek számáig, a felmérés szerint)
+                fedes: dict = {}
+                for p in lepesek:
+                    if p.szin == allas.adu:
+                        continue
+                    c = p.szerepek.get("CELSZIN") or p.szin
+                    fedes[c] = fedes.get(c, 0) + p.hozam
+                fedo = sum(min(h, round(szin_vesztok.get(c, 0))) for c, h in fedes.items())
                 ai = max(0, math.ceil(adu_v - (meg - max(0, tobbi_kiado - fedo)) - 0.25))
             if adu_h < ai or min(mellek, max(0, igeny - ai)) + adu_h < igeny:
                 return

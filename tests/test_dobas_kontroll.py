@@ -58,10 +58,21 @@ def test_dobas_a_kontroll_nelkuli_szinbol_es_deblokk(monkeypatch, tmp_path):
     assert v["action"]["card"] == "HA"                   # deblokk: a ♥K alá, nem ♣ átmenet
 
 
-def test_nullas_tervnel_is_a_terv_lapja(monkeypatch, tmp_path):
-    # a jó terv nélkül (régi jelöltgyártás) minden terv 0%: a terv lapja megy (nem adu),
-    # nem a tartalék lejátszó aduja
+def test_semahiany_jelzes(monkeypatch, tmp_path):
+    # a jó terv nélkül (régi jelöltgyártás) minden terv 0%, a mindent látó felvevő viszont
+    # teljesít: a válasz jelzi a sémahiányt; alapból a tartalék dönt
     monkeypatch.setattr(tm, "TAR", tmp_path)
+    for n in ("ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA"):
+        monkeypatch.setitem(tk.SZABALY, n, False)
+    v = tm.step_valasz(_keres())
+    assert v["plan"]["coverage_gap"] is True
+    assert v["meta"]["kibic"]["coverage_gap"]["dd_upper_bound"] > 0
+    assert "SEMAHIANY:" in v["summary"]            # tartalék nélkül: „A tervnek nincs lapja: …”
+
+
+def test_nullas_tervnel_a_terv_lapja_ha_bekapcsolva(monkeypatch, tmp_path):
+    monkeypatch.setattr(tm, "TAR", tmp_path)
+    monkeypatch.setattr(tm, "SZABALY_TERV_LAP_NULLAN", True)
     for n in ("ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA"):
         monkeypatch.setitem(tk.SZABALY, n, False)
     v = tm.step_valasz(_keres())
