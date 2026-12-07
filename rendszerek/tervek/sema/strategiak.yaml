@@ -240,6 +240,21 @@
       # Észak ♥8 ♦KD1094, Dél ♠KD ♥B109 ♦6 — a ♦K-t kiadjuk, a pikk visszahívást Észak
       # lopja, a ♦D-re Dél pikket dob (10 ütés; a ♥8-cal kézbe menve 9).
       # Kód: elemzo_atmenetek, lopasos_atmenet; kapcsoló: KIBIC_K_LOPASOS_ATMENET.
+    - szabaly: KIUTES_DONTES
+      nev: "A kiaduzás döntési pont: most vagy később — a szimuláció dönt"
+      # (a szerkesztő, 2026-12-07, a 46. tábla) A kiaduzás prioritás (az adu lophatja
+      # bármelyik magas lapunkat), de ha veszélyes (a védő a kiütött aduval ütésbe kerülve
+      # lehívja a buktató ütéseit), és van a kockázatnál jobb esélyű terv a vesztők
+      # csökkentésére, halasztunk, amíg a vesztők beleférnek a keretbe. A döntés nem egyszer
+      # dől el: valahányszor újra mi hívunk, és kint van magas adu, újra felmerül. Ezért
+      # döntési pont: a lépéskérés a sorsolt világokon összeveti a kiaduzást most és
+      # később (a terv folytatásával), és a felvétel teljesítése dönt. A döntési pontban új
+      # terv készül, ha a terv egy része lezárult (pl. a dobások), vagy a védők ütöttek.
+      # A 46. tábla (300 világ): a ♥KD 2-0-nál a kiaduzás sosem, 1-1-nél mindig teljesít; a
+      # halasztás a treffre dobással 169/300, a kiaduzás 162/300.
+      # Kód: tervmuhely._lepes_kiutes_dontes; kapcsoló: KIBIC_K_KIUTES_DONTES.
+      # A HOSSZU_LOP kivételei: a KERESZTLOPAS egységen belül, és ha a kint lévő aduk mind
+      # magasabbak a mieinknél (a lopás ingyen van: Vegrehajto._ingyen_lopas).
     - szabaly: KIMAGASITAS_KIKERGETESSEL
       nev: "Kimagasítás kikergetéssel: kiadáskor a kikergető lappal, nem kicsivel"
       # (a szerkesztő, 2026-12-06, az 56. tábla) Ha egy színben ütést adunk ki, és a

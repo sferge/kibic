@@ -205,6 +205,36 @@
   hasznal: [NYERO]
   elfogyaszt: [NYERO]
 
+- technika: KERESZTLOPAS
+  nev: "Keresztlopás: mindkét kéz lop — A az SZ színt, B az Y színt, felváltva"
+  # A szerkesztő (2026-12-07, a 46–56. tábla): az ♦Á kiütése után Dél (♠KD ♥B1093, kárója
+  # nincs) lopja a kárót, Észak (♥876 ♦D1094, pikkje nincs) a pikket — a kint lévő két
+  # magas adu (♥KD) úgyis két ütés, a lopások mind ütések. A játékmód leírása:
+  # jatekmodok.yaml KERESZTLOPAS. Az oldalnyerőket előbb lehívjuk; ha felüllopás
+  # fenyeget, magasan lopunk (MAGAS_LOPAS). Az egységen belül a hosszú adus kéz is lop
+  # (a HOSSZU_LOP itt nem érvényes). A felváltott körök: legfeljebb négy pár.
+  szerepek:
+    A: "kereszt_lopo(SZ)"
+    B: "partner(A)"
+    Y: "kereszt_szin(SZ)"
+    RX: "min(kezhossz(B, SZ), adu_szabad(A))"
+    RY: "min(kezhossz(A, Y), adu_szabad(B))"
+  alkalmazhato: ["nem_adu(SZ)", "van(A)", "van(Y)", "RX >= 1", "RY >= 1"]
+  korok:
+    - {ismetles: "min(1, RX)", fajta: lop, hivo: B, lopo: A}
+    - {ismetles: "min(1, RY)", fajta: lop, hivo: A, lopo: B, szin: Y}
+    - {ismetles: "min(1, max(0, RX - 1))", fajta: lop, hivo: B, lopo: A}
+    - {ismetles: "min(1, max(0, RY - 1))", fajta: lop, hivo: A, lopo: B, szin: Y}
+    - {ismetles: "min(1, max(0, RX - 2))", fajta: lop, hivo: B, lopo: A}
+    - {ismetles: "min(1, max(0, RY - 2))", fajta: lop, hivo: A, lopo: B, szin: Y}
+    - {ismetles: "min(1, max(0, RX - 3))", fajta: lop, hivo: B, lopo: A}
+    - {ismetles: "min(1, max(0, RY - 3))", fajta: lop, hivo: A, lopo: B, szin: Y}
+  siker: "True"                      # a kockázat a felüllopás (ELLOPÁS, MAGAS_LOPAS)
+  kudarc_koltseg: 0
+  hozam: "min(RX + RY, max(1, hiany()))"
+  hasznal: []
+  elfogyaszt: []
+
 - technika: SZINKEZELES
   nev: "Színkezelés: az egyszínű elemző kezelése (k ütés legfeljebb m vesztéssel)"
   # A kotta és a siker az egyszínű elemzőből jön (motor/tervszinkezeles.py): a

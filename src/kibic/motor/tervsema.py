@@ -237,6 +237,26 @@ def fogalmak(allas: Allas) -> dict:
         aL, aM = len(a.szin(L, a.adu)), len(a.szin(M, a.adu))
         return L if 0 < aL <= aM else None
 
+    def _kereszt(sz):
+        """KERESZTLOPAS: (A, Y) — A kezünk a `sz` színből üres, van adója, a partnere (B)
+        hívhat belőle; és van egy másik mellékszín (Y), amelyből B üres, B-nek van adója, és
+        A hívhat belőle. Y-ból a legtöbb lopást adó."""
+        if not a.adu or sz == a.adu:
+            return None, None
+        for A in a.kezek:
+            B = kovetkezo_ules(A, 2)
+            if a.szin(A, sz) or not a.szin(A, a.adu) or not a.szin(B, sz) or not a.szin(B, a.adu):
+                continue
+            ys = [y for y in SZINEK if y not in (sz, a.adu) and not a.szin(B, y) and a.szin(A, y)]
+            if ys:
+                y = max(ys, key=lambda y: min(len(a.szin(A, y)), len(a.szin(B, a.adu))))
+                if SZINEK.index(y) < SZINEK.index(sz) and not a.szin(A, sz) and not a.szin(B, y):
+                    # ugyanaz a keresztlopás a másik színről nézve is: egyszer (a kisebb
+                    # sorszámú SZ-nél) vesszük fel
+                    return None, None
+                return A, y
+        return None, None
+
     def nyerok_kezben(kez, sz):
         """A kéz lapjai a színben, amelyek minden kint lévő lapnál nagyobbak."""
         if kez is None:
@@ -537,6 +557,8 @@ def fogalmak(allas: Allas) -> dict:
         "tobbletnyero_kez": tobbletnyero_kez,
         "legnagyobb_kint": legnagyobb_kint,
         "rovid_adu_lopo": rovid_adu_lopo,
+        "kereszt_lopo": lambda sz: _kereszt(sz)[0],
+        "kereszt_szin": lambda sz: _kereszt(sz)[1],
         "kint_db": lambda sz: len(a.kint_szin(sz)) if sz else 0,
         "adu": lambda: a.adu,
         "min_adu": lambda: min(len(a.szin(k, a.adu)) for k in a.kezek) if a.adu else 0,
@@ -747,6 +769,7 @@ class Peldany:
              "IMPASSZ_ATENGEDES_FELSO_ELOBB": "impassz (felső előbb)",
              "LOPASOS_KIMAGASITAS": "lopásos kimagasítás",
              "LOPAS_ROVID_KEZBEN": "lopás a rövid kézben",
+             "KERESZTLOPAS": "keresztlopás",
              "LOPASOS_KIMAGASITAS_HOSSZ": "lopásos kimagasítás (hosszú lap)",
              "SZOKTETES": "szöktetés", "SZOKTETES_FELSO_ELOBB": "szöktetés (felső előbb)",
              "VESZTOCSERE": "vesztőcsere (dobás)",
