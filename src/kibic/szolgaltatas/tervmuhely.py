@@ -138,6 +138,8 @@ SZABALY_ELOKESZITES = os.getenv("KIBIC_K_ELOKESZITHETO_TERVEK", "1") != "0"
 ELOKESZITES_VILAG = int(os.getenv("KIBIC_ELOKESZITES_VILAG", "40"))
 ELOKESZITES_TERV = int(os.getenv("KIBIC_ELOKESZITES_TERV", "4"))
 LEHETETLEN_KUSZOB = float(os.getenv("KIBIC_LEHETETLEN_KUSZOB", "0.05"))
+# ELOKESZITES_PAROS: az előkészíthető csoport csak párosítottan elkülönülve győz (lásd _elokeszitheto)
+ELOKESZITES_PAROS = os.getenv("KIBIC_K_ELOKESZITES_PAROS", "1") != "0"
 # a lapok egyenkénti kipróbálása a hívásra tett lapnál (régi működés); alapból ki
 SZABALY_LAPOK_PROBAJA = os.getenv("KIBIC_K_LAPOK_PROBAJA", "0") != "0"
 GYENGE_ESELY = float(os.getenv("KIBIC_GYENGE_TERV_ESELY", "0.70"))
@@ -177,7 +179,12 @@ ERTEK_MIN_TOBBLET = float(os.getenv("KIBIC_ERTEK_MIN_TOBBLET", "2"))
 # legtöbb ütést hozó (átlag) terv lapja megy, a terv szabályaival (pl. a kiaduzás
 # halasztása) — nem a tartalék lejátszóé. A tartalék csak akkor dönt, ha nincs jelölt
 # terv, vagy a terv lapja nem szabályos. 0: a régi működés (0%-nál a tartalék).
-SZABALY_TERV_LAP_NULLAN = os.getenv("KIBIC_K_TERV_LAP_NULLAN", "1") != "0"
+SZABALY_TERV_LAP_NULLAN = os.getenv("KIBIC_K_TERV_LAP_NULLAN", "0") != "0"
+# SEMAHIANY (a szerkesztő, 2026-12-07): ha egyik terv sem teljesít, de a mindent látó
+# felvevő a világok legalább SEMAHIANY_KUSZOB részében teljesít, a válasz jelzi: a
+# technikáink (sémák, szabályok) nem fedik a partit — a plan.coverage_gap és a
+# meta.kibic.coverage_gap mezőben, a summary-ban és a naplóban („SEMAHIANY”)
+SEMAHIANY_KUSZOB = float(os.getenv("KIBIC_SEMAHIANY_KUSZOB", "0.05"))
 # HIVASRA_TETT_LAP: a változatokat (a séma döntése, egy-egy lapunk, és a döntés nélküli
 # alap) UGYANAZOKON a világokon, ugyanannyin vetjük össze (2026-11-22: eltérő világszámú
 # becslések összevetése fantom-nyereséget adott), és legalább ennyi világ nyereség kell
@@ -975,8 +982,11 @@ def _elokeszites_kell(rek: Rekord, h: Helyzet) -> bool:
     return rek.dd_felso is not None and rek.dd_felso - es >= GYENGE_RES
 
 
-def _elokeszitheto(keres: dict, h: Helyzet, rek: Rekord, dd_zar):
-    """ELOKESZITHETO_TERVEK: (kártya, terv, legjobb, unió, alap, n) vagy None."""
+def _elokeszitheto(keres: dict, h: Helyzet, rek: Rekord, dd_zar, mostani: Lap | None = None):
+    """ELOKESZITHETO_TERVEK: (kártya, terv, legjobb, unió, alap, n) vagy None. Az alap a
+    mostani terv és — ha a terv lapja (`mostani`) ismert — a terv lapjával kezdődő csoport
+    legjobbja közül a nagyobb: így a csoportok legjobbjai (több terv maximuma) nem a
+    mostani egyetlen tervvel versenyeznek (a válogatás torzítása, a 49. tábla tesztje)."""
     from dataclasses import replace
     from ..motor.tervszinpolitika import urites
     j = _jatek(h, h.lejatszott)
@@ -992,6 +1002,8 @@ def _elokeszitheto(keres: dict, h: Helyzet, rek: Rekord, dd_zar):
         lap = sorted((l for l in j.kezek[u] if l.szin == sz), key=lambda l: l.rang)
         for l in ({lap[-1], lap[0]} if lap else set()):
             jel.append(l)
+    if mostani is not None and mostani in j.kezek[u] and mostani not in jel:
+        jel.append(mostani)
     vl, tar = _vilag_keszlet(h, kint, ELOKESZITES_VILAG, _dd_fv(dd_zar))
     if not vl:
         return None
@@ -1005,6 +1017,7 @@ def _elokeszitheto(keres: dict, h: Helyzet, rek: Rekord, dd_zar):
         return None
     n = min(n, alap[0].n)
     alap_db = sum(1 for i, ok in alap[0].vilag_siker.items() if ok and i < n)
+    alap_siker = {i: ok for i, ok in alap[0].vilag_siker.items() if i < n}
     legjobb = None
     for c in jel:
         if _megallito() is not None and _megallito()():
@@ -1031,11 +1044,20 @@ def _elokeszitheto(keres: dict, h: Helyzet, rek: Rekord, dd_zar):
         b = max(er, key=lambda r: sum(1 for i, ok in r.vilag_siker.items() if ok and i < n))
         b_db = sum(1 for i, ok in b.vilag_siker.items() if ok and i < n)
         unio = len({i for r in er for i, ok in r.vilag_siker.items() if ok and i < n})
+        if c == mostani and b_db > alap_db:
+            alap_db = b_db
+            alap_siker = {i: ok for i, ok in b.vilag_siker.items() if i < n}
         if legjobb is None or b_db > legjobb[2]:
-            legjobb = (c, b.terv, b_db, unio)
+            legjobb = (c, b.terv, b_db, unio, {i: ok for i, ok in b.vilag_siker.items() if i < n})
     if legjobb is None:
         return None
-    return legjobb + (alap_db, n)
+    # ELOKESZITES_PAROS: a legjobb csoport a párosított összevetésben (ugyanazokon a
+    # világokon) elkülönül-e a mostani tervtől: nyert − vesztett ≥ 2·√(nyert + vesztett) + 1
+    # (mint a DONTO_SZAKASZ) — a csoportok legjobbja több terv maximuma, a kis különbség zaj
+    ny = sum(1 for i, ok in legjobb[4].items() if ok and not alap_siker.get(i, False))
+    ve = sum(1 for i, ok in legjobb[4].items() if not ok and alap_siker.get(i, False))
+    elkulonul = not ELOKESZITES_PAROS or ny - ve >= 2 * (ny + ve) ** 0.5 + 1
+    return legjobb[:4] + (alap_db if elkulonul else max(alap_db, legjobb[2]), n)
 
 
 def _kiutes_dontes_kell(rek: Rekord, h: Helyzet, v: Vegrehajto) -> bool:
@@ -1648,7 +1670,11 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
         # ELOKESZITHETO_TERVEK (a szerkesztő, 2026-12-07): nagy résnél a lapcsoportok
         # maradék helyzetére tervezünk; a legjobb csoport lapja és terve megy
         _eletjel("elokeszites")
-        ek = _elokeszitheto(keres, h, rek, dd_zar)
+        try:
+            mostani = vegrehajto(rek, h)[0].lap(u)
+        except Exception:                        # noqa: BLE001
+            mostani = None
+        ek = _elokeszitheto(keres, h, rek, dd_zar, mostani)
         if ek is not None:
             c, terv, db, unio, alap_db, n = ek
             leiras = (f"előkészíthető tervek: {c} → {terv.nev}: {db}/{n} (unió {unio}/{n}), "
@@ -1699,7 +1725,11 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
     nullan = SZABALY_TERV_LAP_NULLAN and esely <= 0 and bool(rek.eredmenyek) \
         and rek.dd_felso is not None and rek.dd_felso > LEHETETLEN_KUSZOB
     if (esely <= 0 and not nullan) or lap not in legalis or _hibrid(rek):
-        if esely <= 0:
+        if esely <= 0 and _semahiany(rek):
+            miert = (f"SEMAHIANY: egyik terv sem teljesít egyik sorsolt világban sem, pedig a mindent "
+                     f"látó felvevő a világok {100 * rek.dd_felso:.0f}%-ában teljesít — a technikáink "
+                     f"nem fedik a partit (hiányzó séma vagy szabály)")
+        elif esely <= 0:
             miert = "egyik terv sem teljesít egyik sorsolt világban sem"
         elif lap not in legalis:
             miert = f"a terv lapja ({_lap(lap)}) itt nem szabályos"
@@ -1733,8 +1763,23 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
                    + _egysegek_html(rek.terv, v)),
                   ("A napló", "<ol>" + "".join(f"<li>{html.escape(_szep(s))}</li>" for s in v.naplo) + "</ol>"),
                   ("A jelölt tervek", _terv_html(rek))]))
+    if _semahiany(rek):
+        ki["plan"]["coverage_gap"] = True
+        ki["meta"].setdefault("kibic", {})["coverage_gap"] = {
+            "dd_upper_bound": round(rek.dd_felso, 3),
+            "best_plan": _szep(rek.eredmenyek[0].terv.nev),
+            "best_mean_tricks": round(rek.eredmenyek[0].utesek / rek.eredmenyek[0].n, 2)
+            if rek.eredmenyek[0].n else None,
+            "target_tricks": _cel(rek.kontraktus, rek.cel_lent)}
     ki["meta"]["elapsed_ms"] = int((time.time() - t0) * 1000)
     return ki
+
+
+def _semahiany(rek: Rekord) -> bool:
+    """SEMAHIANY: egyik terv sem teljesít, a mindent látó felvevő mégis (legalább
+    SEMAHIANY_KUSZOB arányban)."""
+    return bool(rek.eredmenyek) and rek.eredmenyek[0].esely <= 0 and rek.dd_felso is not None \
+        and rek.dd_felso >= SEMAHIANY_KUSZOB
 
 
 def _tartalek(keres: dict, tartalek_fv, miert: str) -> dict:
