@@ -899,7 +899,9 @@ def _lepes_kiutes_dontes(keres: dict, h: Helyzet, rek: Rekord, dd_zar):
         return None
     i0 = len(h.lejatszott)
     u = _jatek(h, h.lejatszott).soron()
-    cel = _cel(h.kontraktus, rek.cel_lent)
+    # a folytatás a felvétel céljával fut (a csökkentett cél a végrehajtó szabályait
+    # — keret, halasztás — kikapcsolná, és nem a teljesítést mérnénk)
+    cel = _cel(h.kontraktus)
     hatar = time.time() + _hatarido_s(keres) if SZABALY_HATARIDO else None
     eredm = {}
     n = len(vl)
@@ -909,7 +911,9 @@ def _lepes_kiutes_dontes(keres: dict, h: Helyzet, rek: Rekord, dd_zar):
             return None
         er = ertekel_lepcsos([rek.terv], vl[:n], h.felvevo, h.adu, h.lejatszott, tar, cel, elso=n,
                              utes_dontes={i0: (u, mod, None)}, hatar=hatar, min_vilag=0,
-                             allj=_megallito())
+                             allj=_megallito(), legjobb=0)
+        # (legjobb=0: a terv sorrendváltozatai nélkül — különben mindkét ágon a legjobb
+        # változat nyerne, és a döntés a változatok közt veszne el)
         if not er or not er[0].n:
             return None
         n = min(n, er[0].n)
@@ -921,8 +925,9 @@ def _lepes_kiutes_dontes(keres: dict, h: Helyzet, rek: Rekord, dd_zar):
         return sum(1 for i, x in er.vilag_utes.items() if i < n and x >= c)
     teljes = _cel(h.kontraktus)
     most, kesobb = db(eredm[KIUTES], teljes), db(eredm[HALASZT], teljes)
-    if most == kesobb == 0 and cel < teljes:
-        most, kesobb = db(eredm[KIUTES], cel), db(eredm[HALASZT], cel)
+    if most == kesobb == 0:
+        c = _cel(h.kontraktus, rek.cel_lent)
+        most, kesobb = db(eredm[KIUTES], c), db(eredm[HALASZT], c)
     if abs(most - kesobb) < UTES_MIN_VILAG:
         return None, None, (most, kesobb), n
     mod = KIUTES if most > kesobb else HALASZT
@@ -1429,6 +1434,14 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
             ment(kulcs, rek, "a védő hívására tett lap: " + ("a terv döntése" if uj else "nincs jobb a szokásosnál"))
         v.kenyszer = _kenyszer(rek)
         v.megtart = {Lap.parse(x) for x in rek.utes_megtart or []}
+    if _kiutes_dontes_kell(rek, h, v) and ok is None and len(rek.lejatszott) < len(h.lejatszott) \
+            and (any(e.allapot in ("siker", "kesz", "kudarc") for e in v.egysegek) or _vedo_vitte(h, rek)):
+        # KIUTES_DONTES (a szerkesztő, 2026-12-07): a döntési pontban új terv — ha a terv egy
+        # része (pl. a halasztott kiaduzás alatti dobások) teljesült, vagy a védők vittek egy
+        # ütést; a kiaduzás/halasztás döntése már az új tervvel megy
+        ok = "döntési pont: kiaduzás vagy halasztás (a terv egy része lezárult, vagy a védők ütöttek)"
+        rek = _uj_terv(keres, h, kulcs, dd_zar, ok, rek)
+        v, j, _ = vegrehajto(rek, h)
     if _kiutes_dontes_kell(rek, h, v):
         # KIUTES_DONTES (a szerkesztő, 2026-12-07): kiaduzás most vagy később — a szimuláció dönt
         _eletjel("kiutes_dontes")

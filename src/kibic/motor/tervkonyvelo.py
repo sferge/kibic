@@ -2172,6 +2172,25 @@ class Vegrehajto:
             return Jelolt(k, 9, f"kimagasítás kikergetéssel {k}")
         return Jelolt(l, 9, f"kiadás {l}")
 
+    def _ingyen_lopas(self, u: str) -> bool:
+        """KERESZTLOPAS (a 46. tábla, 2026-12-07): a hosszú adus kéz lopása nem rontja az
+        adukontrollt, ha a kint lévő aduk mind magasabbak a mieinknél — azokat a védők úgyis
+        elviszik, egy kis aduval lopni ingyen van (a HOSSZU_LOP itt nem érvényes)."""
+        adu = self.adu
+        kint = self.j.kint(adu) if adu else []
+        mi = [l.rang for x in self._mi_kezek() for l in self.j.szin(x, adu)] if adu else []
+        return bool(kint) and bool(mi) and min(l.rang for l in kint) > max(mi)
+
+    def _kereszt_lop(self, u: str, sz: str) -> bool:
+        """KERESZTLOPAS: van-e élő keresztlopás-egység, amelyben `u` lopja a `sz` színt (ott
+        a hosszú adus kéz is lop)."""
+        for e in self.egysegek:
+            if e.el and e.p.sema.azon == "KERESZTLOPAS":
+                sz_ = e.p.szerepek
+                if (sz_.get("A") == u and e.p.szin == sz) or (sz_.get("B") == u and sz_.get("Y") == sz):
+                    return True
+        return False
+
     def _kimagasitas_igeny(self, sz: str) -> int:
         """KIMAGASITAS_KIKERGETESSEL: a terv által az adott színben várt számú kimagasított
         lap — a színt kezelő élő egység céljából (szerepek „k”) a színben már megnyert ütések
@@ -2450,7 +2469,10 @@ class Vegrehajto:
                 fole = [l for l in van if _ut(l, nyl, adu)]
                 return (fole[0], f"fölé: {fole[0]}") if fole else (sz[1], f"a kör lapja: {sz[1]}")
             if sz[0] == "impassz" and van and sz[1] in j.kezek[u]:
-                if j.mi(nyu):
+                # a partner lapja csak akkor „üt”, ha a negyedik kéz már tett, vagy nincs kint
+                # nála nagyobb lap (a 46. tábla, 2026-12-07: a ♦6-ra a ♦4 harmadik kézben, a
+                # ♦7 vitte — a szöktetésben a ♦K a kör lapja)
+                if j.mi(nyu) and (len(utes) == 3 or not [x for x in j.kint(hivott) if x.rang > nyl.rang]):
                     return van[0], "a partnerünk üt: kicsi"
                 if _ut(sz[1], nyl, adu):
                     return sz[1], f"impassz: {sz[1]}"
@@ -2582,7 +2604,8 @@ class Vegrehajto:
             if adu_l:
                 vesztoje = self._dobhato_veszto(u, fogl)
                 if SZABALY["HOSSZU_LOP"] and vesztoje is not None and self._fo_kez() == u \
-                        and self._kint_adu():
+                        and self._kint_adu() and not self._kereszt_lop(u, hivott) \
+                        and not self._ingyen_lopas(u):
                     # a hosszú adus kézben a lopás nem hoz plusz ütést (az adu úgyis ütne),
                     # csak a kontrollt rontja: vesztőt dobunk (vesztő a vesztőre)
                     return vesztoje, f"nem lop a hosszú adus kézben: vesztő a vesztőre ({vesztoje})"

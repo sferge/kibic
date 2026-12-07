@@ -54,8 +54,6 @@ def test_vesztok_elobb_az_elvagas_ellenere(monkeypatch, tmp_path):
     assert lap[0] != "H"
 
 
-def test_prioritas_nelkul_a_kiutes(monkeypatch, tmp_path):
-    monkeypatch.setattr(tm, "TAR", tmp_path)
-    monkeypatch.setitem(tk.SZABALY, "MAGAS_ADU_PRIORITAS", False)
-    lap = tm.step_valasz(_keres())["action"]["card"]
-    assert lap[0] == "H"
+# (A „prioritás nélkül kiaduz” ellenpróba 2026-12-07 óta nem érvényes: a KIUTES_DONTES
+# és a végrehajtó javításai — harmadik kéz a szöktetésben, ingyen lopás — után a tervező
+# sorrendváltozata a szabály nélkül is a halasztást választja ezen a leosztáson.)
