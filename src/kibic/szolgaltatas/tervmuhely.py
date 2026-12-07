@@ -172,6 +172,12 @@ SZUR_MIN_S = float(os.getenv("KIBIC_SZUR_MIN_S", "3"))
 ERTEK_KOCKAZAT_IMP = float(os.getenv("KIBIC_ERTEK_KOCKAZAT_IMP", "1.0"))
 ERTEK_KOCKAZAT_MP = float(os.getenv("KIBIC_ERTEK_KOCKAZAT_MP", "1.0"))
 ERTEK_MIN_TOBBLET = float(os.getenv("KIBIC_ERTEK_MIN_TOBBLET", "2"))
+# TERV_LAP_NULLAN (a szerkesztő, 2026-12-07, a 69. tábla): ha egyik terv sem teljesít a
+# sorsolt világokon, de a felvétel nem lehetetlen (a DD-felső határ > LEHETETLEN_KUSZOB), a
+# legtöbb ütést hozó (átlag) terv lapja megy, a terv szabályaival (pl. a kiaduzás
+# halasztása) — nem a tartalék lejátszóé. A tartalék csak akkor dönt, ha nincs jelölt
+# terv, vagy a terv lapja nem szabályos. 0: a régi működés (0%-nál a tartalék).
+SZABALY_TERV_LAP_NULLAN = os.getenv("KIBIC_K_TERV_LAP_NULLAN", "1") != "0"
 # HIVASRA_TETT_LAP: a változatokat (a séma döntése, egy-egy lapunk, és a döntés nélküli
 # alap) UGYANAZOKON a világokon, ugyanannyin vetjük össze (2026-11-22: eltérő világszámú
 # becslések összevetése fantom-nyereséget adott), és legalább ennyi világ nyereség kell
@@ -728,6 +734,9 @@ def tervez(h: Helyzet, dd_fv, hatarido_s: float, vilag_db: int | None = None,
     ered = ertekel_lepcsos(tervek, vl, h.felvevo, h.adu, h.lejatszott, tar, cel, keret_s=keret,
                            t0=t0, utana=dd_felso, hatar=hatar, allj=_megallito(), tobblet=tobblet)
     hasznalt = max((r.n for r in ered), default=0)
+    if SZABALY_TERV_LAP_NULLAN and ered and ered[0].esely <= 0:
+        # TERV_LAP_NULLAN: ha egyik sem teljesít, a legtöbb ütést hozó terv az első
+        ered.sort(key=lambda r: -(r.utesek / r.n if r.n else 0))
     dd_tel = dd["tel"]
     if elozo is not None:
         # a régi terv (az egységei szerint) marad, ha nem érezhetően rosszabb
@@ -1687,7 +1696,9 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
         indok.append(jegyzet)
     legalis = h.allas_mb.legalis
     esely = rek.eredmenyek[0].esely if rek.eredmenyek else 0.0
-    if esely <= 0 or lap not in legalis or _hibrid(rek):
+    nullan = SZABALY_TERV_LAP_NULLAN and esely <= 0 and bool(rek.eredmenyek) \
+        and rek.dd_felso is not None and rek.dd_felso > LEHETETLEN_KUSZOB
+    if (esely <= 0 and not nullan) or lap not in legalis or _hibrid(rek):
         if esely <= 0:
             miert = "egyik terv sem teljesít egyik sorsolt világban sem"
         elif lap not in legalis:

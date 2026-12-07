@@ -40,7 +40,7 @@ import os as _os
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
             "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL",
-                    "LOPHATO_NYERO")}
+                    "LOPHATO_NYERO", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
 
@@ -173,6 +173,14 @@ def dobas_valtozatok(p: Peldany, allas: Allas) -> list[Peldany]:
     return ki or [p]
 
 
+def kontrollos(allas: Allas, c: str) -> bool:
+    """DOBAS_KONTROLL: van-e a színben kontrollunk — a két kezünk legnagyobb lapja a kint
+    lévők fölött (vagy nincs kint lap)."""
+    kint = allas.kint_szin(c)
+    mi = allas.mi_szin(c)
+    return not kint or (bool(mi) and max(l.rang for l in mi) > max(l.rang for l in kint))
+
+
 def hasznos_dobas(p: Peldany, lepesek: list[Peldany], allas: Allas) -> str | None:
     """LEGHASZNOSABB_DOBAS (általános szabály, a szerkesztő 2026-11-19): a magas lapra a
     dobó kéz abból a színből dob, amelynek a vesztőit a terv más egysége nem kezeli
@@ -205,7 +213,12 @@ def hasznos_dobas(p: Peldany, lepesek: list[Peldany], allas: Allas) -> str | Non
         vesztok = max(0, len(d) - nyer)
         if adu and len(q) < len(d):
             vesztok -= min(len(d) - len(q), p_adu, vesztok)    # a partner ellophatja
-        kulcs = (c not in mas, vesztok, -len(d))
+        # DOBAS_KONTROLL (a szerkesztő, 2026-12-07, a 69. tábla): előbb abból a színből
+        # dobunk, amelyben nincs kontrollunk (biztos kiadás: a kint lévő legnagyobb lap a
+        # mieink fölött) — ha a hívást kiadjuk, a védő azonnal lehívná; a kontrollos szín
+        # vesztője (tempóvesztő) várhat
+        kulcs = ((not kontrollos(allas, c),) if SZABALY["DOBAS_KONTROLL"] else ()) \
+            + (c not in mas, vesztok, -len(d))
         if kulcs0 is None or kulcs > kulcs0:
             legjobb, kulcs0 = c, kulcs
     return legjobb
@@ -531,7 +544,17 @@ def _utkozik(a: Peldany, b: Peldany) -> bool:
     return _utkozik_alap(a, b)
 
 
+def _elim_dobassal(a: Peldany, b: Peldany) -> bool:
+    """ELIM_DOBASSAL (a szerkesztő, 2026-12-07, a 69. tábla): a vesztőcsere dobása a bedobó
+    színből az egyik kezünket kiüríti — ez elimináció, nem ütközés: a másik kéz lapja a
+    bedobó kiadás (a védő dob-lopot ad, vagy a tartalékszínt / az adut nyitja)."""
+    return SZABALY["ELIM_DOBASSAL"] and a.sema.azon == "VESZTOCSERE" \
+        and b.sema.azon == "BEDOBAS" and a.szerepek.get("CELSZIN") == b.szin
+
+
 def _utkozik_alap(a: Peldany, b: Peldany) -> bool:
+    if _elim_dobassal(a, b) or _elim_dobassal(b, a):
+        return bool((a.hasznal | a.elfogyaszt) & (b.hasznal | b.elfogyaszt))
     if a.szerepek.get("CELSZIN") and a.szerepek["CELSZIN"] == b.szin:
         return True                      # amiből dobunk, azt nem kezeljük másképp
     if b.szerepek.get("CELSZIN") and b.szerepek["CELSZIN"] == a.szin:
@@ -565,10 +588,15 @@ def tervjeloltek(allas: Allas, technikak: dict, max_db: int = 60, igeny: int = 1
                                      any(k.fajta in ("kiad", "impassz") for k in p.korok), -p.hozam))
     esely = [p for p in P if not biztos_egyseg(p)]
     adu_igeny = 0
+    adu_keret = None
     if allas.adu and SZABALY["ADU_IGENY"]:
         fm = _felmeres(allas, ures)
         sfa = next((x for x in fm.szinek if x.szin == allas.adu), None)
         if sfa is not None:
+            # ADU_KERET_TERV (a szerkesztő, 2026-12-07, a 69. tábla — BIZTOS_ADUVESZTO): a
+            # többi szín biztos kiadásait a terv mellékszín-egységei (dobás, lopás, bedobás)
+            # eltüntethetik — ezekkel csökkentve marad keret az aduvesztőnek (a ♥D)
+            adu_keret = (fm.megengedett, fm.kiado - sfa.kiado, sfa.vesztok)
             keret_adu = max(0, fm.megengedett - (fm.kiado - sfa.kiado))
             # (a legrosszabb elosztással kötelezővé téve rontott: 4A01 #1, 4Q01 #2 — az
             # aduszín-egység ott jelölt, de a szimuláció dönt)
@@ -620,19 +648,36 @@ def tervjeloltek(allas: Allas, technikak: dict, max_db: int = 60, igeny: int = 1
             # lopás és a dobás csak a mellékszínek vesztőire számít
             adu_h = sum(p.hozam for p in lepesek if p.szin == allas.adu)
             mellek = sum(p.hozam for p in lepesek if p.szin != allas.adu)
-            if adu_h < adu_igeny or min(mellek, max(0, igeny - adu_igeny)) + adu_h < igeny:
+            ai = adu_igeny
+            if SZABALY["ADU_KERET_TERV"] and adu_keret is not None:
+                meg, tobbi_kiado, adu_v = adu_keret
+                # csak a kontroll nélküli színek (biztos kiadás) vesztőit eltüntető
+                # egységek számítanak (a dobás színe, ill. a bedobás / lopás színe)
+                fedo = sum(p.hozam for p in lepesek if p.szin != allas.adu and not kontrollos(
+                    allas, p.szerepek.get("CELSZIN") or p.szin))
+                ai = max(0, math.ceil(adu_v - (meg - max(0, tobbi_kiado - fedo)) - 0.25))
+            if adu_h < ai or min(mellek, max(0, igeny - ai)) + adu_h < igeny:
                 return
         # BEDOBAS: a lopással eliminálandó színeket egy lopó egységnek kell
         # eltüntetnie (pl. asztalfordítás) — enélkül a bedobás nem működik
         for p in lepesek:
             for sz in (p.szerepek.get("LOPVA") or []) if p.sema.azon in ("BEDOBAS", "BEDOBAS_IMPASSZ") else []:
                 # (ELIM_LOPASSAL: a bedobás saját lopó körei is eliminálhatják)
+                # (ELIM_DOBASSAL: a vesztőcsere is kiüríti a színt: a nyerőkre a rövidebb
+                # kéz követ, aztán dob)
                 if not any(any(k.fajta == "lop" and k.szin == sz for k in q.korok)
+                           or (SZABALY["ELIM_DOBASSAL"] and q.sema.azon == "VESZTOCSERE" and q.szin == sz
+                               and sum(1 for k in q.korok if k.fajta == "lehiv")
+                               >= max(len(allas.szin(u, sz)) for u in allas.kezek))
                            for q in lepesek):
                     return
         if SZABALY["HASZNOS_DOBAS"] and any(
                 p.sema.azon == "VESZTOCSERE" and p.szerepek.get("CELSZIN")
-                and p.szerepek["CELSZIN"] != hasznos_dobas(p, lepesek, allas) for p in lepesek):
+                and p.szerepek["CELSZIN"] != hasznos_dobas(p, lepesek, allas)
+                # DOBAS_KONTROLL: a kontroll nélküli szín dobása mindig jelölt (a szimuláció
+                # dönt, ha egy esélyes egység is kezelné a színt)
+                and not (SZABALY["DOBAS_KONTROLL"] and not kontrollos(allas, p.szerepek["CELSZIN"]))
+                for p in lepesek):
             return
         if allas.adu is None:
             # szanzaduban a biztos lehívások (vesztőcsere) a végére: előbb a szín
@@ -1316,6 +1361,53 @@ class Vegrehajto:
 
     # -- döntés --
     def lap(self, u: str) -> Lap:
+        l = self._lap_alap(u)
+        return self._hid_megorzes(u, l) if SZABALY["ATMENET_MEGORZES"] else l
+
+    def _hid_megorzes(self, u: str, l):
+        """ATMENET_MEGORZES (a szerkesztő, 2026-12-07, a 69. tábla): az egyenértékű lapok
+        (a színben köztük nincs kint lévő, sem a folyó ütésben lement lap) közül az megy,
+        amelyik után a két kezünk nem nyerő lapjai között mindkét irányban a legtöbb átmenet
+        marad (a kéz egy lapja alatt a partnernek nagyobb van, és fordítva). Ingyen van: a
+        lapok egyenértékűek. ♥B9764 / ♥Á53, kint ♥D10: a ♥6 (nem a ♥4) — a ♥4 a híd az
+        asztal ♥5-éhez."""
+        if l is None:
+            return l
+        j = self.j
+        sz = l.szin
+        if l not in j.kezek[u]:
+            return l
+        kint = j.kint(sz)
+        if not kint:
+            return l
+        P = j.partner(u)
+        lement = [x for _, x in j.aktualis() if x.szin == sz]
+        tilos = [x.rang for x in kint] + [x.rang for x in lement]
+        felso = max(x.rang for x in kint)
+
+        def egyenerteku(a, b):
+            lo, hi = sorted((a.rang, b.rang))
+            return not any(lo < r < hi for r in tilos)
+
+        jelolt = [c for c in j.szin(u, sz) if egyenerteku(c, l)]
+        if len(jelolt) < 2:
+            return l
+        partner = [x.rang for x in j.szin(P, sz) if x.rang < felso]
+
+        def pont(c):
+            sajat = [x.rang for x in j.szin(u, sz) if x != c and x.rang < felso]
+            oda = any(x < y for x in sajat for y in partner)
+            vissza = any(y < x for x in sajat for y in partner)
+            return int(oda) + int(vissza)
+
+        alap = pont(l)
+        legjobb = max(jelolt, key=lambda c: (pont(c), c == l, -c.rang))
+        if pont(legjobb) > alap:
+            self._jegyez(f"átmenet megőrzése: {legjobb} a(z) {l} helyett")
+            return legjobb
+        return l
+
+    def _lap_alap(self, u: str) -> Lap:
         self._frissit()
         j = self.j
         kv = getattr(self, "kenyszer", None)
@@ -1972,6 +2064,15 @@ class Vegrehajto:
             if kicsi is not None and kicsi.rang < k.lap.rang \
                     and kicsi not in (e.p.hasznal | e.p.elfogyaszt):
                 ki.append(Jelolt(kicsi, ar, cim, {P: ("lap", k.lap)}, (ei, k)))
+            elif SZABALY["DEBLOKK_ALA"]:
+                # DEBLOKK_ALA (a 69. tábla): a hívó kéz az egység egy nagyobb lehívandó
+                # lapját hívja, a partner a sajátját alá teszi (♠ÁDB / ♠K8: az ♠Á-ra a ♠K) —
+                # nem kell átmenet a rövid kézbe (a ♣K kontroll marad)
+                lehiv = [kk.lap for kk in e.p.korok if kk.fajta == "lehiv" and kk.lap is not None]
+                nagy = [l for l in j.szin(H, k.szin) if l in lehiv and l.rang > k.lap.rang]
+                if nagy:
+                    l = min(nagy, key=lambda x: x.rang)
+                    ki.append(Jelolt(l, ar, f"{cim} — deblokk: {l} alá", {P: ("lap", k.lap)}, (ei, k)))
             return ki + self._atmenet_jeloltek(H, X, e, ar + 0.5)
         if k.fajta == "impassz":
             if k.hivo != H:
