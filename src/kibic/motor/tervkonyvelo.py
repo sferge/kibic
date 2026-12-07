@@ -2150,9 +2150,11 @@ class Vegrehajto:
             return Jelolt(k, 9, f"kimagasítás kikergetéssel {k}")
         return Jelolt(l, 9, f"kiadás {l}")
 
-    def _szin_igeny(self, sz: str) -> int:
-        """A terv szerint a színből még szükséges ütések: a színt kezelő élő egység céljából
-        (szerepek „k”) a színben már megnyert ütések levonásával; egység nélkül 1."""
+    def _kimagasitas_igeny(self, sz: str) -> int:
+        """KIMAGASITAS_KIKERGETESSEL: a terv által az adott színben várt számú kimagasított
+        lap — a színt kezelő élő egység céljából (szerepek „k”) a színben már megnyert ütések
+        levonásával; egység nélkül 1. (Nem _szin_igeny: az a FELTETELES-é, a #127-ben
+        véletlenül felülírtuk vele.)"""
         j = self.j
         celok = [e.p.szerepek.get("k") for e in getattr(self, "egysegek", ()) or ()
                  if e.el and e.p.szin == sz and isinstance(e.p.szerepek.get("k"), int)]
@@ -2185,7 +2187,7 @@ class Vegrehajto:
             return None
         alatt = max((x.rang for x in kint if x.rang < felso), default=0)
         sor = [l for l in mi if l.rang > alatt]
-        if len(sor) - len(felett) < self._szin_igeny(sz):
+        if len(sor) - len(felett) < self._kimagasitas_igeny(sz):
             return None
         kik = [l for l in j.szin(H, sz) if l.rang > alatt]
         return min(kik, key=lambda l: l.rang) if kik else None

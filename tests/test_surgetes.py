@@ -143,7 +143,8 @@ def test_expedite_a_pillanatnyi_legjobb_lapot_adja(lassu_dd):
         time.sleep(0.02)
     st = surg.valasz(_urge("m:urge:6"), f)
     assert st["status"] == "working"
-    assert st["progress"]["phase"] in ("mintavetel", "dds_var")
+    # terhelés alatt a fázis-címke még a terv lépéséé lehet, miközben a minták már jönnek
+    assert st["progress"]["phase"] in ("mintavetel", "dds_var", "terv_lepes")
     assert st["progress"]["samples"] >= 8
     t0 = time.time()
     surg.parancs_vegrehajt(f, "expedite")
