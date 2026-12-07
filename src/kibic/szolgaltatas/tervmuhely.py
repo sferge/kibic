@@ -154,6 +154,24 @@ SZABALY_GYENGE_ELAGAZAS = os.getenv("KIBIC_K_GYENGE_ELAGAZAS", "1") != "0"
 # különben a terv szabályai döntenek.
 SZABALY_KIUTES_DONTES = os.getenv("KIBIC_K_KIUTES_DONTES", "1") != "0"
 GYENGE_RES = float(os.getenv("KIBIC_GYENGE_TERV_RES", "0.25"))
+# ERTEK_ALAPU_CEL (a szerkesztő, 2026-12-07, a 65. tábla): a terv célját a várható érték
+# választja, a versenyforma (game.scoring) szerint. A mérce világonként a felvétel pontos
+# teljesítéséhez viszonyított eredmény: IMP-ben (alapból) imp(pontszám − a pontos teljesítés
+# pontszáma), MP-ben a többlet / hiányzó ütések száma. A viszonyítás alatti eredmény
+# ERTEK_KOCKAZAT_* szorzóval számít (1: semleges; nagyobb: óvatosabb). Ha a legjobb terv
+# esélye legalább SZUR_KUSZOB_* (IMP / MP), a tervező eggyel nagyobb céllal is tervez
+# (legfeljebb SZUR_MAX lépcső, ha legalább SZUR_MIN_S idő maradt); az új cél akkor megy, ha
+# ugyanazokon a világokon a várható értéke nagyobb — és ha valamelyik világban kevesebb
+# ütést hoz, legalább ERTEK_MIN_TOBBLET egységgel (IMP, ill. ütés) nagyobb. A célcsökkentés
+# (VISSZALEPES_MERES) ugyanezzel a mércével dönt.
+SZABALY_ERTEK_CEL = os.getenv("KIBIC_K_ERTEK_ALAPU_CEL", "1") != "0"
+SZUR_KUSZOB_IMP = float(os.getenv("KIBIC_SZUR_KUSZOB_IMP", "0.90"))
+SZUR_KUSZOB_MP = float(os.getenv("KIBIC_SZUR_KUSZOB_MP", "0.50"))
+SZUR_MAX = int(os.getenv("KIBIC_SZUR_MAX", "2"))
+SZUR_MIN_S = float(os.getenv("KIBIC_SZUR_MIN_S", "3"))
+ERTEK_KOCKAZAT_IMP = float(os.getenv("KIBIC_ERTEK_KOCKAZAT_IMP", "1.0"))
+ERTEK_KOCKAZAT_MP = float(os.getenv("KIBIC_ERTEK_KOCKAZAT_MP", "1.0"))
+ERTEK_MIN_TOBBLET = float(os.getenv("KIBIC_ERTEK_MIN_TOBBLET", "2"))
 # HIVASRA_TETT_LAP: a változatokat (a séma döntése, egy-egy lapunk, és a döntés nélküli
 # alap) UGYANAZOKON a világokon, ugyanannyin vetjük össze (2026-11-22: eltérő világszámú
 # becslések összevetése fantom-nyereséget adott), és legalább ennyi világ nyereség kell
@@ -233,6 +251,55 @@ def _varhato_pont(rek: "Rekord", beli: str) -> float | None:
     if not ut:
         return None
     return sum(pontszam(rek.kontraktus, n, beli) for n in ut.values()) / len(ut)
+
+
+def _pontozas(h: "Helyzet") -> str:
+    """A versenyforma (IMP / MP) a kérés game.scoring-jából; ha nincs, IMP."""
+    return getattr(h.allas_mb, "pontozas", None) or "IMP"
+
+
+def _vilag_ertek(kontraktus, n: int, beli: str, pontozas: str) -> float:
+    """ERTEK_ALAPU_CEL: egy világ értéke (n ütés) a pontos teljesítéshez viszonyítva —
+    IMP-ben IMP, MP-ben ütés; a viszonyítás alatti rész a kockázati szorzóval."""
+    from ..domain.pontozas import imp, pontszam
+    ref = 6 + kontraktus.szint
+    if pontozas == "MP":
+        d, sz = float(n - ref), ERTEK_KOCKAZAT_MP
+    else:
+        d, sz = float(imp(pontszam(kontraktus, n, beli) - pontszam(kontraktus, ref, beli))), ERTEK_KOCKAZAT_IMP
+    return d if d >= 0 else d * sz
+
+
+def _varhato_ertek(rek: "Rekord", beli: str, pontozas: str) -> float | None:
+    """A terv (a rekord legjobbja) várható értéke a világonkénti ütésszámokból."""
+    if not rek.eredmenyek:
+        return None
+    ut = getattr(rek.eredmenyek[0], "vilag_utes", None) or {}
+    if not ut:
+        return None
+    return sum(_vilag_ertek(rek.kontraktus, n, beli, pontozas) for n in ut.values()) / len(ut)
+
+
+def _ertek_osszevetes(regi: "Rekord", uj: "Rekord", beli: str, pontozas: str):
+    """ERTEK_ALAPU_CEL: a két terv ugyanazokon a világokon — (értékkülönbség összege az új
+    javára, kockázatos-e az új: van-e világ, ahol kevesebb ütést hoz, közös világok) vagy None."""
+    if not regi.eredmenyek or not uj.eredmenyek:
+        return None
+    a = getattr(regi.eredmenyek[0], "vilag_utes", None) or {}
+    b = getattr(uj.eredmenyek[0], "vilag_utes", None) or {}
+    kozos = a.keys() & b.keys()
+    if not kozos:
+        return None
+    k = regi.kontraktus
+    kul = sum(_vilag_ertek(k, b[i], beli, pontozas) - _vilag_ertek(k, a[i], beli, pontozas) for i in kozos)
+    return kul, any(b[i] < a[i] for i in kozos), len(kozos)
+
+
+def _szur_jobb(osszevetes) -> bool:
+    if osszevetes is None:
+        return False
+    kul, kockazatos, _ = osszevetes
+    return kul > 1e-9 and (not kockazatos or kul >= ERTEK_MIN_TOBBLET)
 
 
 def _vedo_vitte(h: "Helyzet", rek: "Rekord") -> bool:
@@ -1277,7 +1344,10 @@ def _uj_terv(keres: dict, h: Helyzet, kulcs: tuple, dd_zar, ok: str,
     if SZABALY_CELCSOKKENTES and SZABALY_VISSZALEPES_MERES:
         nyert = _jatek(h, h.lejatszott).felvevo_utesek()
         beli = getattr(h.allas_mb, "beliallas", "NONE")
-        pont = _varhato_pont(rek, beli)
+        pontozas = _pontozas(h)
+        ertek = (lambda r: _varhato_ertek(r, beli, pontozas)) if SZABALY_ERTEK_CEL \
+            else (lambda r: _varhato_pont(r, beli))
+        pont = ertek(rek)
         def gyenge(r):
             if not r.eredmenyek:
                 return False
@@ -1296,14 +1366,14 @@ def _uj_terv(keres: dict, h: Helyzet, kulcs: tuple, dd_zar, ok: str,
                 break
             uj = tervez(h, _dd_fv(dd_zar), max(marad, 2 * CEL_LENT_MIN_S if kotelezo else 0),
                         elozo=regi_egysegek, lent=lent + 1)
-            uj_pont = _varhato_pont(uj, beli)
+            uj_pont = ertek(uj)
             # egyenlőségnél a csökkentett cél nyer, ha az eredeti célra egyik terv sem teljesít
             # (különben a terv helyett a régi lejátszó döntene)
             if uj_pont is None or (not kotelezo and pont is not None and (
                     uj_pont < pont or (uj_pont == pont and rek.eredmenyek[0].esely > 0))):
                 break
-            ok = f"{ok} — célcsökkentés: {lent + 1} bukással (várható pont: " \
-                 f"{'?' if pont is None else round(pont)} → {round(uj_pont)})"
+            ok = f"{ok} — célcsökkentés: {lent + 1} bukással (várható érték: " \
+                 f"{'?' if pont is None else round(pont, 2)} → {round(uj_pont, 2)})"
             rek, pont, lent = uj, uj_pont, lent + 1
         if not rek.eredmenyek and lent < CEL_LENT_MAX:
             # nincs jelölt sem: a régi lépcsőzés
@@ -1326,6 +1396,28 @@ def _uj_terv(keres: dict, h: Helyzet, kulcs: tuple, dd_zar, ok: str,
             lent += 1
             rek = tervez(h, _dd_fv(dd_zar), marad, elozo=regi_egysegek, lent=lent)
             ok = f"{ok} — célcsökkentés: {lent} bukással"
+    if SZABALY_ERTEK_CEL and lent == 0 and rek.eredmenyek:
+        # ERTEK_ALAPU_CEL: ha a felvétel elég biztos, a szűrre (eggyel nagyobb célra) is
+        # tervezünk; az új cél akkor megy, ha ugyanazokon a világokon többet ér
+        beli = getattr(h.allas_mb, "beliallas", "NONE")
+        pontozas = _pontozas(h)
+        kuszob = SZUR_KUSZOB_MP if pontozas == "MP" else SZUR_KUSZOB_IMP
+        if rek.eredmenyek[0].esely >= kuszob:
+            nyert = _jatek(h, h.lejatszott).felvevo_utesek()
+            hatra = 13 - len(h.lejatszott) // 4
+            # a nagyobb cél csak akkor, ha a hátralévő ütésekből még elérhető
+            while lent > -SZUR_MAX and _cel(h.kontraktus, lent - 1) - nyert <= hatra:
+                marad = hat - (time.time() - t_kezd)
+                if marad < SZUR_MIN_S:
+                    break
+                uj = tervez(h, _dd_fv(dd_zar), marad, elozo=regi_egysegek, lent=lent - 1)
+                ov = _ertek_osszevetes(rek, uj, beli, pontozas)
+                if not _szur_jobb(ov):
+                    break
+                kul, kock, n = ov
+                ok = f"{ok} — szűr: {_cel(h.kontraktus, lent - 1)} ütés a cél ({pontozas}: " \
+                     f"{kul:+.1f} {n} világon{', kockázattal' if kock else ''})"
+                rek, lent = uj, lent - 1
     rek.felbe = SZABALY_FELBE and len(h.lejatszott) % 4 != 0 and ok.startswith(("kimutatás", "eltérés"))
     with _ZAR:
         regi = betolt(kulcs, h)
@@ -1452,7 +1544,8 @@ def _terv_adat(rek: Rekord) -> dict:
             "probability": round(rek.eredmenyek[0].esely, 3) if rek.eredmenyek else None,
             "dd_upper_bound": None if rek.dd_felso is None else round(rek.dd_felso, 3),
             "hybrid_fallback": _hibrid(rek), "worlds": rek.vilag,
-            "target_tricks": _cel(rek.kontraktus, rek.cel_lent), "undertricks_accepted": rek.cel_lent}
+            "target_tricks": _cel(rek.kontraktus, rek.cel_lent), "undertricks_accepted": max(0, rek.cel_lent),
+            "overtricks_sought": max(0, -rek.cel_lent)}
 
 
 def _jeloltek_adat(rek: Rekord) -> dict:
@@ -1607,7 +1700,8 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
         szoveg = _szep("; ".join(s.split(": ", 1)[1] if ": " in s else s for s in indok)) or "a terv szerint"
         ki = _alap_valasz(keres, "step", "action_available",
                           f"{_lap(lap)} — {szoveg}" + (f" (új terv: {_szep(ok)})" if ok else "")
-                          + (f" [cél: {_cel(rek.kontraktus, rek.cel_lent)} ütés, {rek.cel_lent} bukással]"
+                          + (f" [cél: {_cel(rek.kontraktus, rek.cel_lent)} ütés, "
+                             + (f"{rek.cel_lent} bukással]" if rek.cel_lent > 0 else f"{-rek.cel_lent} szűrrel]")
                              if rek.cel_lent else ""))
         ki["action"] = {"type": "play", "card": legalis[lap]}
         if esely >= 1.0 and not j.aktualis():
