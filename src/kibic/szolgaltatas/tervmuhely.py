@@ -128,6 +128,15 @@ VISSZALEPES_KUSZOB = float(os.getenv("KIBIC_VISSZALEPES_KUSZOB", "0.5"))
 #               (később: előkészíthető tervek);
 #   egyébként a terv megy. A régi 50% (visszalépés) és 70% (gyenge terv) küszöb helyett.
 SZABALY_BIZONYTALAN = os.getenv("KIBIC_K_BIZONYTALAN_ALLAPOT", "1") != "0"
+# ELOKESZITHETO_TERVEK (a szerkesztő, 2026-12-07): nagy résnél (lenne terv, de nem
+# találjuk) a hívható lapok csoportjaira (színenként a legmagasabb: saját ütés, ha nyerő;
+# a legkisebb: kiadás) a maradék helyzetre tervezünk; az ugyanazzal a lappal kezdődő tervek
+# egy csoport. A csoport értéke a legjobb terve (mellette az unió: ahány világban a
+# csoport valamelyik terve teljesít). A legjobb csoport lapja és terve megy, ha a mostani
+# tervnél legalább UTES_MIN_VILAG világgal jobb.
+SZABALY_ELOKESZITES = os.getenv("KIBIC_K_ELOKESZITHETO_TERVEK", "1") != "0"
+ELOKESZITES_VILAG = int(os.getenv("KIBIC_ELOKESZITES_VILAG", "40"))
+ELOKESZITES_TERV = int(os.getenv("KIBIC_ELOKESZITES_TERV", "4"))
 LEHETETLEN_KUSZOB = float(os.getenv("KIBIC_LEHETETLEN_KUSZOB", "0.05"))
 # a lapok egyenkénti kipróbálása a hívásra tett lapnál (régi működés); alapból ki
 SZABALY_LAPOK_PROBAJA = os.getenv("KIBIC_K_LAPOK_PROBAJA", "0") != "0"
@@ -875,6 +884,84 @@ def _uj_dobohely(rek: Rekord, h: Helyzet) -> str | None:
     return None
 
 
+def _elokeszites_kell(rek: Rekord, h: Helyzet) -> bool:
+    """ELOKESZITHETO_TERVEK: mi hívunk, és nagy a rés (a mindent látó felvevő legalább
+    GYENGE_RES-sel jobb a legjobb tervnél); erről az ütésről még nem döntöttünk."""
+    if not SZABALY_ELOKESZITES or len(h.lejatszott) % 4 or not rek.eredmenyek:
+        return False
+    i = len(h.lejatszott)
+    if any(int(x[0]) == i for x in rek.utes_dontes or []):
+        return False
+    j = _jatek(h, h.lejatszott)
+    if not j.mi(j.soron()):
+        return False
+    es = rek.esely_most if rek.esely_most is not None else rek.eredmenyek[0].esely
+    return rek.dd_felso is not None and rek.dd_felso - es >= GYENGE_RES
+
+
+def _elokeszitheto(keres: dict, h: Helyzet, rek: Rekord, dd_zar):
+    """ELOKESZITHETO_TERVEK: (kártya, terv, legjobb, unió, alap, n) vagy None."""
+    from dataclasses import replace
+    from ..motor.tervszinpolitika import urites
+    j = _jatek(h, h.lejatszott)
+    u = j.soron()
+    i0 = len(h.lejatszott)
+    allas, kint = _allas(h, h.lejatszott, rek.cel_lent)
+    ig = igeny(h, h.lejatszott, rek.cel_lent)
+    v1_, v2_ = kovetkezo_ules(h.felvevo, 1), kovetkezo_ules(h.felvevo, 3)
+    ures = szabad_helyek(h.lejatszott, v1_, v2_)
+    # a jelöltek: színenként a legmagasabb és a legkisebb lap
+    jel = []
+    for sz in "SHDC":
+        lap = sorted((l for l in j.kezek[u] if l.szin == sz), key=lambda l: l.rang)
+        for l in ({lap[-1], lap[0]} if lap else set()):
+            jel.append(l)
+    vl, tar = _vilag_keszlet(h, kint, ELOKESZITES_VILAG, _dd_fv(dd_zar))
+    if not vl:
+        return None
+    n = len(vl)
+    cel = _cel(h.kontraktus, rek.cel_lent)
+    hatar = time.time() + _hatarido_s(keres) if SZABALY_HATARIDO else None
+    urites()
+    alap = ertekel_lepcsos([rek.terv], vl, h.felvevo, h.adu, h.lejatszott, tar, cel, elso=n,
+                           hatar=hatar, min_vilag=0, allj=_megallito(), legjobb=0)
+    if not alap or not alap[0].n:
+        return None
+    n = min(n, alap[0].n)
+    alap_db = sum(1 for i, ok in alap[0].vilag_siker.items() if ok and i < n)
+    legjobb = None
+    for c in jel:
+        if _megallito() is not None and _megallito()():
+            break
+        if hatar is not None and time.time() > hatar:
+            break
+        kez = {x: set(y) for x, y in allas.kezek.items()}
+        kez[u].discard(c)
+        # magas lap: saját ütés, ha nincs kint nála nagyobb ugyanabban a színben
+        nyero = not any(x.szin == c.szin and x.rang > c.rang for x in kint)
+        a2 = replace(allas, kezek=kez, cel=max(0, allas.cel - (1 if nyero else 0)),
+                     hatra=allas.hatra - 1, kovetes={}, utes=[])
+        tervek = tervjeloltek(a2, technikak_betoltese(), max_db=60, igeny=max(0, ig - (1 if nyero else 0)),
+                              ures=ures, max_szim=ELOKESZITES_TERV)[:ELOKESZITES_TERV]
+        if not tervek:
+            continue
+        urites()
+        er = ertekel_lepcsos(tervek, vl[:n], h.felvevo, h.adu, h.lejatszott, tar, cel, elso=n,
+                             utes_dontes={i0: (u, c, None)}, hatar=hatar, min_vilag=0,
+                             allj=_megallito(), legjobb=0)
+        er = [r for r in er if r.n >= n]
+        if not er:
+            continue
+        b = max(er, key=lambda r: sum(1 for i, ok in r.vilag_siker.items() if ok and i < n))
+        b_db = sum(1 for i, ok in b.vilag_siker.items() if ok and i < n)
+        unio = len({i for r in er for i, ok in r.vilag_siker.items() if ok and i < n})
+        if legjobb is None or b_db > legjobb[2]:
+            legjobb = (c, b.terv, b_db, unio)
+    if legjobb is None:
+        return None
+    return legjobb + (alap_db, n)
+
+
 def _kiutes_dontes_kell(rek: Rekord, h: Helyzet, v: Vegrehajto) -> bool:
     """KIUTES_DONTES: mi hívunk, a kiaduzás kiadná az ütést (kint van a mieinknél magasabb
     adu), a hívó kézben van adu és más lap is, és erről az ütésről még nem döntöttünk."""
@@ -1455,6 +1542,26 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
             ment(kulcs, rek, "a védő hívására tett lap: " + ("a terv döntése" if uj else "nincs jobb a szokásosnál"))
         v.kenyszer = _kenyszer(rek)
         v.megtart = {Lap.parse(x) for x in rek.utes_megtart or []}
+    if _elokeszites_kell(rek, h):
+        # ELOKESZITHETO_TERVEK (a szerkesztő, 2026-12-07): nagy résnél a lapcsoportok
+        # maradék helyzetére tervezünk; a legjobb csoport lapja és terve megy
+        _eletjel("elokeszites")
+        ek = _elokeszitheto(keres, h, rek, dd_zar)
+        if ek is not None:
+            c, terv, db, unio, alap_db, n = ek
+            leiras = (f"előkészíthető tervek: {c} → {terv.nev}: {db}/{n} (unió {unio}/{n}), "
+                      f"a mostani terv {alap_db}/{n}")
+            if db - alap_db >= UTES_MIN_VILAG:
+                rek.terv = terv
+                rek.lejatszott = list(h.lejatszott)          # a terv innen indul
+                rek.utes_dontes = [[len(h.lejatszott), u, str(c), leiras]]
+                with _ZAR:
+                    ment(kulcs, rek, leiras + " — ez megy")
+                v, j, _ = vegrehajto(rek, h)
+            else:
+                rek.utes_dontes = list(rek.utes_dontes or []) + [[len(h.lejatszott), u, None, leiras]]
+                with _ZAR:
+                    ment(kulcs, rek, leiras + " — marad a mostani terv")
     if _kiutes_dontes_kell(rek, h, v) and ok is None and len(rek.lejatszott) < len(h.lejatszott) \
             and (any(e.allapot in ("siker", "kesz", "kudarc") for e in v.egysegek) or _vedo_vitte(h, rek)):
         # KIUTES_DONTES (a szerkesztő, 2026-12-07): a döntési pontban új terv — ha a terv egy
