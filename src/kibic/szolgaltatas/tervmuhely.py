@@ -184,6 +184,9 @@ SZABALY_TERV_LAP_NULLAN = os.getenv("KIBIC_K_TERV_LAP_NULLAN", "0") != "0"
 # felvevő a világok legalább SEMAHIANY_KUSZOB részében teljesít, a válasz jelzi: a
 # technikáink (sémák, szabályok) nem fedik a partit — a plan.coverage_gap és a
 # meta.kibic.coverage_gap mezőben, a summary-ban és a naplóban („SEMAHIANY”)
+# KIADAS_ELOTTI_FELULVIZSGALAT (a szerkesztő, 2026-12-07): ha a terv lapja biztosan kiadja
+# az ütést (kiadás, kikergetés, a kint lévő magas adu üt), előtte terv-felülvizsgálat
+SZABALY_KIADAS_ELOTTI = os.getenv("KIBIC_K_KIADAS_ELOTTI_FELULVIZSGALAT", "1") != "0"
 SEMAHIANY_KUSZOB = float(os.getenv("KIBIC_SEMAHIANY_KUSZOB", "0.05"))
 # HIVASRA_TETT_LAP: a változatokat (a séma döntése, egy-egy lapunk, és a döntés nélküli
 # alap) UGYANAZOKON a világokon, ugyanannyin vetjük össze (2026-11-22: eltérő világszámú
@@ -1717,6 +1720,19 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
         v, j, _ = vegrehajto(rek, h)
         elotte = len(v.naplo)
         lap = v.lap(u)
+    if ok is None and lap is not None and _kiadas_elotti_kell(rek, h, j, u, lap):
+        # KIADAS_ELOTTI_FELULVIZSGALAT (a szerkesztő, 2026-12-07, a 72. tábla): a terv lapja
+        # biztosan kiadja az ütést — előtte (ütésenként egyszer) felülvizsgáljuk a tervet;
+        # a régi marad, ha az új nem érezhetően jobb (TERV_MEGTARTAS tűrése)
+        _eletjel("felulvizsgalat")
+        ok = f"felülvizsgálat: a terv lapja ({_lap(lap)}) kiadja az ütést"
+        rek = _uj_terv(keres, h, kulcs, dd_zar, ok, rek)
+        rek.utes_dontes = list(rek.utes_dontes or []) + [[len(h.lejatszott), u, None, "felülvizsgálat"]]
+        with _ZAR:
+            ment(kulcs, rek, ok)
+        v, j, _ = vegrehajto(rek, h)
+        elotte = len(v.naplo)
+        lap = v.lap(u)
     indok = v.naplo[elotte:]
     if jegyzet and ok is None:
         indok.append(jegyzet)
@@ -1773,6 +1789,30 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
             "target_tricks": _cel(rek.kontraktus, rek.cel_lent)}
     ki["meta"]["elapsed_ms"] = int((time.time() - t0) * 1000)
     return ki
+
+
+def _kiadas_elotti_kell(rek: Rekord, h: Helyzet, j, u: str, lap: Lap) -> bool:
+    """KIADAS_ELOTTI_FELULVIZSGALAT: mi hívunk (új ütés), és a lap biztosan kiadja az ütést:
+    a színben a kint lévő legnagyobb lap a két kezünk minden lapjánál nagyobb, és a partner
+    sem lophat (van lapja a színben, vagy nincs adója). Ütésenként egyszer."""
+    if not SZABALY_KIADAS_ELOTTI or len(h.lejatszott) % 4 or not j.mi(u):
+        return False
+    i = len(h.lejatszott)
+    if any(int(x[0]) == i for x in rek.utes_dontes or []):
+        return False
+    if len(rek.lejatszott) == len(h.lejatszott):
+        return False                               # a terv épp most készült
+    sz = lap.szin
+    kint = j.kint(sz)
+    if not kint:
+        return False
+    P = j.partner(u)
+    mi = [x.rang for x in j.szin(u, sz) + j.szin(P, sz)]
+    if max(x.rang for x in kint) < max(mi, default=0):
+        return False
+    if h.adu and sz != h.adu and not j.szin(P, sz) and j.szin(P, h.adu):
+        return False                               # a partner lophat
+    return True
 
 
 def _semahiany(rek: Rekord) -> bool:
