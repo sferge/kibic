@@ -431,6 +431,60 @@
   hasznal: [ELIM, NY, LNY]
   elfogyaszt: [ELIM, NY, LNY]
 
+- technika: FIGURAPAR_IMPASSZ_LOPIMPASSZ
+  rovid: "figurapár-impassz (figurára: dobás, lopimpassz)"
+  nev: "Impassz a figurapár ellen, figura esetén dobás és lopimpassz"
+  # A szerkesztő (2026-12-08, a 73. tábla): ♦Á10 / ♦B94, kint a ♦KD (mindkettő az ász előtt
+  # kell legyen). A HK kéz kicsit hív a ♦Á10 felé: ha nem jön figura, a ♦10 üt (az ág „nem”:
+  # az ász lehívása, a dobóhelyre a másik vesztő megy); ha jön, az ász üti (az ág „fed”):
+  # a dobóhelyre a ♦10 megy, aztán lopimpassz a ♦B-vel (fed: lopunk, aduval vissza, a ♦9-re
+  # dobunk; nem fed: dobunk). Kudarc: a figurák nem az ász előtt.
+  szerepek:
+    VK: "fp_szerep(SZ, 'VK')"
+    HK: "fp_szerep(SZ, 'HK')"
+    A_: "fp_szerep(SZ, 'A')"
+    T_: "fp_szerep(SZ, 'T')"
+    F1: "fp_szerep(SZ, 'F1')"
+    F2: "fp_szerep(SZ, 'F2')"
+    LOP: "fp_szerep(SZ, 'LOP')"
+    DNY: "fp_szerep(SZ, 'DNY')"
+    DT: "fp_szerep(SZ, 'DT')"
+  alkalmazhato: ["nem_adu(SZ)", "van(VK)", "van(A_)", "hossz(LOP) >= 1"]
+  korok:
+    - {fajta: impassz, hivo: HK, lap: T_, ag_lap: A_}
+    - {fajta: lehiv, lap: A_, ag: nem}
+    - {ismetles: "hossz(DNY)", fajta: lehiv, lap: DNY}
+    - {ismetles: "hossz(LOP)", fajta: lopimpassz, hivo: HK, lopo: VK, lap: LOP, ag: fed}
+  siker: "birtokos(F1) == bal(HK) and birtokos(F2) == bal(HK)"
+  kudarc_koltseg: 1
+  hozam: "min(2, 1 + DT)"
+  hasznal: ["[A_]", LOP, DNY]
+  elfogyaszt: ["[A_]", DNY]
+
+- technika: LOPIMPASSZ
+  rovid: "lopimpassz"
+  nev: "Lopimpassz: a sorozat legfelső lapja a hiányzó figura birtokosán át; fedésre lopunk, különben dobunk"
+  # A szerkesztő (2026-12-08): L üres a színben (vagy egyetlen lapja a „nagy” lap), van
+  # adója; H-ban a hiányzó figura alatti sorozat (fölötte H-ban lehet a nagy lap is: ÁDBT a
+  # K ellen, KBT98 a D ellen). Előbb a nagy lap(ok), aztán H a sorozat tetejét hívja: ha a
+  # H után ülő védő fed, L lop; ha nem, L vesztőt dob. A sima impassz a figurát a másik
+  # védőnél fogja — melyik irány a jobb, a szimuláció dönti el.
+  szerepek:
+    L: "li_szerep(SZ, 'L')"
+    H: "li_szerep(SZ, 'H')"
+    F: "li_szerep(SZ, 'F')"
+    NAGY: "li_szerep(SZ, 'NAGY')"
+    LOP: "li_szerep(SZ, 'LOP')"
+  alkalmazhato: ["nem_adu(SZ)", "van(L)", "van(F)", "hossz(LOP) >= 1"]
+  korok:
+    - {ismetles: "hossz(NAGY)", fajta: lehiv, lap: NAGY}
+    - {ismetles: "hossz(LOP)", fajta: lopimpassz, hivo: H, lopo: L, lap: LOP}
+  siker: "birtokos(F) == bal(H)"
+  kudarc_koltseg: 1
+  hozam: 1
+  hasznal: [NAGY, LOP]
+  elfogyaszt: [NAGY]
+
 - technika: ASZTALFORDITAS
   nev: "Asztalfordítás (dummy reverse): a hosszabb adus kéz lop annyiszor, hogy ő legyen a rövidebb"
   # A szerkesztő (2026-11-21; forrás: BM A-6 #2). A hosszabb adus kéz (L) egy színben

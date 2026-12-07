@@ -128,8 +128,13 @@ class Egyseg:
     i: int = 0
     allapot: str = "var"            # var / siker / kudarc / elmarad / kesz
     fazis: str | None = None        # "E": a kiaduzás előtt, "U": utána, None: nincs megadva
+    ag: str | None = None           # ÁGAS KÖRÖK: az egység ága („fed” / „nem”), ha már eldőlt
 
     def kor(self) -> Kor | None:
+        # ÁGAS KÖRÖK: a más ágba tartozó körök kimaradnak
+        while self.i < len(self.p.korok) and getattr(self.p.korok[self.i], "ag", None) is not None \
+                and self.ag is not None and self.p.korok[self.i].ag != self.ag:
+            self.i += 1
         return self.p.korok[self.i] if self.i < len(self.p.korok) else None
 
     @property
@@ -1369,6 +1374,12 @@ class Vegrehajto:
         if self.folyo and len(j.lapok) >= self.folyo[2] + 4:
             e, k, kezd = self.folyo
             nyu, _ = j.nyertes(j.lapok[kezd:kezd + 4])
+            if k.fajta == "impassz" and getattr(k, "ag_lap", None) is not None:
+                # ÁGAS KÖRÖK: ha az ág lapja (az ász) ütött, a védő figurát tett — „fed”
+                tett = [l for _, l in j.lapok[kezd:kezd + 4]]
+                e.ag = "fed" if k.ag_lap in tett else "nem"
+                self._jegyez(f"{e.p.rovid}: " + ("a védő figurát tett — dobás és lopimpassz"
+                                                  if e.ag == "fed" else "a kis lap ütött"))
             if k.fajta == "impassz":
                 if j.mi(nyu):
                     self._siker(e)
@@ -1607,7 +1618,7 @@ class Vegrehajto:
                         if any(not self._nyero(l) for l in j.szin(kez, k.szin)):
                             return None          # bármelyik kézből mehet
                     return k.hivo
-                if k.fajta in ("impassz", "lop"):
+                if k.fajta in ("impassz", "lop", "lopimpassz"):
                     return k.hivo
                 if k.fajta == "lehiv" and k.lap is not None:
                     if e.p.sema.azon == "DOBOHELY_VARAS" and not self._nyero(k.lap):
@@ -2107,6 +2118,18 @@ class Vegrehajto:
                     l = min(nagy, key=lambda x: x.rang)
                     ki.append(Jelolt(l, ar, f"{cim} — deblokk: {l} alá", {P: ("lap", k.lap)}, (ei, k)))
             return ki + self._atmenet_jeloltek(H, X, e, ar + 0.5)
+        if k.fajta == "lopimpassz":
+            # LOPIMPASSZ: H a sorozat lapját hívja; a lopó kéz (üres a színben) fedésre lop,
+            # különben vesztőt dob. Amíg a lopó kézben van a színből, a kör vár (a dobások
+            # előbb mennek): addig a hívás a többi körre marad
+            if j.szin(k.lopo, k.szin):
+                return []
+            if k.hivo != H:
+                return self._atmenet_jeloltek(H, k.hivo, e, ar + 0.5)
+            if k.lap is None or k.lap not in j.kezek[H]:
+                return []
+            return [Jelolt(k.lap, ar, f"{e.p.rovid}: lopimpassz {k.lap}", {k.lopo: ("lopimpassz", k.lap)},
+                           (ei, k))]
         if k.fajta == "impassz":
             if k.hivo != H:
                 return self._atmenet_jeloltek(H, k.hivo, e, ar + 0.5)
@@ -2616,6 +2639,15 @@ class Vegrehajto:
                     return sz[1], f"impassz: {sz[1]}"
                 fole = [l for l in van if _ut(l, nyl, adu)]
                 return (fole[0], f"a védő fedett: fölé {fole[0]}") if fole else (van[0], "kicsi")
+            if sz[0] == "lopimpassz" and not van:
+                # LOPIMPASSZ: ha a második kéz fedett (ő vezet), lopunk; ha nem, vesztőt dobunk
+                if not j.mi(nyu):
+                    adu_l = [l for l in j.szin(u, adu) if _ut(l, nyl, adu)] if adu else []
+                    if adu_l:
+                        l = self._lopo_lap(adu_l, utes)
+                        return l, f"lopimpassz: a védő fedett — lopás {l}"
+                l = self._dobas(u, self._foglalt())
+                return l, f"lopimpassz: nem fedtek — dobás {l}"
             if sz[0] == "rahivas" and van:
                 # IMPASSZ_RAHIVAS: ha a második kéz fedett, a legkisebb fölé ütő lap; ha nem,
                 # a kicsi (a hívott lap fut, a felső lap átmenetnek megmarad)
@@ -3030,6 +3062,12 @@ class Vegrehajto:
         cel = next((e.p.szerepek.get("CELSZIN") for e in self.egysegek
                     if e.el and e.kor() is not None and e.p.szerepek.get("CELSZIN")
                     and e.p.szerepek.get("DK") == u), None)
+        # FIGURAPAR_IMPASSZ_LOPIMPASSZ: ha a védő figurát tett („fed” ág), a dobóhelyre a
+        # szín maradék lapja (a T) megy — a lopimpassz előtt a kéz kiürül
+        fp = next((e for e in self.egysegek if e.el and e.p.sema.azon == "FIGURAPAR_IMPASSZ_LOPIMPASSZ"
+                   and e.ag == "fed" and e.p.szerepek.get("VK") == u and j.szin(u, e.p.szin)), None)
+        if fp is not None:
+            return min(j.szin(u, fp.p.szin), key=lambda l: l.rang)
         if not cel:
             # BEDOBAS: ha a bedobó színben ez a kéz a hosszabb, abból dobunk — így a
             # kiadások után a szín mindkét kezünkből elfogy, és a védőnek nem marad
