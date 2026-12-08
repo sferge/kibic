@@ -3324,6 +3324,8 @@ def _par_init():
     from ..solver import dds
     global PAR_GYEREK
     PAR_GYEREK = True                            # a gyerek egyszálú: a szülő DDS-zára nem kell
+    from .tervparhuzam import hallgato_socketek_zarasa
+    hallgato_socketek_zarasa()                   # ARVA_PORT: a szolgáltatás portja nem marad foglalt
     dds.ZAR = threading.RLock()
     if hasattr(dds, "_KESZLET_ZAR"):
         dds._KESZLET_ZAR = threading.Lock()

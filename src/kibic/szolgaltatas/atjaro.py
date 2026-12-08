@@ -725,11 +725,62 @@ def play_dontes(keres: dict, betolto=None, jelzes_fv=None, dd_zar=None,
 TERVEZO_ARANY = float(os.getenv("KIBIC_TERVEZO_ARANY", "0.45"))
 
 
-def play_tervmuhely_be() -> bool:
+def play_tervmuhely_be(keres: dict | None = None) -> bool:
     """PLAY_TERVMUHELY: a /play felvevői lapja a tervműhelyből jön (`KIBIC_PLAY_TERVMUHELY`
     = 1/igen/be; alapból ki). A szolgáltatás indítója (`python -m kibic.cli.szolgaltatas
-    --play-terv be`) is ezt állítja."""
-    return os.getenv("KIBIC_PLAY_TERVMUHELY", "0").strip().lower() in ("1", "igen", "true", "be", "on")
+    --play-terv be`) is ezt állítja. Ha a kérés is megvan, a profilszűrés is számít
+    (play_profil_be)."""
+    if os.getenv("KIBIC_PLAY_TERVMUHELY", "0").strip().lower() not in ("1", "igen", "true", "be", "on"):
+        return False
+    return keres is None or play_profil_be(keres)
+
+
+def play_profil_be(keres: dict) -> bool:
+    """PLAY_PROFILOK (a szerkesztő, 2026-12-08): a /play tervműhelye csak a felsorolt
+    profiloknak (`actor.profile_code`) jár: `KIBIC_PLAY_TERVEZO_PROFILOK=kod1,kod2`. Ha ez
+    nincs megadva, a `KIBIC_TERVEZO_PROFILOK` listája érvényes; ha az is üres, vagy a lista
+    `*`, mindenkinek."""
+    nyers = os.getenv("KIBIC_PLAY_TERVEZO_PROFILOK")
+    if nyers is None:
+        nyers = os.getenv("KIBIC_TERVEZO_PROFILOK", "")
+    lista = [x.strip() for x in nyers.split(",") if x.strip()]
+    if not lista or "*" in lista:
+        return True
+    kod = str(((keres or {}).get("actor") or {}).get("profile_code") or "").strip()
+    return bool(kod) and kod in lista
+
+
+# ELOVIZSGALAT (a szerkesztő, 2026-12-08): ha egyetlen szabályos lap van, vagy a szabályos
+# lapok egyenértékű sorozatot alkotnak, a lap terv nélkül megy (a szimuláció itt nem
+# dönthet mást). KIBIC_PLAY_ELOVIZSGALAT=0 kikapcsolja; a sorozatból választott lap:
+# KIBIC_SOROZAT_LAP = also (alap) | felso | veletlen.
+def elovizsgalat_lap(allas) -> tuple[str, str] | None:
+    """(a kérésbeli lapjelölés, indoklás), ha a lap terv nélkül eldől; különben None.
+    Egyenértékű: azonos szín, és minden rang a lapok között a játékos saját kezében van
+    vagy már lement (a folyó ütés lapjai is) — a partner kezében lévő köztes lap nem
+    számít, mert a kezek közti blokkolásnál a választás nem mindegy."""
+    if os.getenv("KIBIC_PLAY_ELOVIZSGALAT", "1").strip().lower() in ("0", "nem", "false", "ki", "off"):
+        return None
+    from ..motor.lejatszas import _egyenerteku
+    lapok = list(allas.legalis)
+    if len(lapok) == 1:
+        return allas.legalis[lapok[0]], "egyetlen szabályos lap"
+    if not lapok:
+        return None
+    sajat = set(allas.lathato.get(allas.ules) or []) | set(lapok)
+    lement = {l for _, l in allas.lejatszott}
+    lapok.sort(key=lambda l: (l.szin, l.rang))
+    if not all(_egyenerteku(a, b, sajat, lement) for a, b in zip(lapok, lapok[1:])):
+        return None
+    mod = os.getenv("KIBIC_SOROZAT_LAP", "also").strip().lower()
+    if mod == "felso":
+        lap = lapok[-1]
+    elif mod == "veletlen":
+        import random
+        lap = random.choice(lapok)
+    else:
+        lap = lapok[0]
+    return allas.legalis[lap], f"egyenértékű sorozat ({', '.join(str(l) for l in lapok)}): {mod}"
 
 
 def _muhely_play(keres: dict, allas, start: float, figyelem: list, feladat=None) -> dict | None:
@@ -737,8 +788,19 @@ def _muhely_play(keres: dict, allas, start: float, figyelem: list, feladat=None)
     nincs terv a partihoz, most készül (a tervfájl a tervműhely tárába kerül), ha van,
     a végrehajtó folytatja, és csak akkor tervez újra, ha a terv borult. Ha a tervnek
     nincs lapja (vagy hiba van), None: a régi lejátszó dönt."""
-    if allas.vedo or not play_tervmuhely_be():
+    if allas.vedo or not play_tervmuhely_be(keres):
         return None
+    elo = elovizsgalat_lap(allas)
+    if elo is not None:
+        lap, ok = elo
+        meta = {"source": "model", "pipeline": "kibic_tervmuhely",
+                "elapsed_ms": int((time.time() - start) * 1000),
+                "fallback_reason": None, "kibic": {"plan": None, "pre_check": ok}}
+        if figyelem:
+            meta["kibic"]["warnings"] = list(figyelem)
+        valasz = _valasz(keres, "play", {"card": lap}, f"Előzetes vizsgálat: {ok} — terv nélkül.", 1.0, meta)
+        naploz(keres, None, valasz)
+        return valasz
     from . import tervmuhely as tm
     if feladat is not None:
         # a terv következő lépése; ha nincs terv vagy borult, a tervműhely maga jelzi a
