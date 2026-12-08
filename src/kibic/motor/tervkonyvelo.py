@@ -40,7 +40,7 @@ import os as _os
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
             "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL",
-                    "LOPHATO_NYERO", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA")}
+                    "LOPHATO_NYERO", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
 
@@ -1390,6 +1390,29 @@ class Vegrehajto:
             if k.fajta != "elemzo":                # az elemzős egység körei a politikában
                 e.i += 1
             self.folyo = None
+        if SZABALY["IMPASSZ_OKAFOGYOTT"]:
+            self._okafogyott_impassz()
+
+    def _okafogyott_impassz(self):
+        """IMPASSZ_OKAFOGYOTT (a szerkesztő, 2026-12-08, a 89. tábla, 3♠): az impassz /
+        szöktetés köre elmarad, ha a figura, amely mellett játszanánk, már lement — a lapunk
+        a színben a legnagyobb, biztos ütés. Az egység sikerült (a lapja szabad nyerő), és a
+        kis lap foglalása sem tartja tovább a hívó kéz lapjait (a ♣8 helyett a ♣D-t adta)."""
+        j = self.j
+        mieink = j.kezek[j.felvevo] | j.kezek[j.asztal]
+        for e in self.egysegek:
+            if e.allapot != "var" or (self.folyo and self.folyo[0] is e):
+                continue
+            k = e.kor()
+            if k is None or k.fajta != "impassz" or k.lap is None or k.lap not in mieink \
+                    or getattr(k, "ag_lap", None) is not None:
+                continue
+            if any(l.rang > k.lap.rang for l in j.kint(k.szin)):
+                continue
+            self._jegyez(f"{e.p.rovid}: a figura már lement — {k.lap} biztos ütés, az impassz elmarad")
+            self._siker(e)
+            e.allapot = "siker"
+            e.i += 1
 
     def _siker(self, e: Egyseg):
         self._jegyez(f"{e.p.rovid}: sikerült")
