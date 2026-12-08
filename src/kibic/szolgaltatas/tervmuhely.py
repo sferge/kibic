@@ -1772,7 +1772,7 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
         v, j, _ = vegrehajto(rek, h)
         elotte = len(v.naplo)
         lap = v.lap(u)
-    if ok is None and lap is not None and _kiadas_elotti_kell(rek, h, j, u, lap):
+    if ok is None and lap is not None and not _szandekos_kiadas(v) and _kiadas_elotti_kell(rek, h, j, u, lap):
         # KIADAS_ELOTTI_FELULVIZSGALAT (a szerkesztő, 2026-12-07, a 72. tábla): a terv lapja
         # biztosan kiadja az ütést — előtte (ütésenként egyszer) felülvizsgáljuk a tervet;
         # a régi marad, ha az új nem érezhetően jobb (TERV_MEGTARTAS tűrése)
@@ -1841,6 +1841,22 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
             "target_tricks": _cel(rek.kontraktus, rek.cel_lent)}
     ki["meta"]["elapsed_ms"] = int((time.time() - t0) * 1000)
     return ki
+
+
+# A szándékos kiadás sémái: a kiadás maga a terv (bedobás, beszorítás után kényszerhívás)
+SZANDEKOS_KIADAS = ("BEDOBAS", "BESZORITAS", "VETKOZTETO")
+
+
+def _szandekos_kiadas(v) -> bool:
+    """KIADAS_ELOTTI_FELULVIZSGALAT kivétele (a szerkesztő, 2026-12-09, a 93. tábla): a terv
+    lapja egy bedobás / beszorítás egységének kiadó köre — vagy egy ág (a megfigyelés már
+    eldöntötte) kiadása. Ezt nem vizsgáljuk felül: az új terv a félig lejátszott sémát már
+    nem ismerné fel (a 93. táblán a ♥D kiadása helyett a ♦7 ment, a bukás)."""
+    f = getattr(v, "folyo", None)
+    if not f or f[1].fajta != "kiad":
+        return False
+    e, k = f[0], f[1]
+    return getattr(k, "ag", None) is not None or e.p.sema.azon.startswith(SZANDEKOS_KIADAS)
 
 
 def _kiadas_elotti_kell(rek: Rekord, h: Helyzet, j, u: str, lap: Lap) -> bool:
