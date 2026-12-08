@@ -518,6 +518,32 @@
   hasznal: [NYERO]
   elfogyaszt: [NYERO]
 
+- technika: BESZORITAS
+  rovid: "beszorítás"
+  nev: "Egyszerű beszorítás: a záró lapok lehívása, a két fenyegetés megtartásával"
+  # A szerkesztő (2026-12-08, a 90. tábla, 3♠): a hátralévő ütések mind kellenek. Kelet
+  # ♠5432 ♥ÁD ♣D, Nyugat ♥xx ♦x ♣K52; Dél fogja a ♥K-t (a ♥D ellen) és a treffeket
+  # (Nyugat ♣5-öse ellen). A ♥Á, aztán az aduk: a záró lapra Dél valamelyik fogását
+  # eldobja. Első változat: egy védő ellen, egylapos fenyegetés (V) + hosszú fenyegetés
+  # (SZ2); a kudarc: a két fogás nem ugyanannál a védőnél (pl. a ♥K a másiknál).
+  szerepek:
+    F: "bsz_szerep(SZ, 'F')"
+    V: "bsz_szerep(SZ, 'V')"
+    A1: "bsz_szerep(SZ, 'A1')"
+    SZ2: "bsz_szerep(SZ, 'SZ2')"
+    G: "bsz_szerep(SZ, 'G')"
+    M2: "bsz_szerep(SZ, 'M2')"
+    SZABAD: "bsz_szerep(SZ, 'SZABAD')"
+  alkalmazhato: ["van(V)", "van(G)", "van(SZABAD)"]
+  korok:
+    - {ismetles: "hossz(A1)", fajta: lehiv, lap: A1}
+    - {ismetles: "hossz(SZABAD)", fajta: lehiv, lap: SZABAD}
+  siker: "birtokos(F) == birtokos(G)"
+  kudarc_koltseg: 1
+  hozam: 1
+  hasznal: ["[V]", M2, A1, SZABAD]
+  elfogyaszt: [A1, SZABAD]
+
 - technika: BEDOBAS_IMPASSZ
   nev: "Impassz bedobással: elimináció után az impassz — ha nem sikerül, az ütő védő kényszerből hív"
   # A szerkesztő (2026-11-21; forrás: BM A-6 #3). A többi mellékszín eliminálása után
