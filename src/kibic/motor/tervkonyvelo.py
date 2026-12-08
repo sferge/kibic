@@ -40,7 +40,7 @@ import os as _os
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
             "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL",
-                    "LOPHATO_NYERO", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT")}
+                    "LOPHATO_NYERO", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
 
@@ -1392,6 +1392,25 @@ class Vegrehajto:
             self.folyo = None
         if SZABALY["IMPASSZ_OKAFOGYOTT"]:
             self._okafogyott_impassz()
+        if SZABALY["VETKOZTETO"]:
+            self._szamolo_korok()
+
+    def _szamolo_korok(self):
+        """VETKOZTETO_BESZORITAS: a „szamol” kör nem tesz lapot — az ág a kint maradt lapok
+        száma szerint dől el a színben: hány lapot dobott a védő (0, 1, 2 vagy több)."""
+        j = self.j
+        for e in self.egysegek:
+            if e.allapot != "var":
+                continue
+            k = e.kor()
+            if k is None or k.fajta != "szamol" or (self.folyo and self.folyo[0] is e):
+                continue
+            if len(j.lapok) % 4:
+                continue                           # az ütés végén számolunk
+            dobott = max(0, (k.ag_n or 0) - len(j.kint(k.szin)))
+            e.ag = str(min(2, dobott))
+            self._jegyez(f"{e.p.rovid}: a védő {dobott} lapot dobott {k.szin}-ből — az ág: {e.ag}")
+            e.i += 1
 
     def _okafogyott_impassz(self):
         """IMPASSZ_OKAFOGYOTT (a szerkesztő, 2026-12-08, a 89. tábla, 3♠): az impassz /
@@ -1643,6 +1662,8 @@ class Vegrehajto:
                     return k.hivo
                 if k.fajta in ("impassz", "lop", "lopimpassz"):
                     return k.hivo
+                if k.fajta == "parlap" and k.lap is not None:
+                    return j_keze(j, k.lap)
                 if k.fajta == "lehiv" and k.lap is not None:
                     if e.p.sema.azon == "DOBOHELY_VARAS" and not self._nyero(k.lap):
                         break                    # a dobóhely vár: a következő egység dönt
@@ -2193,6 +2214,12 @@ class Vegrehajto:
                 return []
             szabad = [l for l in sajat if l not in fogl] or sajat
             return [Jelolt(szabad[0], ar, f"{e.p.rovid}: kiengedés ({szabad[0]})", folyo=(ei, k))]
+        if k.fajta == "parlap":
+            # VETKOZTETO_BESZORITAS: a hívó kéz lapjára a partner a megadott lapot teszi (átütés vagy kicsi)
+            X = j_keze(j, k.lap)
+            if X != H or k.fole is None or k.fole not in j.kezek[P]:
+                return []
+            return [Jelolt(k.lap, ar, cim, {P: ("lap", k.fole)}, (ei, k))]
         if k.fajta == "lop":
             if k.hivo != H:
                 return self._atmenet_jeloltek(H, k.hivo, e, ar + 0.5)

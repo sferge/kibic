@@ -105,6 +105,10 @@ SZABALY_VESZTORE_ADU = os.getenv("KIBIC_K_VESZTORE_ADU", "1") != "0"
 # GYENGE_TERV: új ütés elején újratervezés, ha a terv esélye GYENGE_ESELY alatt van, vagy
 # legalább GYENGE_RES-sel elmarad a mindent látó felvevő esélyétől
 SZABALY_GYENGE = os.getenv("KIBIC_K_GYENGE_TERV", "1") != "0"
+# TERV_ELFOGYOTT (a szerkesztő, 2026-12-08, a 91. tábla): ha a terv minden egysége lezárult,
+# de még több ütés kell, mint ahány biztos nyerőnk van, az új ütés elején újratervezés (a
+# végállás sémái — pl. a beszorítás — csak így kerülnek szóba)
+SZABALY_ELFOGYOTT = os.getenv("KIBIC_K_TERV_ELFOGYOTT", "1") != "0"
 # DOBAS_ELEMZES: színhiánynál a dobás lapját a dobás szabálya adja, nem a lapok szimulációja
 SZABALY_DOBAS_ELEMZES = os.getenv("KIBIC_K_DOBAS_ELEMZES", "1") != "0"
 SZABALY_DOBOHELY = os.getenv("KIBIC_K_DOBOHELY_UJRATERV", "1") != "0"
@@ -1607,6 +1611,32 @@ def _jeloltek_adat(rek: Rekord) -> dict:
                            for r in rek.eredmenyek]}
 
 
+def _terv_elfogyott(rek: Rekord, v, j, h: "Helyzet | None" = None) -> bool:
+    """TERV_ELFOGYOTT: nincs egységnek hátralévő köre, és a kellő ütésszám több, mint a
+    biztos nyerőink (színenként a kint lévők fölötti lapjaink, legfeljebb a hosszabb kéz
+    hossza), vagy a hátralévők (majdnem) mind kellenek."""
+    if any(e.allapot in ("var", "siker") and e.kor() is not None for e in v.egysegek):
+        return False
+    kell = _cel(rek.kontraktus, rek.cel_lent) - j.felvevo_utesek()
+    biztos = 0
+    for sz in "SHDC":
+        kint = j.kint(sz)
+        km = max((l.rang for l in kint), default=0)
+        felso = [l for u in (j.felvevo, j.asztal) for l in j.szin(u, sz) if l.rang > km]
+        biztos += min(len(felso), max(len(j.szin(u, sz)) for u in (j.felvevo, j.asztal)))
+    # a hátralévők (majdnem) mind kellenek: a végállás sémáinak helye (a biztos nyerők
+    # számolása a blokkolt színt — ♣D / ♣K52 — nem látja)
+    if kell > biztos:
+        return True
+    hatra = 13 - len(j.lapok) // 4
+    if kell < hatra - 1 or h is None:
+        return False
+    # csak ha van alkalmazható végállás-séma (beszorítás) — különben a begyűjtés elég
+    from ..motor.tervsema import _beszoritas, _vetkozteto
+    allas, _ = _allas(h, h.lejatszott, rek.cel_lent)
+    return any(f(allas, sz) for sz in "SHDC" for f in (_beszoritas, _vetkozteto))
+
+
 def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
     """A lépéskérés (a modul leírásának 1–5. pontja). `tartalek_fv(keres)`: a kibic
     általános lejátszója (a /play döntése), ha a tervnek nincs lapja."""
@@ -1657,6 +1687,9 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
             # születik meg (az utolsó M feletti lapra, vagy M alatti hívásra a negyedik
             # kézzel) — ha a terv még nem számol vele, most újratervezünk
             ok = f"dobóhely: a {dh} hívására vesztőre vesztő"
+        elif SZABALY_ELFOGYOTT and not tartalekban and len(h.lejatszott) % 4 == 0 \
+                and len(h.lejatszott) // 4 > len(rek.lejatszott) // 4 and _terv_elfogyott(rek, v, j, h):
+            ok = "a terv elfogyott: több ütés kell, mint ahány biztos nyerőnk van"
         elif SZABALY_GYENGE and not tartalekban and len(h.lejatszott) // 4 > len(rek.lejatszott) // 4 \
                 and (not SZABALY_GYENGE_ELAGAZAS or _vedo_vitte(h, rek)):
             # GYENGE_TERV (a szerkesztő, 2026-12-03): ha a terv gyenge (kevés a biztos
