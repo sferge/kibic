@@ -260,6 +260,56 @@ def _lopimpassz(a: Allas, sz: str) -> dict | None:
     return None
 
 
+def _beszoritas(a: Allas, sz: str) -> dict | None:
+    """BESZORITAS (a szerkesztő, 2026-12-08, a 90. tábla, 3♠): egyszerű beszorítás.
+    SZ: az egylapos fenyegetés színe — V a lapunk közvetlenül a legnagyobb kint lévő lap
+    (F) alatt (pontosan egy kint lévő lap nagyobb nála); A1: F fölötti lapjaink (előbb
+    lehívjuk, hogy V elszigetelt fenyegetés legyen). SZ2: a hosszú fenyegetés színe (nem
+    adu): a hosszabb kezünk hosszabb, mint a kint lévő lapok száma; G a legnagyobb kint lévő
+    lap ott (a fogás). SZABAD: a többi szín biztos nyerői (a záró lapok, tipikusan az aduk),
+    a hosszabb kéz szerint. Feltétel: a hátralévő ütések (majdnem) mind kellenek."""
+    if a.cel < a.hatra - 1:
+        return None
+    kint = a.kint_szin(sz)
+    if not kint:
+        return None
+    F = kint[0]
+    mi = a.mi_szin(sz)
+    alatta = [l for l in mi if l.rang < F.rang]
+    if not alatta:
+        return None
+    V = alatta[0]
+    if sum(1 for l in kint if l.rang > V.rang) != 1:
+        return None
+    A1 = [l for l in mi if l.rang > F.rang]
+    sz2 = None
+    for x in SZINEK:
+        if x in (sz, a.adu):
+            continue
+        k2 = a.kint_szin(x)
+        if k2 and max(len(a.szin(k, x)) for k in a.kezek) > len(k2):
+            if sz2 is None or len(k2) < len(a.kint_szin(sz2)):
+                sz2 = x
+    if sz2 is None:
+        return None
+    szabad = []
+    for x in SZINEK:
+        if x in (sz, sz2):
+            continue
+        kx = a.kint_szin(x)
+        felso = [l for l in a.mi_szin(x) if not kx or l.rang > kx[0].rang]
+        hosszu = max(a.kezek, key=lambda k: len(a.szin(k, x)))
+        felso_h = [l for l in a.szin(hosszu, x) if l in felso]
+        db = min(len(felso), len(a.szin(hosszu, x)))
+        # a hosszabb kéz lapjai, felülről (a rövid kéz felső lapjai előbb, ha vannak)
+        rovid = [l for l in felso if l not in felso_h]
+        szabad += (rovid + felso_h)[:db]
+    if not szabad:
+        return None
+    return {"F": F, "V": V, "A1": A1, "SZ2": sz2, "G": a.kint_szin(sz2)[0],
+            "M2": a.mi_szin(sz2), "SZABAD": szabad}
+
+
 def fogalmak(allas: Allas) -> dict:
     """A látott lapokból számolt fogalmak (a szerepek és az alkalmazhatóság nyelve)."""
     a = allas
@@ -650,6 +700,8 @@ def fogalmak(allas: Allas) -> dict:
         # FIGURAPAR_IMPASSZ_LOPIMPASSZ, LOPIMPASSZ (a szerkesztő, 2026-12-08)
         "fp_szerep": lambda sz, n: (_figurapar(a, sz) or {}).get(n),
         "li_szerep": lambda sz, n: (_lopimpassz(a, sz) or {}).get(n),
+        # BESZORITAS (a szerkesztő, 2026-12-08)
+        "bsz_szerep": lambda sz, n: (_beszoritas(a, sz) or {}).get(n),
         "sajat_lopva_szin": lambda sz: (_bd.sajat_lopva(a, sz) or (None,) * 5)[0],
         "sajat_lopva_lopo": lambda sz: (_bd.sajat_lopva(a, sz) or (None,) * 5)[1],
         "sajat_lopva_hivo": lambda sz: (_bd.sajat_lopva(a, sz) or (None,) * 5)[2],
