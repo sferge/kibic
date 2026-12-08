@@ -393,6 +393,10 @@ def ment(kulcs: tuple, rek: Rekord, ok: str, html_nezet: str | None = None) -> N
         (TAR / (_fajlnev(kulcs) + ".html")).write_text(html_nezet, encoding="utf-8")
 
 
+_ELEMZO_TAR: dict = {}
+ELEMZO_TAR_MAX = int(os.getenv("KIBIC_ELEMZO_TAR_MAX", "512"))
+
+
 def betolt(kulcs: tuple, h: "Helyzet") -> Rekord | None:
     """A fájlból a terv; a technikák példányait a tervezés pillanatának lapjain
     újra előállítja (a sémák adatok: a fájlban csak a nevük van)."""
@@ -413,16 +417,22 @@ def betolt(kulcs: tuple, h: "Helyzet") -> Rekord | None:
     allas0, _ = _allas(h, lejatszott)
     b1, b2 = kovetkezo_ules(h.felvevo, 1), kovetkezo_ules(h.felvevo, 3)
     ures0 = szabad_helyek(lejatszott, b1, b2)
-    elemzos: dict = {}
+    alap = (tuple(kulcs), h.felvevo, str(h.kontraktus), tuple((u, str(l)) for u, l in lejatszott),
+            tuple(sorted((u, tuple(sorted(map(str, xs)))) for u, xs in kezek.items())))
 
     def elemzo_egyseg(sz, k, m):
-        kulcs = (sz, k, m)
-        if kulcs not in elemzos:
-            elemzos[kulcs] = szinkezeles_peldany(allas0, technikak_betoltese(), sz, k, m, ures0,
-                                                 esely_min=-1) \
+        # BETOLT_TAR: a színkezelés-elemző (SzinPolitika) eredménye a tervezés pillanatának
+        # lapjain mindig ugyanaz — a folyamat memóriájában marad, nem számoljuk minden
+        # kérésnél újra (a 3♥-es táblán kérésenként ~35 s volt)
+        tk = alap + (sz, k, m)
+        if tk not in _ELEMZO_TAR:
+            _ELEMZO_TAR[tk] = szinkezeles_peldany(allas0, technikak_betoltese(), sz, k, m, ures0,
+                                                  esely_min=-1) \
                 or szinkezeles_peldany(allas0, technikak_betoltese(), sz, k, m, ures0,
                                        esely_min=-1, biztonsagi=True)   # a biztonsági kezelés
-        return elemzos[kulcs]
+            while len(_ELEMZO_TAR) > ELEMZO_TAR_MAX:
+                _ELEMZO_TAR.pop(next(iter(_ELEMZO_TAR)))
+        return _ELEMZO_TAR[tk]
 
     ig = adat["terv"].get("igeny", 1)
 

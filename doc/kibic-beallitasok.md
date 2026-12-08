@@ -119,6 +119,8 @@ Indítás: `python -m kibic.cli.szolgaltatas --port 9050 --play-terv be --regi-t
 
 ARVA_PORT (2026-12-08): a forkolt tervező munkások induláskor bezárják az örökölt hallgató socketet (a szolgáltatás portját), így a szolgáltatás leállítása után egy még számoló munkás nem tartja foglalva a portot (`Address already in use`).
 
+BETOLT_TAR (2026-12-08): a tárolt terv betöltésekor a színkezelés-elemző eredménye a folyamat memóriájában marad (`KIBIC_ELEMZO_TAR_MAX`, alap 512 bejegyzés), nem számolódik újra minden kérésnél (a 3♥-es táblán kérésenként ~35 s volt, újratervezésnél többször is).
+
 | Változó | Alap | Jelentés |
 |---|---|---|
 | `KIBIC_TERV_FOLYAMATOK` | a magok fele, legfeljebb 16 | A tervműhely ennyi folyamatban értékeli a jelölt terveket a világokon. Egy feladat egy világ az összes jelölttel. Az eredmény ugyanaz, mint egy szálon, csak gyorsabban. 1 = kikapcsolva. A folyamatok kérésenként indulnak, és a kérés végén, a határidőnél vagy sürgetésre mindig leállnak; a háttérben nem maradnak. |
