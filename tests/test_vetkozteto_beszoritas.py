@@ -65,3 +65,17 @@ def test_harom_ag(ag, dob):
     n = lejatszik(KTerv([p]), vil, "E", "H", LEJATSZOTT, vf, cel=9, naplo=naplo)
     assert n >= 9
     assert any(f"az ág: {ag}" in x for x in naplo)
+
+
+def test_szandekos_kiadas_nem_felulvizsgalando():
+    """A 93. tábla: a beszorítás ágának kiadása (♥D, bedobás) szándékos — a kiadás előtti
+    felülvizsgálat nem indul (az új terv a félig lejátszott sémát már nem ismerné fel)."""
+    from kibic.motor.tervsema import Kor
+    p = _peldany()
+    kiad = next(k for k in p.korok if k.fajta == "kiad")
+    v = SimpleNamespace(folyo=(SimpleNamespace(p=p), kiad, 40))
+    assert tm._szandekos_kiadas(v)
+    v2 = SimpleNamespace(folyo=(SimpleNamespace(p=SimpleNamespace(sema=SimpleNamespace(azon="KIENGEDES"))),
+                                Kor("kiad", "C"), 40))
+    assert not tm._szandekos_kiadas(v2)
+    assert not tm._szandekos_kiadas(SimpleNamespace(folyo=None))
