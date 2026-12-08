@@ -582,6 +582,8 @@ def _szalak(n: int) -> None:
     tervezett állások közt (4 állás 32 szálon: 8-8)."""
     import os
     os.environ["KIBIC_SZALAK"] = str(n)
+    from .tervparhuzam import hallgato_socketek_zarasa
+    hallgato_socketek_zarasa()                   # ARVA_PORT
 
 
 def _allas_tervezese(f) -> tuple:

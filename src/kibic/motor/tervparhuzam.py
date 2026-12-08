@@ -219,6 +219,38 @@ def _munkas(e: Elemzes):
     return e.kulcs, ertek
 
 
+def hallgato_socketek_zarasa() -> None:
+    """ARVA_PORT (2026-12-08): a forkolt munkásfolyamat örökli a szolgáltatás hallgató
+    socketét (a 9050-es portot). Ha a szolgáltatás leáll, de egy munkás még számol, a port
+    foglalt marad („Address already in use”). A munkás indulásakor ezeket bezárjuk — csak a
+    hallgató (accept) socketeket; a folyamatok közti csövek maradnak."""
+    import socket
+    import stat
+    try:
+        fdk = [int(x) for x in os.listdir("/proc/self/fd")]
+    except OSError:
+        return
+    for fd in fdk:
+        try:
+            if not stat.S_ISSOCK(os.fstat(fd).st_mode):
+                continue
+            s = socket.socket(fileno=fd)
+        except OSError:
+            continue
+        try:
+            hallgat = s.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN)
+        except OSError:
+            hallgat = 0
+        if hallgat:
+            s.close()
+        else:
+            s.detach()
+
+
+def _munkas_init() -> None:
+    hallgato_socketek_zarasa()
+
+
 def mp_kontextus():
     """A folyamatok indítása: `KIBIC_MP` (alap: fork; a szolgáltatásban forkserver,
     mert a többszálú folyamat forkja zárakat örökölhet)."""
@@ -286,11 +318,13 @@ def szamol_mind(elemzesek) -> None:
     megallito = getattr(_SZAL, "megallito", None)
     try:
         if tobb:
-            p = ProcessPoolExecutor(max_workers=min(tobb_szalak_szama(), len(tobb)), mp_context=ctx)
+            p = ProcessPoolExecutor(max_workers=min(tobb_szalak_szama(), len(tobb)), mp_context=ctx,
+                                    initializer=_munkas_init)
             poolok.append(p)
             jovok += [p.submit(_munkas, e) for e in tobb]
         if egy:
-            p = ProcessPoolExecutor(max_workers=min(szalak_szama(), len(egy)), mp_context=ctx)
+            p = ProcessPoolExecutor(max_workers=min(szalak_szama(), len(egy)), mp_context=ctx,
+                                    initializer=_munkas_init)
             poolok.append(p)
             jovok += [p.submit(_munkas, e) for e in egy]
         for j in jovok:

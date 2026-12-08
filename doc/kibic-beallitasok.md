@@ -88,6 +88,9 @@ A naplósor `load` mezője (minden döntésnél): `wall_ms`, `cpu_ms` (a kérés
 | Változó | Alap | Jelentés |
 |---|---|---|
 | `KIBIC_PLAY_TERVMUHELY` | 0 | 1 (be): a /play felvevői és asztali lapja a tervműhely terve szerint, mint a /step. Ha a partihoz nincs terv, az első felvevői lapnál készül, és a tervműhely tárába kerül (`~/.cache/kibic/tervmuhely`). Ha a tervnek nincs lapja, a régi lejátszó dönt. A naplóban `pipeline: kibic_tervmuhely`. |
+| `KIBIC_PLAY_TERVEZO_PROFILOK` | (nincs) | PLAY_PROFILOK (2026-12-08): vesszővel elválasztott profilkódok (`actor.profile_code`); a /play tervműhelye csak ezeknek jár, a többieknek a régi lejátszó dönt. Ha nincs megadva, a `KIBIC_TERVEZO_PROFILOK` listája érvényes; ha az is üres, vagy a lista `*`, mindenkinek. |
+| `KIBIC_PLAY_ELOVIZSGALAT` | 1 | ELOVIZSGALAT (2026-12-08): ha egyetlen szabályos lap van, vagy a szabályos lapok egyenértékű sorozatot alkotnak (azonos szín, a köztes lapok a saját kézben vannak vagy lementek; a partner kezében lévő köztes lap nem számít), a lap terv nélkül megy, a terv ellenőrzése és az újratervezés a következő valódi döntésre marad. A naplóban `meta.kibic.pre_check`. 0: ki. |
+| `KIBIC_SOROZAT_LAP` | also | Az egyenértékű sorozatból tett lap: `also` (a legkisebb), `felso` (a legnagyobb), `veletlen`. Ha a terv mást tett volna, a következő döntésnél „eltérés a tervtől” újratervezés jöhet. |
 
 Indítás parancssori kapcsolóval (a meglévő környezeti változót felülírja):
 
@@ -113,6 +116,8 @@ Sürgetés (`/v1/bridge/urge`, `expedite`): a tervműhelyes `/play` (`KIBIC_PLAY
 Indítás: `python -m kibic.cli.szolgaltatas --port 9050 --play-terv be --regi-tervezo ki --elso-terv-s 150`
 
 ## Párhuzamos tervezés (2026-12-02)
+
+ARVA_PORT (2026-12-08): a forkolt tervező munkások induláskor bezárják az örökölt hallgató socketet (a szolgáltatás portját), így a szolgáltatás leállítása után egy még számoló munkás nem tartja foglalva a portot (`Address already in use`).
 
 | Változó | Alap | Jelentés |
 |---|---|---|
