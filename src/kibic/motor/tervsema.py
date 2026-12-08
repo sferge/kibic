@@ -321,6 +321,57 @@ def _beszoritas(a: Allas, sz: str) -> dict | None:
             "M2": a.mi_szin(sz2), "SZABAD": szabad, "KSZ": ksz, "KHIVO": khivo}
 
 
+def _vetkozteto(a: Allas, sz: str) -> dict | None:
+    """VETKOZTETO_BESZORITAS (a szerkesztő, 2026-12-08, a 91. tábla, 3♠): kétszínű
+    beszorítás kényszerhívásba. SZ: egylapos fenyegetés (V; F a fogás fölötte, A1 a mi F
+    fölötti lapjaink). SZ2 (nem adu): a rövid kéz lapjai (R) mind nagyobbak a kint
+    lévőknél (♣D); a hosszú kéz (L) legnagyobb lapja (K2) is, alatta kis lapok (♣52); a
+    kint lévő lapok száma = L hossza (a védő mind fogja). SZABAD: a többi szín biztos
+    nyerői (a záró lapok). Két vesztőnk van, egyiket sem adhatjuk ki veszély nélkül: a
+    beszorítás után a védő dobásai szerint (az ág: hány lapot dobott SZ2-ből) V lehívása,
+    R lehívása és V kiadása (bedobás), vagy R átütése K2-vel."""
+    if a.cel < a.hatra - 1:
+        return None
+    kint = a.kint_szin(sz)
+    if not kint:
+        return None
+    F = kint[0]
+    mi = a.mi_szin(sz)
+    alatta = [l for l in mi if l.rang < F.rang]
+    if not alatta or sum(1 for l in kint if l.rang > alatta[0].rang) != 1:
+        return None
+    V = alatta[0]
+    A1 = [l for l in mi if l.rang > F.rang]
+    for x in SZINEK:
+        if x in (sz, a.adu):
+            continue
+        k2 = a.kint_szin(x)
+        if len(k2) < 2:
+            continue
+        kezek = sorted(a.kezek, key=lambda k: len(a.szin(k, x)))
+        R, L = (a.szin(k, x) for k in kezek)
+        if not R or len(L) != len(k2) or len(R) >= len(L):
+            continue
+        if not all(l.rang > k2[0].rang for l in R) or L[0].rang < k2[0].rang \
+                or any(l.rang > k2[0].rang for l in L[1:]):
+            continue
+        szabad = []
+        for y in SZINEK:
+            if y in (sz, x):
+                continue
+            ky = a.kint_szin(y)
+            felso = [l for l in a.mi_szin(y) if not ky or l.rang > ky[0].rang]
+            hosszu = max(a.kezek, key=lambda k: len(a.szin(k, y)))
+            db = min(len(felso), len(a.szin(hosszu, y)))
+            felso_h = [l for l in a.szin(hosszu, y) if l in felso]
+            szabad += ([l for l in felso if l not in felso_h] + felso_h)[:db]
+        if not szabad:
+            return None
+        return {"F": F, "V": V, "A1": A1, "SZ2": x, "G": k2[0], "R": R[:1], "K2": L[:1], "KIS": L[-1:],
+                "M2": a.mi_szin(x), "N2": len(L), "SZABAD": szabad, "VK": a.keze(V)}
+    return None
+
+
 def fogalmak(allas: Allas) -> dict:
     """A látott lapokból számolt fogalmak (a szerepek és az alkalmazhatóság nyelve)."""
     a = allas
@@ -713,6 +764,7 @@ def fogalmak(allas: Allas) -> dict:
         "li_szerep": lambda sz, n: (_lopimpassz(a, sz) or {}).get(n),
         # BESZORITAS (a szerkesztő, 2026-12-08)
         "bsz_szerep": lambda sz, n: (_beszoritas(a, sz) or {}).get(n),
+        "vb_szerep": lambda sz, n: (_vetkozteto(a, sz) or {}).get(n),
         "sajat_lopva_szin": lambda sz: (_bd.sajat_lopva(a, sz) or (None,) * 5)[0],
         "sajat_lopva_lopo": lambda sz: (_bd.sajat_lopva(a, sz) or (None,) * 5)[1],
         "sajat_lopva_hivo": lambda sz: (_bd.sajat_lopva(a, sz) or (None,) * 5)[2],
@@ -916,6 +968,11 @@ class Kor:
     ag: str | None = None
     # az ágat eldöntő kör (impassz): ha ez a lapunk ütött, az ág „fed”, különben „nem”
     ag_lap: Lap | None = None
+    # VETKOZTETO_BESZORITAS: „parlap” — a hívó kéz a `lap`-ot hívja, a partner a `fole`
+    # lapot teszi (átütés vagy kicsi); „szamol” — az ágat a kint maradt lapok száma dönti el a színben
+    # (az egység létrehozásakor a hosszú kéz hossza: `ag_n`)
+    fole: "Lap | None" = None
+    ag_n: int | None = None
 
 
 @dataclass
@@ -1020,7 +1077,10 @@ def peldanyok(allas: Allas, technikak: dict[str, TechnikaSema]) -> list[Peldany]
                                          begyujtes=bool(k.get("begyujtes")),
                                          dob=kifejezes(k.get("dob"), kor) if k.get("dob") else None,
                                          ag=k.get("ag"),
-                                         ag_lap=kifejezes(k.get("ag_lap"), kor) if k.get("ag_lap") else None))
+                                         ag_lap=kifejezes(k.get("ag_lap"), kor) if k.get("ag_lap") else None,
+                                         fole=(_lapok(kifejezes(k.get("fole"), kor)) or [None])[0]
+                                         if k.get("fole") else None,
+                                         ag_n=int(kifejezes(str(k.get("ag_n")), kor)) if k.get("ag_n") else None))
                 hasznal = {l for x in sema.hasznal for l in _lapok(kifejezes(x, kor))}
                 elfogy = {l for x in sema.elfogyaszt for l in _lapok(kifejezes(x, kor))}
             except KifejezesHiba:

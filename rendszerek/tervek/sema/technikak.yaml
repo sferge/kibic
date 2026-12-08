@@ -562,6 +562,44 @@
       - {ismetles: "hossz(A1)", fajta: lehiv, lap: A1}
       - {ismetles: "hossz(SZABAD)", fajta: lehiv, lap: SZABAD}
 
+- technika: VETKOZTETO_BESZORITAS
+  rovid: "vetkőztető beszorítás"
+  nev: "Vetkőztető beszorítás: a záró lapok után a védő kényszerhívásba kerül"
+  # A szerkesztő (2026-12-08, a 91. tábla, 3♠): Kelet ♠9542 ♥D ♦7 ♣D, Nyugat ♥96 ♦85 ♣K52,
+  # Dél ♥KB104 ♣1076 (Észak treffből üres); 7-ből 6 kell. Két vesztőnk van, egyiket sem
+  # adhatjuk ki veszély nélkül. A 4 adu után számoljuk Dél treffjeit:
+  #   - nem dobott treffet (♥K-ja is elment): a ♥D magas — lehívjuk;
+  #   - egyet dobott (♥K + 2 treff): ♣D (Nyugat kicsit tesz), aztán ♥D ki — Dél üt, és
+  #     treffet kénytelen hívni a ♣K5-be;
+  #   - kettőt dobott: a ♣D-t a ♣K-val átütjük, Nyugat treffjei mind ütnek.
+  szerepek:
+    F: "vb_szerep(SZ, 'F')"
+    V: "vb_szerep(SZ, 'V')"
+    VK: "vb_szerep(SZ, 'VK')"
+    A1: "vb_szerep(SZ, 'A1')"
+    SZ2: "vb_szerep(SZ, 'SZ2')"
+    G: "vb_szerep(SZ, 'G')"
+    R: "vb_szerep(SZ, 'R')"
+    K2: "vb_szerep(SZ, 'K2')"
+    KIS: "vb_szerep(SZ, 'KIS')"
+    M2: "vb_szerep(SZ, 'M2')"
+    N2: "vb_szerep(SZ, 'N2')"
+    SZABAD: "vb_szerep(SZ, 'SZABAD')"
+  alkalmazhato: ["van(V)", "van(G)", "van(R)", "van(SZABAD)"]
+  korok:
+    - {ismetles: "hossz(A1)", fajta: lehiv, lap: A1}
+    - {ismetles: "hossz(SZABAD)", fajta: lehiv, lap: SZABAD}
+    - {fajta: szamol, szin: SZ2, ag_n: N2}
+    - {fajta: lehiv, lap: "[V]", ag: "0"}
+    - {fajta: parlap, lap: R, fole: KIS, ag: "1"}
+    - {fajta: kiad, szin: SZ, hivo: VK, ag: "1"}
+    - {fajta: parlap, lap: R, fole: K2, ag: "2"}
+  siker: "birtokos(F) == birtokos(G)"
+  kudarc_koltseg: 1
+  hozam: 1
+  hasznal: ["[V]", M2, A1, SZABAD]
+  elfogyaszt: [A1, SZABAD]
+
 - technika: BEDOBAS_IMPASSZ
   nev: "Impassz bedobással: elimináció után az impassz — ha nem sikerül, az ütő védő kényszerből hív"
   # A szerkesztő (2026-11-21; forrás: BM A-6 #3). A többi mellékszín eliminálása után
