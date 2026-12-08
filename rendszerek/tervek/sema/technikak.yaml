@@ -534,6 +534,8 @@
     G: "bsz_szerep(SZ, 'G')"
     M2: "bsz_szerep(SZ, 'M2')"
     SZABAD: "bsz_szerep(SZ, 'SZABAD')"
+    KSZ: "bsz_szerep(SZ, 'KSZ')"
+    KHIVO: "bsz_szerep(SZ, 'KHIVO')"
   alkalmazhato: ["van(V)", "van(G)", "van(SZABAD)"]
   korok:
     - {ismetles: "hossz(A1)", fajta: lehiv, lap: A1}
@@ -543,6 +545,22 @@
   hozam: 1
   hasznal: ["[V]", M2, A1, SZABAD]
   elfogyaszt: [A1, SZABAD]
+
+- valtozat: BESZORITAS_KIADASSAL
+  alap: BESZORITAS
+  rovid: "beszorítás (előbb kiadás)"
+  nev: "Beszorítás a számolás helyreállításával: előbb egy vesztőt kiadunk"
+  # A szerkesztő (2026-12-08): ha a hátralévőkből egy ütést kiadhatunk, a védő a záró
+  # lapokra egy fölösleges lapot dob, és nem szorul be. Előbb a vesztő színből (KSZ, nem adu,
+  # nem fenyegetés, minden lapunk vesztő) kiadunk — minden kézből eltűnik egy lap, a védő
+  # fölöslegével együtt —, aztán a beszorítás körei. Minta: Kelet ♠5432 ♥ÁD ♣D ♦9, Nyugat
+  # ♥32 ♦532 ♣K54, Dél ♥KB54 ♦T4 ♣76: a ♦9 kiadása után 7 ütés, nélküle 6.
+  felulir:
+    alkalmazhato: ["van(V)", "van(G)", "van(SZABAD)", "van(KSZ)"]
+    korok:
+      - {fajta: kiad, szin: KSZ, hivo: KHIVO}
+      - {ismetles: "hossz(A1)", fajta: lehiv, lap: A1}
+      - {ismetles: "hossz(SZABAD)", fajta: lehiv, lap: SZABAD}
 
 - technika: BEDOBAS_IMPASSZ
   nev: "Impassz bedobással: elimináció után az impassz — ha nem sikerül, az ütő védő kényszerből hív"

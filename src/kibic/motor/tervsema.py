@@ -306,8 +306,19 @@ def _beszoritas(a: Allas, sz: str) -> dict | None:
         szabad += (rovid + felso_h)[:db]
     if not szabad:
         return None
+    # BESZORITAS_KIADASSAL (a számolás helyreállítása): ha egy ütést kiadhatunk, a kiadás
+    # színe egy harmadik (nem adu, nem fenyegetés) szín, amelyben minden lapunk vesztő
+    ksz = khivo = None
+    if a.cel == a.hatra - 1:
+        for x in SZINEK:
+            if x in (sz, sz2, a.adu):
+                continue
+            kx, mx = a.kint_szin(x), a.mi_szin(x)
+            if kx and mx and all(l.rang < kx[0].rang for l in mx):
+                ksz, khivo = x, a.keze(mx[-1])
+                break
     return {"F": F, "V": V, "A1": A1, "SZ2": sz2, "G": a.kint_szin(sz2)[0],
-            "M2": a.mi_szin(sz2), "SZABAD": szabad}
+            "M2": a.mi_szin(sz2), "SZABAD": szabad, "KSZ": ksz, "KHIVO": khivo}
 
 
 def fogalmak(allas: Allas) -> dict:
