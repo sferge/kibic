@@ -310,9 +310,11 @@ def inditasi_tablazat(jelzesek) -> dict:
 
 
 RACS_NEV = {"PARTNER_INDIT": "A partner indít", "FELVEVO_HIV": "A felvevő hív",
-            "DOBAS": "Első dobás", "VEDO_HIV": "Menet közben mi hívunk"}
+            "DOBAS": "Első dobás", "VEDO_HIV": "Menet közben mi hívunk",
+            "LOPASADAS": "Lopást adunk a partnernek"}
 JEL_NEV = {"KERES": "Kérés", "ATTITUD": "Attitűd", "LAPSZAM": "Lapszám",
-           "MARADEK": "Maradék lapszám", "PREF": "Preferencia", "SMITH": "Smith"}
+           "MARADEK": "Maradék lapszám", "PREF": "Preferencia", "SMITH": "Smith",
+           "LAVINTHAL": "Lavinthal"}
 MODSZER_SZOVEG = {
     "KERES": {"KICSI": "kis lap kér", "NAGY": "nagy lap kér"},
     "LAPSZAM": {"FORDITOTT": "fordított: kicsi-nagy = páros, nagy-kicsi = páratlan",
@@ -323,9 +325,12 @@ MODSZER_SZOVEG = {
              "LAVINTHAL_3": "Lavinthal: kicsi = alsó, nagy = felső, közepes = semleges"},
     "SMITH": {"KICSI_POZITIV": "kis lap = jó az indítás",
               "NAGY_POZITIV": "nagy lap = jó az indítás"},
+    "LAVINTHAL": {"NAGY_FELSO": "nagy lap = a magasabb rangú (nem adu) szín, kicsi = az alacsonyabb",
+                  "NAGY_ALSO": "nagy lap = az alacsonyabb rangú (nem adu) szín, kicsi = a magasabb"},
 }
 _MODSZER_CIM = {"KERES": "Kérés", "ATTITUD": "Attitűd", "LAPSZAM": "Lapszám",
-                "LAPSZAM_ALAP": "", "PREF": "Preferencia", "SMITH": "Smith"}
+                "LAPSZAM_ALAP": "", "PREF": "Preferencia", "SMITH": "Smith",
+                "LAVINTHAL": "Lavinthal"}
 
 
 def _racs_cella(e: dict) -> dict:
@@ -347,7 +352,7 @@ def jelzes_adat(jelzesek) -> dict:
     hivas_jel = {c["jel"] for f in (jelzesek.racs.get("VEDO_HIV") or {}).values()
                  for c in f if c["sorrend"] == 1}
     modszer = []
-    for k in ("KERES", "ATTITUD", "LAPSZAM", "PREF", "SMITH"):
+    for k in ("KERES", "ATTITUD", "LAPSZAM", "PREF", "SMITH", "LAVINTHAL"):
         hiv = jelzesek.hivas_modszer.get(k) if k in hivas_jel else None
         if k not in m and not hiv:
             continue

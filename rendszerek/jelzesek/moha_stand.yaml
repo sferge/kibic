@@ -87,6 +87,9 @@ fejezetek:
       # menet közbeni hívás: LAPSZÁM (nem attitűd), 2 lapból is
       - {racs: VEDO_HIV, felvetel: "*", hossz: "2+", sorrend: 1, jel: LAPSZAM,
          megjegyzes: "az elsődleges cél a partner tájékoztatása a lapjaink számáról"}
+      # lopást adunk a partnernek: a hívott lap Lavinthal (2026-12-09, a szerkesztő)
+      - {racs: LOPASADAS, felvetel: SZIN, sorrend: 1, jel: LAVINTHAL,
+         megjegyzes: "a lopásra hívott lap a lopás utáni visszahívást kéri: nagy = a magasabb, kicsi = az alacsonyabb nem-adu szín"}
 
   - fejezet: "Módszerek"
     sorok:
@@ -96,6 +99,8 @@ fejezetek:
       - {kihagy: MODSZER/LAPSZAM_ALAP, megjegyzes: "a rács mondja meg, mikor teljes és mikor maradék"}
       - {modszer: PREF, ertek: EGYENES, megjegyzes: "első dobás: kis lap kéri a dobott színt, nagy nem kéri"}
       - {modszer: SMITH, ertek: NAGY_POZITIV, megjegyzes: "nagy lap = jó az indítás"}
+      - {modszer: LAVINTHAL, ertek: NAGY_FELSO,
+         megjegyzes: "nagy lap = a megmaradt két nem-adu szín közül a magasabb rangú, kicsi = az alacsonyabb — azt kérjük, amelyikkel biztosabban jutunk ütéshez"}
 
   - fejezet: "Színadás"
     jegyzet: >-
@@ -173,6 +178,17 @@ fejezetek:
           A partner első dobása a dobási jel szerint kér vagy nem kér: ha kis
           lappal kérte a színt, van benne figurája (Á, K vagy D); ha nagy
           lappal nem kérte, nincs benne ásza vagy királya.
+      - kovetkeztetes: PARTNER_VALTASA
+        kitol: [PARTNER]
+        suly: 0.25
+        szoveg: >-
+          Ha nagy-kicsivel dublót mutattunk (lopni kérünk), és a partner
+          ütéshez jutva mégsem a színünket hívja, hanem váltásként egy másikat,
+          jó oka van: abban a színben szingli (lopni akar), vagy a folytatás
+          értelmetlen (a felvevő oldalán is renonsz, felüllopná). Az az
+          elosztás, amelyben egyik sem igaz, kisebb súllyal számít. (Ha nálunk
+          villa van a hívott színben, impasszt is kérhet — ezt a saját lapunkból
+          látjuk, nem a mintából.)
       - kovetkeztetes: FELVETEL_HIHETO
         kitol: [FELVEVO]
         # 2026-10-24: KIKAPCSOLVA (1). A becslést 0,4 kalibrálja (gém/szlem:
@@ -268,6 +284,15 @@ fejezetek:
 
   - fejezet: "Különleges helyzetek"
     sorok:
+      - kulonleges: LOPASADAS
+        szoveg: >-
+          Lopásadás színfelvétel ellen: ha a partner lophat, a lopásra hívott
+          lapunk Lavinthal — nagy lap a megmaradt két nem-adu szín közül a
+          magasabbat kéri vissza, kicsi az alacsonyabbat; azt, amelyikkel mi
+          jutunk ütéshez (ász, vagy renonsz és van adunk), hogy újra lopást
+          adhassunk. Aki lopott, a kért színt hívja vissza. Ha a partner a
+          kért folytatás helyett más színt hív, jó oka van rá (lopni akar,
+          vagy impasszt kér): ütünk, és visszaadjuk.
       - kulonleges: SMITH
         szoveg: >-
           Smith: a felvevő első hívásában (ez lehet a harmadik ütés is)

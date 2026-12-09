@@ -68,8 +68,13 @@ CELOK = ("FIG", "KER", "LSZ", "PREF", "TIPUS", "NINCS")
 # priority" táblázata). A `?` végű érték feltételezés: a forrás nem
 # mondja ki, a kártyán kérdőjellel jelenik meg.
 # VEDO_HIV: menet közben MI hívunk (nem az indítás) — a hívott lap mit jelez
-RACS_HELYZETEK = ("PARTNER_INDIT", "FELVEVO_HIV", "DOBAS", "VEDO_HIV")
-JELEK = ("KERES", "LAPSZAM", "MARADEK", "PREF", "SMITH", "ATTITUD")
+# LOPASADAS: a partnernek lopást adunk (a hívott színből nincs lapja, van
+# adója) — a hívott lap a lopás utáni visszahívást kéri (Lavinthal)
+RACS_HELYZETEK = ("PARTNER_INDIT", "FELVEVO_HIV", "DOBAS", "VEDO_HIV", "LOPASADAS")
+# LAVINTHAL: színpreferencia — nagy lap a megmaradt két nem-adu szín közül a
+# magasabb rangút kéri, kis lap az alacsonyabbat (a `modszer: LAVINTHAL` sor
+# fordíthatja meg)
+JELEK = ("KERES", "LAPSZAM", "MARADEK", "PREF", "SMITH", "ATTITUD", "LAVINTHAL")
 # A beépített lapválasztók (kódban). Ami ezeken kívül névvel áll a `lap:`
 # helyén, az TECHNIKA: a jelzésrendszer egy sora definiálja (esetekre bontva).
 # Következtetések a lejátszásból (a jelzésrendszer `kovetkeztetes:` sorai).
@@ -82,6 +87,7 @@ KOVETKEZTETESEK = (
     "LICIT_PONTHATAR",         # a licit pontsávja nem éles határ: `tures` ponton belül, `suly` pontonként
     "LICIT_KIZARAS",           # amit a licitjével KIZÁRT (a passz: nincs nyitóereje / válasza)
     "FELVETEL_HIHETO",         # az önként licitált gém / szlem jellemzően teljesíthető lappal megy
+    "PARTNER_VALTASA",         # a partner a kért folytatás (lopásunk) helyett váltott: jó oka van
 )
 # A következtetés súlya (2026-10-21): az ellentmondó elosztás ennyit ér a
 # mintában (0 = kizárjuk). A lapból levont két régi következtetés alapból
@@ -89,7 +95,8 @@ KOVETKEZTETESEK = (
 # tévedhet, kényszerhelyzetben lehet).
 KOVETKEZTETES_SULY = {"LEGKISEBB_EGYENERTEKU": 0.0, "LEGOLCSOBB_NYERO": 0.0, "FIGURA_SOROZAT": 0.1,
                       "PARTNER_INDITASA": 0.2, "PARTNER_DOBASA": 0.25,
-                      "LICIT_PONTHATAR": 0.5, "LICIT_KIZARAS": 0.2, "FELVETEL_HIHETO": 0.6}
+                      "LICIT_PONTHATAR": 0.5, "LICIT_KIZARAS": 0.2, "FELVETEL_HIHETO": 0.6,
+                      "PARTNER_VALTASA": 0.25}
 # akiknél a kibic maga is így játszik (a `sajat:` csak itt értelmes)
 KOVETKEZTETES_SAJAT = ("LEGKISEBB_EGYENERTEKU", "LEGOLCSOBB_NYERO", "FIGURA_SOROZAT")
 # MÉRLEGELŐ ELVEK a döntésben (2026-10-21) — ahol az elemzés (DD) vak, mert a
@@ -1260,10 +1267,11 @@ _HELYZET_SZOVEG = {"INDITAS": "Indítás", "PARTNER_SZINE": "A partner színébe
 _FELV_SZOVEG = {"SZIN": "szín ellen", "SZAN": "szan ellen", "*": "szín és szan ellen"}
 _RACS_SZOVEG = {"PARTNER_INDIT": "a partner indít", "FELVEVO_HIV": "a felvevő hív",
                 "VEDO_HIV": "menet közben mi hívunk",
+                "LOPASADAS": "lopást adunk a partnernek",
                 "DOBAS": "első dobás"}
 _JEL_SZOVEG = {"KERES": "kérés", "ATTITUD": "attitűd", "LAPSZAM": "lapszám",
                "MARADEK": "maradék lapszám",
-               "PREF": "preferencia", "SMITH": "Smith"}
+               "PREF": "preferencia", "SMITH": "Smith", "LAVINTHAL": "Lavinthal"}
 _VALASZTO_SZOVEG = {
     "LEGKISEBB": "a legkisebb", "LEGNAGYOBB": "a legnagyobb", "NAGYOBB": "a nagyobb",
     "LEGNAGYOBB_NELKULOZHETO": "a legnagyobb nélkülözhető",
@@ -1364,6 +1372,9 @@ def sor_szoveg(s: JSor) -> str:
                "PARTNER_DOBASA": "az első dobás egy színben a dobási jel szerint kér vagy nem kér",
                "LICIT_PONTHATAR": f"a licit pontsávja {a.get('tures', 2)} pontig puha határ",
                "LICIT_KIZARAS": "amit a licitjével kizárt (pl. a passz: nem volt válaszereje)",
+               "PARTNER_VALTASA": "ha a partner a kért folytatás (a mi lopásunk) helyett "
+                                  "másik színt hív, jó oka van: abban szingli (lopni akar), "
+                                  "vagy a folytatás a felvevő oldalán is lopásba futna",
                "FELVETEL_HIHETO": "az önként licitált (kontrázatlan) gém és szlem jellemzően "
                                   "teljesíthető lappal megy: ahol a DD szerint bukik, kisebb súly "
                                   "(egy bukás: a súly, kettő vagy több: a négyzete)"
