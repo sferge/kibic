@@ -40,7 +40,7 @@ import os as _os
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
             "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL",
-                    "LOPHATO_NYERO", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND")}
+                    "LOPHATO_NYERO", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
 
@@ -2875,6 +2875,8 @@ class Vegrehajto:
                     return d, f"vesztőre vesztő (adukontroll): {d}"
             if adu_l:
                 vesztoje = self._dobhato_veszto(u, fogl)
+                if SZABALY["HOSSZU_LOP_FELTETEL"] and vesztoje is not None:
+                    vesztoje = self._hosszu_lop_veszto(u, fogl)
                 if SZABALY["HOSSZU_LOP"] and vesztoje is not None and self._fo_kez() == u \
                         and self._kint_adu() and not self._kereszt_lop(u, hivott) \
                         and not self._ingyen_lopas(u):
@@ -2882,6 +2884,9 @@ class Vegrehajto:
                     # csak a kontrollt rontja: vesztőt dobunk (vesztő a vesztőre)
                     return vesztoje, f"nem lop a hosszú adus kézben: vesztő a vesztőre ({vesztoje})"
                 l = self._lopo_lap(adu_l, utes)
+                if SZABALY["MAGAS_LOPAS_LEGNAGYOBB"] and l != min(adu_l, key=lambda x: x.rang):
+                    # felüllopás-veszély miatt magasan lopunk: az adukezelés nem írja felül
+                    return l, f"lop magasan: {l} (a mögöttünk ülő védő felüllophatna)"
                 ak = self._adukezeles_lopo_lap(u, adu_l, l)
                 if ak is not None:
                     return ak
@@ -2890,6 +2895,54 @@ class Vegrehajto:
         if getattr(self, "_utolso_dobas_ok", None) == "deblokk":
             return l, f"dobás: {l} — deblokk (blokkoló lap: a hosszú kéz lapjai beragadnának)"
         return l, f"dobás: {l}" + (" (a foglalt és a nyerő lapokat megtartja)" if fogl & j.kezek[u] else "")
+
+    def _hosszu_lop_veszto(self, u: str, fogl: set[Lap]) -> Lap | None:
+        """HOSSZU_LOP (pontosítva, a szerkesztő, 2026-12-09, a 96. tábla): második kézben a
+        hosszú adus kéz akkor dob lopás helyett, ha
+        1. a lopás rövidít: utána A − K < F (A: a kéz aduinak száma, K: a kint lévőké, F:
+           ahányszor az ellenvonal a teljesítésig még hívásba jut — adukiadóink és a
+           biztos kiadóink; mindegyik újabb lopásra kényszeríthet);
+        2. van még keretünk (ez az ütés még nem bukás);
+        3. van VALÓDI vesztőnk: amelyet a terv más úton (lopás a rövid adus kézben,
+           vesztőcsere) nem visz el — ezt dobjuk (vesztőre vesztő).
+        Vissza: a valódi vesztő, vagy None (lopunk)."""
+        j, adu = self.j, self.adu
+        A = len(j.szin(u, adu)) - 1
+        K = len(j.kint(adu))
+        F = self._kiadando_aduk() + self._biztos_kiadok()
+        if not A - K < F:
+            self._jegyez(f"a hosszú adus kéz lop: nem rövidít (A={A}, K={K}, F={F})")
+            return None
+        if self._tartalek() < 1:
+            self._jegyez("a hosszú adus kéz lop: nincs keret a kiadásra")
+            return None
+        P = j.partner(u)
+        p_adu = len(j.szin(P, adu))
+        valodi = []
+        for sz in "SHDC":
+            if sz == adu:
+                continue
+            sajat = j.szin(u, sz)
+            ny = sum(1 for k_ in (j.felvevo, j.asztal) for l in j.szin(k_, sz) if self._nyero(l))
+            vesztok = len(sajat) - ny
+            # a rövid adus kéz lopja (ha rövidebb a színben, és van aduja)
+            if p_adu and len(j.szin(P, sz)) < len(sajat):
+                vesztok -= min(p_adu, len(sajat) - len(j.szin(P, sz)))
+            # a terv más úton viszi el (vesztőcsere erre a színre, lopás a színben)
+            for e in self.egysegek:
+                if not e.el:
+                    continue
+                sz_ = e.p.szerepek
+                if (sz_.get("CELSZIN") == sz and sz_.get("DK") == u) or \
+                        (e.p.sema.azon.startswith("LOPAS") and e.p.szin == sz):
+                    vesztok -= max(1, e.p.hozam)
+            if vesztok > 0:
+                valodi += [l for l in sajat if l not in fogl and not self._nyero(l)]
+        if not valodi:
+            self._jegyez("a hosszú adus kéz lop: nincs valódi vesztő")
+            return None
+        alap = self._dobas(u, fogl)
+        return alap if alap in valodi else min(valodi, key=lambda l: l.rang)
 
     def _fo_kez(self) -> str | None:
         """A hosszabb adus kezünk (a fő kéz)."""
@@ -2976,6 +3029,15 @@ class Vegrehajto:
             return adu_l[0]
         hatar = max(kint)
         jo = [l for l in adu_l if l.rang > hatar]
+        if jo and SZABALY["MAGAS_LOPAS_LEGNAGYOBB"]:
+            # „magasan” = a lehető legnagyobb adu, amely még nem ad a védőknek plusz adu
+            # ütést (a szerkesztő, 2026-12-09, a 96. tábla)
+            mieink = [l.rang for x in self._mi_kezek() for l in j.szin(x, self.adu)]
+            kint_r = [l.rang for l in j.kint(self.adu)]
+            elotte = _adu_vesztok(mieink, kint_r)
+            biztos = [l for l in jo if _adu_vesztok([r for r in mieink if r != l.rang], kint_r) <= elotte]
+            if biztos:
+                return biztos[-1]
         return jo[0] if jo else adu_l[0]
 
     def _ures_esely(self, v: str, sz: str) -> float:
@@ -3266,6 +3328,12 @@ class Jelolt:
     leiras: str
     szandek: dict = field(default_factory=dict)
     folyo: tuple | None = None
+
+
+def _adu_vesztok(mieink: list, kint: list) -> int:
+    """A védők adu ütései (becslés a rangokból): a kint lévő lap ütés, ha a nála nagyobb
+    lapjaink kevesebben vannak, mint a kint lévő, nála nem kisebb lapok (Kx / Á2: 1)."""
+    return sum(1 for c in kint if sum(1 for r in mieink if r > c) < sum(1 for x in kint if x >= c))
 
 
 def _egyszeru_vedo(j: tj.Jatek, u: str) -> Lap:
