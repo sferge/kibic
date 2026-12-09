@@ -40,7 +40,7 @@ import os as _os
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
             "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL",
-                    "LOPHATO_NYERO", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO")}
+                    "LOPHATO_NYERO", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "ATUTES_ELAKASZT")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
 
@@ -3064,7 +3064,29 @@ class Vegrehajto:
             return None
         if c is None or p <= ert.get(alap.rang, 0.0) + 1e-9 or p < 0.5:
             return None
-        return next(l for l in sajat if l.rang == c)
+        lap = next(l for l in sajat if l.rang == c)
+        if SZABALY["ATUTES_ELAKASZT"] and utes and utes[0][0] == P and _ut(lap, utes[0][1], self.adu) \
+                and self._atutes_elakaszt(u, P, sz, lap):
+            return None
+        return lap
+
+    def _atutes_elakaszt(self, u: str, P: str, sz: str, lap: Lap) -> bool:
+        """ATUTES_ELAKASZT (a szerkesztő, 2026-12-09, a 95. tábla): a partner nyerő lapját nem
+        ütjük át, ha ezzel a partner másik színbeli nyerői elakadnak (nincs átmenetünk
+        vissza hozzá) — a 95. táblán ♣D / ♣K5, Keletnél a magas ♥D: az átütés után Nyugat a
+        ♣5-tel adta ki az utolsó ütést, a ♥D elveszett."""
+        j = self.j
+        P_nyero = [l for l in j.kezek[P] if l.szin != sz and self._nyero(l)]
+        if not P_nyero:
+            return False
+        # átmenet vissza: u-nak van lapja egy olyan színben, amelyben P-nek nyerője van
+        if any(j.szin(u, l.szin) for l in P_nyero):
+            return False
+        # a nyereség: u maradék lapjai a színben, amelyek az átütés után nyerők (a kint
+        # lévők fölött) — csak ha ez több, mint az elakadó nyerők száma, érdemes átütni
+        km = max((l.rang for l in j.kint(sz)), default=0)
+        nyer = sum(1 for l in j.szin(u, sz) if l != lap and l.rang > km)
+        return nyer <= len(P_nyero)
 
     def _blokkolo(self, u: str) -> Lap | None:
         """DEBLOKK_DOBAS (a szerkesztő, 2026-11-24): „ha a rövidebb kéz valamelyik színe
