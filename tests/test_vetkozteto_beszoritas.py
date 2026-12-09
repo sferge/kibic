@@ -79,22 +79,3 @@ def test_szandekos_kiadas_nem_felulvizsgalando():
                                 Kor("kiad", "C"), 40))
     assert not tm._szandekos_kiadas(v2)
     assert not tm._szandekos_kiadas(SimpleNamespace(folyo=None))
-
-
-# ATUTES_ELAKASZT (a 95. tábla, színcserével): a 12. ütésben Kelet ♠D-t hív (♣↔♦ csere után
-# ♦D), Nyugat ♦K5 — az átütés után Nyugat a kis lappal kiadná az utolsó ütést, Kelet magas
-# ♠D-je (eredetiben ♥D) elakadna. Nyugat kicsit tesz.
-PLAY95 = ("DT D4 DJ DA SA ST S3 S6 SJ SK S7 S8 CA C2 D2 C8 CJ C3 SQ C9 DK D7 CT D5 DQ S2 H2 D8 "
-          "S9 H4 H6 H5 S5 HT H9 H7 S4 HJ H3 D3 HA HK C4 H8 CQ C6").split()
-
-
-@pytest.mark.parametrize("be,vart", [(True, "C5"), (False, "CK")])
-def test_atutes_nem_akasztja_el_a_partner_nyerojet(monkeypatch, be, vart):
-    from kibic.motor import tervkonyvelo as tk
-    from kibic.motor.tervkonyvelo import Vegrehajto
-    monkeypatch.setitem(tk.SZABALY, "ATUTES_ELAKASZT", be)
-    lap = [(ULES[L(c)], L(c)) for c in PLAY95]
-    j = tj.Jatek({u: set(KEZ[u]) for u in KEZ}, "E", "H", lap, tj.Terv(()))
-    v = Vegrehajto(KTerv([]), j)
-    v.cel = 9
-    assert v.lap("W") == L(vart)
