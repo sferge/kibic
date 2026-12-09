@@ -1,0 +1,472 @@
+{
+ "protocol": "mohabridzs-ai/1.0",
+ "test_mode": true,
+ "request_id": "teszt:begyujtes:95",
+ "decision": "play",
+ "deadline_ms": 180000,
+ "game": {
+  "scoring": "IMP",
+  "match_id": "teszt-begyujtes",
+  "state_version": 7723,
+  "round_number": 1,
+  "board_number": 95,
+  "table_index": 0,
+  "vulnerability": "ns",
+  "systems": {
+   "NS": "MOHA_STAND_ELV",
+   "EW": "MOHA_STAND_ELV"
+  }
+ },
+ "actor": {
+  "player_index": 2,
+  "seat": "E",
+  "acting_for_seat": "E",
+  "is_declarer": true,
+  "controls_dummy": false,
+  "profile_code": "Ernő"
+ },
+ "state": {
+  "phase": "play",
+  "dealer": "N",
+  "current_seat": "E",
+  "contract": {
+   "level": 3,
+   "strain": "H",
+   "multiplier": 1
+  },
+  "declarer": "E",
+  "dummy": "W",
+  "visible_hands": {
+   "E": [
+    "SQ",
+    "DQ"
+   ],
+   "W": [
+    "DK",
+    "D5"
+   ]
+  },
+  "current_trick": [],
+  "completed_tricks": [
+   {
+    "cards": [
+     {
+      "seat": "S",
+      "card": "CT"
+     },
+     {
+      "seat": "W",
+      "card": "C4"
+     },
+     {
+      "seat": "N",
+      "card": "CJ"
+     },
+     {
+      "seat": "E",
+      "card": "CA"
+     }
+    ],
+    "winner": "E"
+   },
+   {
+    "cards": [
+     {
+      "seat": "E",
+      "card": "HA"
+     },
+     {
+      "seat": "S",
+      "card": "HT"
+     },
+     {
+      "seat": "W",
+      "card": "H3"
+     },
+     {
+      "seat": "N",
+      "card": "H6"
+     }
+    ],
+    "winner": "E"
+   },
+   {
+    "cards": [
+     {
+      "seat": "E",
+      "card": "HJ"
+     },
+     {
+      "seat": "S",
+      "card": "HK"
+     },
+     {
+      "seat": "W",
+      "card": "H7"
+     },
+     {
+      "seat": "N",
+      "card": "H8"
+     }
+    ],
+    "winner": "S"
+   },
+   {
+    "cards": [
+     {
+      "seat": "S",
+      "card": "DA"
+     },
+     {
+      "seat": "W",
+      "card": "D2"
+     },
+     {
+      "seat": "N",
+      "card": "C2"
+     },
+     {
+      "seat": "E",
+      "card": "D8"
+     }
+    ],
+    "winner": "S"
+   },
+   {
+    "cards": [
+     {
+      "seat": "S",
+      "card": "DJ"
+     },
+     {
+      "seat": "W",
+      "card": "D3"
+     },
+     {
+      "seat": "N",
+      "card": "HQ"
+     },
+     {
+      "seat": "E",
+      "card": "D9"
+     }
+    ],
+    "winner": "N"
+   },
+   {
+    "cards": [
+     {
+      "seat": "N",
+      "card": "CK"
+     },
+     {
+      "seat": "E",
+      "card": "C7"
+     },
+     {
+      "seat": "S",
+      "card": "DT"
+     },
+     {
+      "seat": "W",
+      "card": "C5"
+     }
+    ],
+    "winner": "N"
+   },
+   {
+    "cards": [
+     {
+      "seat": "N",
+      "card": "CQ"
+     },
+     {
+      "seat": "E",
+      "card": "H2"
+     },
+     {
+      "seat": "S",
+      "card": "S2"
+     },
+     {
+      "seat": "W",
+      "card": "C8"
+     }
+    ],
+    "winner": "E"
+   },
+   {
+    "cards": [
+     {
+      "seat": "E",
+      "card": "H9"
+     },
+     {
+      "seat": "S",
+      "card": "S4"
+     },
+     {
+      "seat": "W",
+      "card": "S6"
+     },
+     {
+      "seat": "N",
+      "card": "S5"
+     }
+    ],
+    "winner": "E"
+   },
+   {
+    "cards": [
+     {
+      "seat": "E",
+      "card": "H5"
+     },
+     {
+      "seat": "S",
+      "card": "ST"
+     },
+     {
+      "seat": "W",
+      "card": "S9"
+     },
+     {
+      "seat": "N",
+      "card": "S7"
+     }
+    ],
+    "winner": "E"
+   },
+   {
+    "cards": [
+     {
+      "seat": "E",
+      "card": "H4"
+     },
+     {
+      "seat": "S",
+      "card": "SJ"
+     },
+     {
+      "seat": "W",
+      "card": "S3"
+     },
+     {
+      "seat": "N",
+      "card": "C3"
+     }
+    ],
+    "winner": "E"
+   },
+   {
+    "cards": [
+     {
+      "seat": "E",
+      "card": "SA"
+     },
+     {
+      "seat": "S",
+      "card": "SK"
+     },
+     {
+      "seat": "W",
+      "card": "D4"
+     },
+     {
+      "seat": "N",
+      "card": "S8"
+     }
+    ],
+    "winner": "E"
+   }
+  ],
+  "ns_tricks": 4
+ },
+ "history": {
+  "auction": [],
+  "play": [
+   {
+    "seat": "S",
+    "card": "CT"
+   },
+   {
+    "seat": "W",
+    "card": "C4"
+   },
+   {
+    "seat": "N",
+    "card": "CJ"
+   },
+   {
+    "seat": "E",
+    "card": "CA"
+   },
+   {
+    "seat": "E",
+    "card": "HA"
+   },
+   {
+    "seat": "S",
+    "card": "HT"
+   },
+   {
+    "seat": "W",
+    "card": "H3"
+   },
+   {
+    "seat": "N",
+    "card": "H6"
+   },
+   {
+    "seat": "E",
+    "card": "HJ"
+   },
+   {
+    "seat": "S",
+    "card": "HK"
+   },
+   {
+    "seat": "W",
+    "card": "H7"
+   },
+   {
+    "seat": "N",
+    "card": "H8"
+   },
+   {
+    "seat": "S",
+    "card": "DA"
+   },
+   {
+    "seat": "W",
+    "card": "D2"
+   },
+   {
+    "seat": "N",
+    "card": "C2"
+   },
+   {
+    "seat": "E",
+    "card": "D8"
+   },
+   {
+    "seat": "S",
+    "card": "DJ"
+   },
+   {
+    "seat": "W",
+    "card": "D3"
+   },
+   {
+    "seat": "N",
+    "card": "HQ"
+   },
+   {
+    "seat": "E",
+    "card": "D9"
+   },
+   {
+    "seat": "N",
+    "card": "CK"
+   },
+   {
+    "seat": "E",
+    "card": "C7"
+   },
+   {
+    "seat": "S",
+    "card": "DT"
+   },
+   {
+    "seat": "W",
+    "card": "C5"
+   },
+   {
+    "seat": "N",
+    "card": "CQ"
+   },
+   {
+    "seat": "E",
+    "card": "H2"
+   },
+   {
+    "seat": "S",
+    "card": "S2"
+   },
+   {
+    "seat": "W",
+    "card": "C8"
+   },
+   {
+    "seat": "E",
+    "card": "H9"
+   },
+   {
+    "seat": "S",
+    "card": "S4"
+   },
+   {
+    "seat": "W",
+    "card": "S6"
+   },
+   {
+    "seat": "N",
+    "card": "S5"
+   },
+   {
+    "seat": "E",
+    "card": "H5"
+   },
+   {
+    "seat": "S",
+    "card": "ST"
+   },
+   {
+    "seat": "W",
+    "card": "S9"
+   },
+   {
+    "seat": "N",
+    "card": "S7"
+   },
+   {
+    "seat": "E",
+    "card": "H4"
+   },
+   {
+    "seat": "S",
+    "card": "SJ"
+   },
+   {
+    "seat": "W",
+    "card": "S3"
+   },
+   {
+    "seat": "N",
+    "card": "C3"
+   },
+   {
+    "seat": "E",
+    "card": "SA"
+   },
+   {
+    "seat": "S",
+    "card": "SK"
+   },
+   {
+    "seat": "W",
+    "card": "D4"
+   },
+   {
+    "seat": "N",
+    "card": "S8"
+   }
+  ]
+ },
+ "legal_actions": {
+  "cards": [
+   "SQ",
+   "DQ"
+  ]
+ }
+}
