@@ -121,6 +121,13 @@ ARVA_PORT (2026-12-08): a forkolt tervező munkások induláskor bezárják az �
 
 FORK_KIMENET (2026-12-09, a 101. tábla): a forkolt munkások saját stdout/stderr-t kapnak (a szülő zárja a fork pillanatában foglalt lehetett — egy másik kérés naplója —, és a munkás a kilépéskori ürítésnél örökre megállt); a pool lezárása nem vár a munkásokra, hanem lelövi őket, amikor az eredmények megvannak. Eddig ilyenkor a kérés soha nem válaszolt, és napló sem íródott.
 
+LEPES_IDOKERET és LEPES_OR (2026-12-09, a 101. tábla): a lépéskérés (`/v1/bridge/step`) mindig válaszol a határidőn belül.
+
+| Változó | Alap | Mire |
+|---|---|---|
+| `KIBIC_K_LEPES_IDOKERET` | 1 | A lépés részeinek (kiaduzás döntése, újratervezés, felülvizsgálat, előkészítés, a hívásra tett lap) közös kerete a határidő `KIBIC_LEPES_ARANY` (0,85) része: mindegyik legfeljebb a maradékot kapja (eddig külön-külön 45%-ot — a 101. táblán 82 s + 172 s). Az elhagyható részek kimaradnak, ha a maradék kevesebb, mint a határidő `KIBIC_OPCIONALIS_MIN` (0,30) része. A kiadás előtti felülvizsgálat kimarad, ha ebben az ütésben a kiaduzás döntése már lefutott, és a lap adu. |
+| `KIBIC_K_LEPES_OR` | 1 | A terv lépése külön szálon fut; ha a határidő `KIBIC_LEPES_OR_ARANY` (0,80) részéig nem végez, a kibic általános lejátszója ad lapot a maradék idővel (`meta.source = fallback`), a tervezés a háttérben befejeződik, a következő lépés már az új tervvel megy. A `/play` tervműhelyes útja ezt nem használja (ott a régi lejátszó a tartalék). |
+
 BETOLT_TAR (2026-12-08): a tárolt terv betöltésekor a színkezelés-elemző eredménye a folyamat memóriájában marad (`KIBIC_ELEMZO_TAR_MAX`, alap 512 bejegyzés), nem számolódik újra minden kérésnél (a 3♥-es táblán kérésenként ~35 s volt, újratervezésnél többször is).
 
 | Változó | Alap | Jelentés |

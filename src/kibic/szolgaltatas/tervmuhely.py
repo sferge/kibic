@@ -937,8 +937,33 @@ def _dd_fv(dd_zar):
     return fv
 
 
+# LEPES_IDOKERET (2026-12-09, a 101. tábla): egy lépéskérés részei (a kiaduzás döntése,
+# újratervezés, felülvizsgálat…) eddig külön-külön kapták a határidő 45%-át — együtt
+# túlléphették a `deadline_ms`-t (a 12. lapnál 82 s + 172 s: az MB nem kapott lapot). Most
+# a kérésnek közös kerete van (a határidő LEPES_ARANY része): minden rész legfeljebb a
+# maradékot kapja, és az elhagyható részek (felülvizsgálat, előkészítés, a kiaduzás és a
+# hívásra tett lap döntése) kimaradnak, ha a maradék kevesebb, mint a határidő
+# OPCIONALIS_MIN része — ilyenkor a meglévő terv lapja megy.
+SZABALY_LEPES_IDOKERET = os.getenv("KIBIC_K_LEPES_IDOKERET", "1") != "0"
+LEPES_ARANY = float(os.getenv("KIBIC_LEPES_ARANY", "0.85"))
+OPCIONALIS_MIN = float(os.getenv("KIBIC_OPCIONALIS_MIN", "0.30"))
+
+
+def _lepes_maradek() -> float | None:
+    """A folyó lépéskérés közös keretéből hátralévő idő (s), vagy None (nincs keret)."""
+    vege = getattr(_SZAL, "lepes_vege", None)
+    return None if vege is None else vege - time.time()
+
+
+def _van_ido_opcionalisra(keres: dict) -> bool:
+    m = _lepes_maradek()
+    return m is None or m >= OPCIONALIS_MIN * int(keres.get("deadline_ms") or 60000) / 1000
+
+
 def _hatarido_s(keres: dict, elso: bool = False) -> float:
-    return int(keres.get("deadline_ms") or 60000) / 1000 * (ELSO_ARANY if elso else ARANY)
+    alap = int(keres.get("deadline_ms") or 60000) / 1000 * (ELSO_ARANY if elso else ARANY)
+    m = _lepes_maradek()
+    return alap if m is None else max(1.0, min(alap, m))
 
 
 # --- a végrehajtó a mostani állásig ----------------------------------------------------
@@ -1640,10 +1665,70 @@ def _terv_elfogyott(rek: Rekord, v, j, h: "Helyzet | None" = None) -> bool:
     return any(f(allas, sz) for sz in "SHDC" for f in (_beszoritas, _vetkozteto))
 
 
+# LEPES_OR (2026-12-09, a 101. tábla): a lépéskérés mindig válaszol a határidőn belül. A
+# terv lépése külön szálon fut; ha a határidő LEPES_OR_ARANY részéig nem végez, a kibic
+# általános lejátszója (a /play döntése, a maradék idővel) ad lapot, a tervezés a háttérben
+# befejeződik, és a következő lépés már az új tervvel megy. A tervező egyes részei (a
+# jelöltek színkezelése) nem szakíthatók meg — ez az őr akkor is tartja a határidőt, ha a
+# sémák száma nő.
+SZABALY_LEPES_OR = os.getenv("KIBIC_K_LEPES_OR", "1") != "0"
+LEPES_OR_ARANY = float(os.getenv("KIBIC_LEPES_OR_ARANY", "0.80"))
+
+
+def _szal_allapot() -> list:
+    """A kérés szálának helyi állapotai (a megállító, az életjel feladata, a terhelésmérő),
+    hogy a terv lépését futtató szál is lássa őket."""
+    from ..motor import tervparhuzam as tp
+    from . import surgetes, terheles
+    return [(ns, dict(ns.__dict__)) for ns in (_SZAL, tp._SZAL, surgetes._SZAL, terheles._HELYI)]
+
+
 def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
     """A lépéskérés (a modul leírásának 1–5. pontja). `tartalek_fv(keres)`: a kibic
     általános lejátszója (a /play döntése), ha a tervnek nincs lapja."""
+    if not SZABALY_LEPES_OR or tartalek_fv is None:
+        return _step_idokerettel(keres, dd_zar, tartalek_fv)
     t0 = time.time()
+    hatarido = int(keres.get("deadline_ms") or 60000) / 1000
+    allapot = _szal_allapot()
+    eredmeny: dict = {}
+
+    def fut():
+        for ns, d in allapot:
+            ns.__dict__.update(d)
+        try:
+            eredmeny["v"] = _step_idokerettel(keres, dd_zar, tartalek_fv)
+        except BaseException as e:               # noqa: BLE001 — a hívó szálon dobjuk tovább
+            eredmeny["e"] = e
+
+    szal = threading.Thread(target=fut, name="kibic-terv-lepes", daemon=True)
+    szal.start()
+    szal.join(timeout=max(1.0, hatarido * LEPES_OR_ARANY - (time.time() - t0)))
+    if not szal.is_alive():
+        if "e" in eredmeny:
+            raise eredmeny["e"]
+        return eredmeny["v"]
+    # a terv nem végzett időben: a /play döntése a maradék idővel
+    maradek_ms = max(2000, int((hatarido - (time.time() - t0)) * 1000 * 0.8))
+    k2 = dict(keres, deadline_ms=maradek_ms)
+    ki = _tartalek(k2, tartalek_fv, f"a terv lépése {hatarido * LEPES_OR_ARANY:.0f} s alatt nem "
+                                    "végzett (a háttérben folytatja)")
+    ki["request_id"] = keres.get("request_id")
+    return ki
+
+
+def _step_idokerettel(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
+    t0 = time.time()
+    elozo_vege = getattr(_SZAL, "lepes_vege", None)
+    if SZABALY_LEPES_IDOKERET:
+        _SZAL.lepes_vege = t0 + int(keres.get("deadline_ms") or 60000) / 1000 * LEPES_ARANY
+    try:
+        return _step_valasz(keres, dd_zar, tartalek_fv, t0)
+    finally:
+        _SZAL.lepes_vege = elozo_vege
+
+
+def _step_valasz(keres: dict, dd_zar, tartalek_fv, t0: float) -> dict:
     try:
         h = helyzet(keres)
     except MuhelyHiba as e:
@@ -1713,7 +1798,8 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
     u = j.soron()
     if not j.mi(u):
         return _alap_valasz(keres, "step", "stale_state", "Most nem a felvevő oldala következik.")
-    if ok is None and _utes_dontes_kell(rek, h, v):
+    kiutes_futott = False
+    if ok is None and _utes_dontes_kell(rek, h, v) and _van_ido_opcionalisra(keres):
         # HIVASRA_TETT_LAP: a terv a folyó ütésben készült (pl. az asztal lapjánál); a
         # felvevő lapja is a terv döntése — most, hogy a védő lapja is látszik
         _eletjel("terv_lap")
@@ -1727,7 +1813,7 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
             ment(kulcs, rek, "a védő hívására tett lap: " + ("a terv döntése" if uj else "nincs jobb a szokásosnál"))
         v.kenyszer = _kenyszer(rek)
         v.megtart = {Lap.parse(x) for x in rek.utes_megtart or []}
-    if _elokeszites_kell(rek, h):
+    if _elokeszites_kell(rek, h) and _van_ido_opcionalisra(keres):
         # ELOKESZITHETO_TERVEK (a szerkesztő, 2026-12-07): nagy résnél a lapcsoportok
         # maradék helyzetére tervezünk; a legjobb csoport lapja és terve megy
         _eletjel("elokeszites")
@@ -1759,9 +1845,10 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
         ok = "döntési pont: kiaduzás vagy halasztás (a terv egy része lezárult, vagy a védők ütöttek)"
         rek = _uj_terv(keres, h, kulcs, dd_zar, ok, rek)
         v, j, _ = vegrehajto(rek, h)
-    if _kiutes_dontes_kell(rek, h, v):
+    if _kiutes_dontes_kell(rek, h, v) and _van_ido_opcionalisra(keres):
         # KIUTES_DONTES (a szerkesztő, 2026-12-07): kiaduzás most vagy később — a szimuláció dönt
         _eletjel("kiutes_dontes")
+        kiutes_futott = True
         kd = _lepes_kiutes_dontes(keres, h, rek, dd_zar)
         if kd is not None:
             d, mod, (most, kesobb), n = kd
@@ -1778,7 +1865,11 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
         v, j, _ = vegrehajto(rek, h)
         elotte = len(v.naplo)
         lap = v.lap(u)
-    if ok is None and lap is not None and not _szandekos_kiadas(v) and _kiadas_elotti_kell(rek, h, j, u, lap):
+    if ok is None and lap is not None and not (kiutes_futott and lap.szin == h.adu) \
+            and _van_ido_opcionalisra(keres) \
+            and not _szandekos_kiadas(v) and _kiadas_elotti_kell(rek, h, j, u, lap):
+        # (a kiaduzás döntése ebben az ütésben már lefutott: a kiütést a szimuláció mérte —
+        # LEPES_IDOKERET, a 101. tábla)
         # KIADAS_ELOTTI_FELULVIZSGALAT (a szerkesztő, 2026-12-07, a 72. tábla): a terv lapja
         # biztosan kiadja az ütést — előtte (ütésenként egyszer) felülvizsgáljuk a tervet;
         # a régi marad, ha az új nem érezhetően jobb (TERV_MEGTARTAS tűrése)
