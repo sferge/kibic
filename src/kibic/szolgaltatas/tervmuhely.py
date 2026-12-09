@@ -43,7 +43,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..domain import Lap, Leosztas, kovetkezo_ules, vonal
-from ..domain.kartya import Kez
+from ..domain.kartya import LAPOK, Kez
 from ..motor import lejatszas as lj
 from ..motor import tervjatszo as tj
 from ..motor.tervellenorzo import vilagok
@@ -1207,7 +1207,7 @@ def _vilag_fv(h: Helyzet):
     return fv
 
 
-def vegrehajto(rek: Rekord, h: Helyzet) -> tuple[Vegrehajto, tj.Jatek, list[str]]:
+def vegrehajto(rek: Rekord, h: Helyzet, begyujtott=frozenset()) -> tuple[Vegrehajto, tj.Jatek, list[str]]:
     """A terv végrehajtója a tervezés pillanatától a mostani állásig: a lement
     lapokon végigmegy (a saját döntéseit is meghozza, hogy az egységek állapota a
     megfigyelés szerint haladjon). Vissza: a végrehajtó, a játék, és az eltérések
@@ -1223,9 +1223,10 @@ def vegrehajto(rek: Rekord, h: Helyzet) -> tuple[Vegrehajto, tj.Jatek, list[str]
         if j.mi(u):
             javasolt = v.lap(u)
             if javasolt != l:
-                elteresek.append(f"{len(j.lapok) // 4 + 1}. ütés: a javaslat {_lap(javasolt)} volt, "
-                                 f"{_lap(l)} ment le")
-                v.naplo.append(elteresek[-1])
+                if (len(j.lapok), str(l)) not in begyujtott:     # a begyűjtés lapja nem eltérés
+                    elteresek.append(f"{len(j.lapok) // 4 + 1}. ütés: a javaslat {_lap(javasolt)} volt, "
+                                     f"{_lap(l)} ment le")
+                    v.naplo.append(elteresek[-1])
                 if v.folyo is not None and v.folyo[2] == len(j.lapok):
                     v.folyo = None
                 v.szandek = {}
@@ -1576,6 +1577,8 @@ def plan_valasz(keres: dict, dd_zar=None) -> dict:
     except MuhelyHiba as e:
         return _alap_valasz(keres, "plan", e.status, str(e))
     kulcs = _kulcs(keres, h.felvevo)
+    for tar in (_BEGYUJTES_UT, _BEGYUJTOTT, _ATADVA):   # új (vagy újrajátszott) parti
+        tar.pop(kulcs, None)
     rek = _uj_terv(keres, h, kulcs, dd_zar, "tervkérés (/plan)")
     legjobb = rek.eredmenyek[0]
     v = _alap_valasz(keres, "plan", "planned" if legjobb.esely > 0 else "no_plan",
@@ -1650,6 +1653,9 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
         return _alap_valasz(keres, "step", e.status, str(e))
     kulcs = _kulcs(keres, h.felvevo)
     rek = betolt(kulcs, h)
+    bk = _begyujtes_valasz(keres, h, kulcs, rek, t0)
+    if bk is not None:
+        return bk
     ok = None
     jegyzet = None
     if rek is None:
@@ -1657,7 +1663,7 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
     elif h.lejatszott[:len(rek.lejatszott)] != rek.lejatszott:
         ok = "a lejátszás nem a terv folytatása"
     else:
-        v, j, elteresek = vegrehajto(rek, h)
+        v, j, elteresek = vegrehajto(rek, h, _BEGYUJTOTT.get(kulcs, frozenset()))
         km = kimutatasok(rek, h, v)
         tartalekban = _hibrid(rek) or not rek.eredmenyek or rek.eredmenyek[0].esely <= 0
         if km and not elteresek and not tartalekban and SZABALY_MEGTARTAS:
@@ -1904,6 +1910,101 @@ def _tartalek(keres: dict, tartalek_fv, miert: str) -> dict:
     claim = (((v or {}).get("meta") or {}).get("kibic") or {}).get("claim")
     if claim:
         ki["meta"]["kibic"] = {"claim": claim}
+    return ki
+
+
+# BEGYUJTES_TERV (a szerkesztő, 2026-12-09, a 95. tábla): ha a terítés biztos terve (a
+# kint lévő lapoktól függetlenül nyerő ütések sora) a felvételt teljesíti, a hátralévő
+# lapokat ebben a sorrendben hívjuk és tesszük (a partnerkéz lapjait is) — „a begyűjtés is
+# terv”: más szabály (lehívási sorrend, felülvizsgálat, újratervezés) nem szól bele.
+SZABALY_BEGYUJTES = os.getenv("KIBIC_K_BEGYUJTES_TERV", "1") != "0"
+_BEGYUJTES_UT: dict = {}       # kulcs -> (a sor kezdetének lapszáma, [Lepes])
+_BEGYUJTOTT: dict = {}         # kulcs -> {(sorszám, lap)}: a begyűjtés lapjai (nem eltérés a tervtől)
+# A terítés sora végigment, a felvétel megvan, a többi ütést a terítés átadja („a többit
+# átadom”): ezekben az ütésekben nincs újratervezés, a tárolt terv lapja megy
+_ATADVA: dict = {}             # kulcs -> a lapszám, amikortól átadjuk (újrajátszott partinál nem él)
+ATADAS = ("ATADAS",)
+
+
+def _begyujtes_lap(kulcs, h: Helyzet) -> tuple | None:
+    """(lap, leírás), ha a terítés sora szerint most a mi lapunk jön."""
+    if not SZABALY_BEGYUJTES:
+        return None
+    from ..motor.terites import terites
+    n = len(h.lejatszott)
+    lement = {str(l) for _, l in h.lejatszott}
+    if n % 4 == 0:
+        elozo = _BEGYUJTES_UT.get(kulcs)
+        try:
+            t = terites(h.allas_mb)
+        except Exception:                           # noqa: BLE001
+            t = None
+        if t is not None and t.terv and t.eddig + t.utesek >= 6 + h.kontraktus.szint:
+            _BEGYUJTES_UT[kulcs] = (n, list(t.terv))
+        else:
+            _BEGYUJTES_UT.pop(kulcs, None)
+            if elozo is not None and n >= elozo[0] + 4 * len(elozo[1]) \
+                    and all(str(x.hivott) in lement and str(x.tett) in lement for x in elozo[1]):
+                _ATADVA[kulcs] = n                  # a sor végigment, a felvétel megvan
+            return ATADAS if _ATADVA.get(kulcs, 99) <= n else None
+    if _ATADVA.get(kulcs, 99) <= n and kulcs not in _BEGYUJTES_UT:
+        return ATADAS
+    ut = _BEGYUJTES_UT.get(kulcs)
+    if ut is None:
+        return None
+    kezd, terv = ut
+    i = (n - kezd) // 4
+    if n < kezd or i >= len(terv):
+        return None
+    if any(str(x.hivott) not in lement or str(x.tett) not in lement for x in terv[:i]):
+        _BEGYUJTES_UT.pop(kulcs, None)             # a sor megszakadt
+        return None
+    lep = terv[i]
+    akt = h.lejatszott[n - n % 4:]
+    u = h.allas_mb.ules
+    if not akt:
+        lap = lep.hivott if u == lep.hivo else None
+    else:
+        lap = lep.tett if (u == lep.tevo and akt[0][1] == lep.hivott) else None
+    if lap is None or lap not in h.allas_mb.legalis:
+        return None
+    if len(_BEGYUJTOTT) > 4096:
+        _BEGYUJTOTT.clear()
+        _ATADVA.clear()
+    _BEGYUJTOTT.setdefault(kulcs, set()).add((n, str(lap)))
+    return lap, f"begyűjtés a terítés sora szerint ({i + 1}/{len(terv)})"
+
+
+def _begyujtes_valasz(keres: dict, h: Helyzet, kulcs, rek, t0) -> dict | None:
+    b = _begyujtes_lap(kulcs, h)
+    if b is None:
+        return None
+    atad = b is ATADAS
+    if atad:
+        lap = None
+        if rek is not None and h.lejatszott[:len(rek.lejatszott)] == rek.lejatszott:
+            try:
+                v, j, _ = vegrehajto(rek, h, _BEGYUJTOTT.get(kulcs, frozenset()))
+                lap = v.lap(j.soron())
+            except Exception:                       # noqa: BLE001
+                lap = None
+        if lap not in h.allas_mb.legalis:
+            lap = max(h.allas_mb.legalis, key=lambda x: LAPOK.index(x.ertek))   # a legkisebb
+        b = (lap, "a terítés a többi ütést átadja (nincs újratervezés)")
+    lap, leiras = b
+    ki = _alap_valasz(keres, "step", "action_available", f"{_lap(lap)} — {leiras}")
+    ki["action"] = {"type": "play", "card": h.allas_mb.legalis[lap]}
+    if not atad and not h.lejatszott[len(h.lejatszott) - len(h.lejatszott) % 4:]:
+        claim = _terites(h)
+        if claim is not None:
+            # a /play terítésének alakja (doc/MohaBridzs-kibic-interfesz.md): rule, claim, confidence 1,0
+            ki.setdefault("meta", {}).setdefault("kibic", {}).update(rule="TERITES", claim=claim)
+            ki["confidence"] = 1.0
+            ki["summary"] += f" — terítés: {claim['statement']}"
+    if rek is not None:
+        ki.update(plan_id=rek.plan_id, plan_revision=rek.revizio, analysis_result="existing_plan",
+                  replan_reason=None, plan=_terv_adat(rek))
+    ki.setdefault("meta", {})["elapsed_ms"] = int((time.time() - t0) * 1000)
     return ki
 
 
