@@ -247,8 +247,33 @@ def hallgato_socketek_zarasa() -> None:
             s.detach()
 
 
-def _munkas_init() -> None:
+def std_kimenet_ujra() -> None:
+    """FORK_KIMENET (2026-12-09, a 101. tábla): a forkolt munkás a szülő stdout/stderr
+    objektumát örökli a zárjával együtt. Ha a fork pillanatában a szülő egy másik szála
+    (egy másik kérés naplója) éppen írt, a zár a gyerekben örökre foglalt: a munkás a
+    kilépéskori ürítésnél (`_flush_std_streams`) megáll, a szülő `shutdown(wait=True)`-ja
+    rá vár — a kérés soha nem válaszol. A munkás saját kimenetet kap ugyanazokon a
+    leírókon (új zárral)."""
+    import sys
+    for nev, fd in (("stdout", 1), ("stderr", 2)):
+        try:
+            setattr(sys, nev, os.fdopen(os.dup(fd), "w", buffering=1, encoding="utf-8",
+                                        errors="backslashreplace"))
+        except OSError:
+            try:
+                setattr(sys, nev, open(os.devnull, "w"))
+            except OSError:
+                pass
+
+
+def fork_utan() -> None:
+    """A forkolt munkás indulása: saját kimenet, a hallgató socketek bezárva."""
+    std_kimenet_ujra()
     hallgato_socketek_zarasa()
+
+
+def _munkas_init() -> None:
+    fork_utan()
 
 
 def mp_kontextus():
@@ -338,8 +363,7 @@ def szamol_mind(elemzesek) -> None:
                         raise Megallitva("a háttértervezés leállt (új állás vagy időkeret)")
             MEMORIA[kulcs] = ertek
     finally:
-        for p in poolok:
-            p.shutdown(wait=True, cancel_futures=True)
+        _leallit(poolok)        # FORK_KIMENET: az eredmények megvannak, a munkásokra nem várunk
 
 
 # HATTER_LEALLITAS (2026-12-02): a háttértervezés folyamatai ne éljenek tovább, ha a
@@ -354,6 +378,12 @@ class Megallitva(Exception):
 def megallitoval(megallito):
     """Ezen a szálon a szamol_mind a megállítót figyeli (None: kikapcsolva)."""
     _SZAL.megallito = megallito
+
+
+def lezar(pool) -> None:
+    """A pool lezárása, amikor minden eredmény megvan: a még élő munkásokat lelőjük
+    (nem várunk rájuk — egy beragadt munkás nem tarthatja fel a kérést)."""
+    _leallit([pool])
 
 
 def _leallit(poolok) -> None:

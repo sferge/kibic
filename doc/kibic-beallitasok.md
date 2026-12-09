@@ -119,6 +119,8 @@ Indítás: `python -m kibic.cli.szolgaltatas --port 9050 --play-terv be --regi-t
 
 ARVA_PORT (2026-12-08): a forkolt tervező munkások induláskor bezárják az örökölt hallgató socketet (a szolgáltatás portját), így a szolgáltatás leállítása után egy még számoló munkás nem tartja foglalva a portot (`Address already in use`).
 
+FORK_KIMENET (2026-12-09, a 101. tábla): a forkolt munkások saját stdout/stderr-t kapnak (a szülő zárja a fork pillanatában foglalt lehetett — egy másik kérés naplója —, és a munkás a kilépéskori ürítésnél örökre megállt); a pool lezárása nem vár a munkásokra, hanem lelövi őket, amikor az eredmények megvannak. Eddig ilyenkor a kérés soha nem válaszolt, és napló sem íródott.
+
 BETOLT_TAR (2026-12-08): a tárolt terv betöltésekor a színkezelés-elemző eredménye a folyamat memóriájában marad (`KIBIC_ELEMZO_TAR_MAX`, alap 512 bejegyzés), nem számolódik újra minden kérésnél (a 3♥-es táblán kérésenként ~35 s volt, újratervezésnél többször is).
 
 | Változó | Alap | Jelentés |

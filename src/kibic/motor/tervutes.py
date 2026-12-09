@@ -304,10 +304,14 @@ class UtesTervezo:
                 _tarol(*_allas_tervezese(f))
             return
         belso = max(1, szalak_szama() // n)
-        with ProcessPoolExecutor(max_workers=n, mp_context=mp_kontextus(),
-                                 initializer=_szalak, initargs=(belso,)) as pool:
+        from .tervparhuzam import lezar
+        pool = ProcessPoolExecutor(max_workers=n, mp_context=mp_kontextus(),
+                                   initializer=_szalak, initargs=(belso,))
+        try:
             for k, v, legjobb in pool.map(_allas_tervezese, feladat):
                 _tarol(k, v, legjobb)
+        finally:
+            lezar(pool)                          # FORK_KIMENET: nem vár a munkásokra
 
     @staticmethod
     def _jel(utes, mi: dict[str, set[Lap]]) -> tuple:
@@ -582,8 +586,8 @@ def _szalak(n: int) -> None:
     tervezett állások közt (4 állás 32 szálon: 8-8)."""
     import os
     os.environ["KIBIC_SZALAK"] = str(n)
-    from .tervparhuzam import hallgato_socketek_zarasa
-    hallgato_socketek_zarasa()                   # ARVA_PORT
+    from .tervparhuzam import fork_utan
+    fork_utan()                                  # ARVA_PORT, FORK_KIMENET
 
 
 def _allas_tervezese(f) -> tuple:

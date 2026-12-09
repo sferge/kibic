@@ -3494,8 +3494,8 @@ def _par_init():
     from ..solver import dds
     global PAR_GYEREK
     PAR_GYEREK = True                            # a gyerek egyszálú: a szülő DDS-zára nem kell
-    from .tervparhuzam import hallgato_socketek_zarasa
-    hallgato_socketek_zarasa()                   # ARVA_PORT: a szolgáltatás portja nem marad foglalt
+    from .tervparhuzam import fork_utan
+    fork_utan()                                  # ARVA_PORT, FORK_KIMENET (saját stdout/stderr)
     dds.ZAR = threading.RLock()
     if hasattr(dds, "_KESZLET_ZAR"):
         dds._KESZLET_ZAR = threading.Lock()
@@ -3697,10 +3697,9 @@ def ertekel_lepcsos(tervek: list[KTerv], vilagok: list, felvevo: str, adu: str |
                     kesz += 1
         finally:
             _PAR_TAR.pop(id(kulcs_), None)
-            if leallitva:
-                tp._leallit([pool])
-            else:
-                pool.shutdown(wait=True, cancel_futures=True)
+            # FORK_KIMENET (a 101. tábla): az eredmények megvannak — a munkásokra nem
+            # várunk (`shutdown(wait=True)` egy beragadt munkáson örökre megállt)
+            tp._leallit([pool])
         return kesz
 
     def kulcs(r):
