@@ -115,6 +115,17 @@ szingli lehet külön lapválasztó sor (`helyzet: HIVAS`). A motor ebből a
 hármasból rakja össze a lapválasztást; a „Mit hív?” megmutatja a láncot
 (RACS/VEDO_HIV/… › MODSZER/ATTITUD › TECHNIKA/HARMADIK_OTODIK).
 
+**Lopásadás** (2026-12-09): a rács `LOPASADAS` sora (`jel: LAVINTHAL`) él,
+ha menet közben olyan színt hívunk, amelyből a minták legalább negyedében
+(`KIBIC_LOPAS_BIZTOS`, alap 0,25) a partnernek nincs lapja, de adója van. A
+színt az elemzés választja; a lap az egyenértékűek közül a Lavinthal: nagy =
+a megmaradt két nem-adu szín közül a magasabbat kérjük vissza, kicsi = az
+alacsonyabbat (`modszer: LAVINTHAL`, `NAGY_FELSO` / `NAGY_ALSO`) — azt,
+amelyikben ütéshez jutunk (renonsz és van adunk, vagy a legmagasabb kint
+lévő lap nálunk). Ha a kettő egyforma, nincs jelzés. Aki lopott és hív, a
+partner hívott lapjából (a nem látott lapok felső vagy alsó fele) olvassa a
+kért színt, és a `PARTNER_KERESE` tűrésén belül azt hívja.
+
 **A legnagyobb nélkülözhető** (beépített): indító kijátszásnál a legnagyobb
 nem figura lap. JÁTÉK KÖZBENI hívásnál (`helyzet: HIVAS`) finomabb: a
 magában álló (nem sorozatbeli) 10-es vagy 9-es helyett a második legnagyobb;
@@ -276,6 +287,10 @@ eséllyel marad benne). A jelzésekből és a licitből levontak alapból súlyo
 - kovetkeztetes: LICIT_KIZARAS     # amit a licitjével KIZÁRT (2026-10-23, az alaprendszerben)
   kitol: [ELLENJATEKOSOK, FELVEVO]  # pl. passz 1♥-re: a licitmotor szimulációja
   suly: 0.2                         # szerint 0-5 pont; 1 pont eltérés fél súly
+- kovetkeztetes: PARTNER_VALTASA   # 2026-12-09: nagy-kicsivel dublót mutattunk, és a
+  kitol: [PARTNER]                  # partner mégis váltott — jó oka van: a hívott
+  suly: 0.25                        # színben szingli, vagy a folytatást a felvevő
+                                    # oldala felüllopná; ahol egyik sem, az kevesebbet ér
 ```
 
 A `LICIT_KIZARAS` a licit-szál kizárásos következtetését (`motor/kovetkeztetes.py`:

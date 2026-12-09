@@ -578,7 +578,7 @@ def test_kovetkeztetes_sor_nelkul_nincs(moha):
     assert not szm.merlegeles_sorok
     assert {k["kovetkeztetes"] for k in moha.kovetkeztetes_sorok} == {
         "LEGKISEBB_EGYENERTEKU", "LEGOLCSOBB_NYERO", "FIGURA_SOROZAT", "PARTNER_INDITASA", "PARTNER_DOBASA",
-        "LICIT_PONTHATAR", "LICIT_KIZARAS", "FELVETEL_HIHETO"}
+        "LICIT_PONTHATAR", "LICIT_KIZARAS", "FELVETEL_HIHETO", "PARTNER_VALTASA"}
     assert {m["merlegeles"] for m in moha.merlegeles_sorok} == {"ATVETEL", "PARTNER_KERESE", "ASZ_ALOL", "DUBLO_INDULAS"}
 
 

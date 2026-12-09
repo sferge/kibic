@@ -106,6 +106,7 @@ class JatekAllas:
     pontozas: str = "IMP"                   # IMP / MP (a kérés game.scoring-ja)
     partner_smith: str | None = None        # a partner Smith-jele: VALT / FOLYTAT (a mintákból)
     lopasos_arany: float | None = None      # indulásnál: a minták hányadában épül a felvétel lopásra
+    partner_lop: dict[str, float] | None = None   # hívásnál: színenként a minták hányadában lophat a partner
 
     @property
     def felvevo(self) -> str:
@@ -730,12 +731,73 @@ def _valasztas_suly(allas: JatekAllas, eredeti: dict[str, set[Lap]]) -> float:
     return w
 
 
+def valtas_helyzet(allas: JatekAllas) -> tuple[int, str, str] | None:
+    """
+    PARTNER_VALTASA (2026-12-09): a partner a kért folytatás helyett váltott.
+    Mi egy nem-adu színből (Y) nagy-kicsivel mindkét lapunkat letettük (dubló:
+    lopni kérünk), van adunk, a partner ütésben van — és nem Y-t hív, hanem
+    egy másik nem-adu színt (X). Visszaad: (az ütés sorszáma, X, Y), vagy None.
+    """
+    if not allas.vedo or not allas.adu:
+        return None
+    en, p = allas.ules, allas.partner()
+    sajat = allas.eredeti(en)
+    utesek = allas.utesek
+    for i, utes in enumerate(utesek):
+        if i == 0 or not utes or utes[0][0] != p:
+            continue
+        x = utes[0][1].szin
+        if x == allas.adu:
+            continue
+        elotte = [l for u in utesek[:i] for uu, l in u if uu == en]
+        akkor = sajat - set(elotte)
+        if not any(l.szin == allas.adu for l in akkor):
+            continue
+        for y in SZINEK:
+            if y in (x, allas.adu):
+                continue
+            enyem = [l for l in elotte if l.szin == y]
+            if len(enyem) == 2 and not any(l.szin == y for l in akkor) and \
+                    enyem[0].rang > enyem[1].rang:
+                return i, x, y
+    return None
+
+
+def _valtas_suly(allas: JatekAllas, eredeti: dict[str, set[Lap]], kov: Kovetkeztetes,
+                 vh: tuple[int, str, str] | None) -> float:
+    """Az elosztás súlya: ha a partner váltásának nincs jó oka benne, `suly`.
+    Jó ok: (a) X-ből szingli volt nála, és van adója (lopni akar); (b) a
+    folytatás értelmetlen: nála nincs több Y, vagy az utána ülő (a felvevő
+    oldala) is renonsz Y-ban, és van adója (felüllopná)."""
+    p = allas.partner()
+    if vh is None or p not in eredeti or not kov.van(p, "PARTNER_VALTASA"):
+        return 1.0
+    i, x, y = vh
+    lement = {l for u in allas.utesek[:i] for _, l in u}
+    nala = eredeti[p] - lement
+    if sum(1 for l in nala if l.szin == x) == 1 and any(l.szin == allas.adu for l in nala):
+        return 1.0
+    if not any(l.szin == y for l in nala):
+        return 1.0
+    bal = kovetkezo_ules(p, 1)
+    nala_bal = eredeti.get(bal, set()) - lement
+    if not any(l.szin == y for l in nala_bal) and any(l.szin == allas.adu for l in nala_bal):
+        return 1.0
+    return kov.suly.get("PARTNER_VALTASA", 0.25)
+
+
 def _jatek_suly(allas: JatekAllas, eredeti: dict[str, set[Lap]], kov: Kovetkeztetes | None,
                 cache: dict) -> tuple[float, set[str]]:
     """A lejátszásból levont következtetések súlya egy elosztásra."""
     if not kov:
         return 1.0, set()
     w, okok = _jelzes_suly(allas, eredeti, kov, cache)
+    if "VALTAS" not in cache:
+        cache["VALTAS"] = valtas_helyzet(allas)
+    wv = _valtas_suly(allas, eredeti, kov, cache["VALTAS"])
+    if wv < 1.0:
+        w *= wv
+        okok.add("PARTNER_VALTASA")
     # LICIT_KIZARAS: amit a licitjével kizárt (a licit-szál kizárásos
     # következtetése: pl. a passz 1♥-re „0-5 pont”). 1 pont eltérés félig,
     # több vagy a hossz ellentmondása `suly`-lyal.
@@ -1775,6 +1837,154 @@ def _legolcsobb(lap: Lap, jok: list[Lap], allas: JatekAllas,
     return min(egyenlok or [lap], key=lambda l: l.rang)
 
 
+# --- LOPÁSADÁS ÉS LAVINTHAL (2026-12-09, Védekezés és jelzések szál) ----------
+#
+# Ha a partnernek lopást adunk (a hívott színből nincs lapja, van adója), a
+# hívott lap Lavinthal: nagy lap a megmaradt két nem-adu szín közül a
+# magasabbat kéri vissza a lopás után, kicsi az alacsonyabbat — azt, amelyikkel
+# mi biztosabban jutunk ütéshez (a következő lopásért). A DD ezt nem látja: a
+# mintákban a partner mindent tud, a jelzésnek nincs értéke. Ezért a színt az
+# elemzés választja, a lapot (az egyenértékűek közül) a jelzés.
+# A fogadó oldal: a lopás után a partner hívott lapjából olvassuk a kért színt.
+LOPAS_BIZTOS = float(os.getenv("KIBIC_LOPAS_BIZTOS", "0.25"))
+
+
+def partner_lopasa(allas: JatekAllas, leosztasok: list[Leosztas],
+                   sulyok: list[float] | None = None) -> dict[str, float] | None:
+    """Színenként: a minták (súlyozott) hányadában nincs a partnernek abból a
+    színből lapja, de adója van — vagyis lopna, ha most azt hívjuk."""
+    if not allas.adu or not leosztasok or not allas.vedo:
+        return None
+    p = allas.partner()
+    lement = set(allas.jatszott(p))
+    ki = {sz: 0.0 for sz in SZINEK if sz != allas.adu}
+    osszes = 0.0
+    for lo, w in zip(leosztasok, sulyok or [1.0] * len(leosztasok)):
+        kez = [l for l in lo.kezek[p].lapok if l not in lement]
+        osszes += w
+        if not any(l.szin == allas.adu for l in kez):
+            continue
+        for sz in ki:
+            if not any(l.szin == sz for l in kez):
+                ki[sz] += w
+    if not osszes:
+        return None
+    return {sz: x / osszes for sz, x in ki.items()}
+
+
+def _lavinthal_irany(jelzesek, kert: str, masik: str) -> str:
+    """A kért szín -> MAGAS / ALACSONY (a `modszer: LAVINTHAL` szerint)."""
+    felso = SZINEK.index(kert) < SZINEK.index(masik)        # S > H > D > C
+    nagy_felso = dict(getattr(jelzesek, "modszer", {}) or {}).get("LAVINTHAL", "NAGY_FELSO") \
+        != "NAGY_ALSO"
+    return "MAGAS" if felso == nagy_felso else "ALACSONY"
+
+
+def _atmenet_ertek(allas: JatekAllas, kez: list[Lap], sz: str, adu_marad: int) -> float:
+    """Mennyire jutunk ütéshez, ha a partner ezt a színt hívja: 2 = biztosan
+    (renonsz és van adunk; vagy nálunk a szín legmagasabb kint lévő lapja),
+    különben a figuráink ereje (a K 0,3)."""
+    lapok = [l for l in kez if l.szin == sz]
+    if not lapok:
+        return 2.0 if adu_marad > 0 else 0.0
+    latott = set().union(*(allas.eredeti(u) for u in allas.lathato)) | \
+        {l for _, l in allas.lejatszott}
+    legfelso = max(lapok, key=lambda l: l.rang)
+    magasabb = [Lap(sz, e) for e in LAPOK if Lap(sz, e).rang > legfelso.rang]
+    if all(x in latott and x not in allas.lathato.get(allas.asztal, []) for x in magasabb):
+        return 2.0
+    return _hcp(lapok) / 10.0
+
+
+def lavinthal_kert_szin(allas: JatekAllas, kez: list[Lap], hivott: str) -> tuple[str, str] | None:
+    """(a kért szín, a másik szín), ha az egyik egyértelműen jobb átmenet."""
+    tobbi = [sz for sz in SZINEK if sz not in (allas.adu, hivott)]
+    if len(tobbi) != 2:
+        return None
+    adu = sum(1 for l in kez if l.szin == allas.adu)
+    e = {sz: _atmenet_ertek(allas, kez, sz, adu) for sz in tobbi}
+    a, b = tobbi
+    if abs(e[a] - e[b]) < 0.05:
+        return None
+    return (a, b) if e[a] > e[b] else (b, a)
+
+
+def _lopasadas(allas: JatekAllas, jelzesek, d: Dontes, stat) -> Dontes:
+    """A HÍVÁS lapja lopásadásnál: a szín marad, a lap Lavinthal."""
+    if d.helyzet != "HIVAS" or not allas.adu or not allas.partner_lop or not jelzesek:
+        return d
+    sz = d.lap.szin
+    if sz == allas.adu or allas.partner_lop.get(sz, 0.0) < LOPAS_BIZTOS:
+        return d
+    if _racs_jel(jelzesek, "LOPASADAS", allas.felvetel, False) != "LAVINTHAL":
+        return d
+    if jelzesek.nincs_jelzes(allas.kontraktus.szint, allas.felvetel) \
+            if hasattr(jelzesek, "nincs_jelzes") else False:
+        return d
+    kez = allas.lathato[allas.ules]
+    kert = lavinthal_kert_szin(allas, kez, sz)
+    if kert is None:
+        return d
+    szinben = [l for l in allas.legalis if l.szin == sz]
+    if stat:
+        ert = [stat[l].ertek for l in szinben if l in stat and stat[l].osztaly != "BIZTOSAN_ROSSZ"]
+        if not ert:
+            return d
+        hatar = max(ert) - SZIN_EGYENLO
+        szinben = [l for l in szinben if l in stat and stat[l].osztaly != "BIZTOSAN_ROSSZ"
+                   and stat[l].ertek >= hatar - 1e-9] or [d.lap]
+    if len(szinben) < 2:
+        return d
+    irany = _lavinthal_irany(jelzesek, *kert)
+    lap = max(szinben, key=lambda l: l.rang) if irany == "MAGAS" else min(szinben, key=lambda l: l.rang)
+    if lap == d.lap and "Lavinthal" in d.indok:
+        return d
+    nev = _szep(Lap(kert[0], "2"))[0]
+    return Dontes(lap, f"lopásadás ({allas.partner_lop[sz]:.0%} eséllyel lop a partner): "
+                       f"Lavinthal — {'nagy' if irany == 'MAGAS' else 'kis'} lap, a {nev} "
+                       "visszahívását kérem (ott jutok ütéshez)",
+                  szabaly="RACS/LOPASADAS", helyzet="HIVAS", jo=d.jo)
+
+
+def partner_lavinthal_szine(allas: JatekAllas, jelzesek) -> str | None:
+    """
+    A fogadó oldal: az előző ütést a partner hívta, MI loptuk el és vittük, és
+    most mi hívunk. A partner hívott lapja Lavinthal (a rács LOPASADAS sora
+    szerint): nagy (a nem látott lapok felső fele) = a magasabb, kicsi = az
+    alacsonyabb nem-adu szín a hívott színen kívül.
+    """
+    if not jelzesek or not allas.vedo or not allas.adu or allas.aktualis:
+        return None
+    if _racs_jel(jelzesek, "LOPASADAS", allas.felvetel, False) != "LAVINTHAL":
+        return None
+    utesek = [u for u in allas.utesek if len(u) == 4]
+    if not utesek:
+        return None
+    utes = utesek[-1]
+    hivo, l0 = utes[0]
+    if hivo != allas.partner() or l0.szin == allas.adu:
+        return None
+    sajat = next((l for u, l in utes if u == allas.ules), None)
+    if sajat is None or sajat.szin != allas.adu or _nyero(utes, allas.adu)[0] != allas.ules:
+        return None
+    tobbi = [sz for sz in SZINEK if sz not in (allas.adu, l0.szin)]
+    if len(tobbi) != 2:
+        return None
+    # a hívott lap a partner szemszögéből lehetséges lapok között: felső vagy alsó fél
+    ismert = set(allas.lathato[allas.ules]) | set(allas.lathato.get(allas.asztal, [])) | \
+        {l for _, l in allas.lejatszott if l != l0}
+    lehet = [Lap(l0.szin, e) for e in LAPOK if Lap(l0.szin, e) not in ismert]
+    lehet = sorted(set(lehet), key=lambda l: l.rang)
+    if len(lehet) < 2:
+        return None
+    hely = lehet.index(l0)
+    if 2 * hely + 1 == len(lehet):                          # pontosan középen: semleges
+        return None
+    irany = "MAGAS" if 2 * hely + 1 > len(lehet) else "ALACSONY"
+    a, b = tobbi
+    return a if _lavinthal_irany(jelzesek, a, b) == irany else b
+
+
 def dontes(allas: JatekAllas, jelzesek=None, stat: dict[Lap, LapStat] | None = None) -> Dontes:
     d = _dontes(allas, jelzesek, stat)
     if allas.vedo and "FIGURA_SOROZAT" in _sajat_kodok(jelzesek):
@@ -1782,6 +1992,8 @@ def dontes(allas: JatekAllas, jelzesek=None, stat: dict[Lap, LapStat] | None = N
         if lap != d.lap:
             d = Dontes(lap, d.indok + "; a sorozat teteje (FIGURA_SOROZAT)", szabaly=d.szabaly,
                        helyzet=d.helyzet, jo=d.jo)
+    if allas.vedo:
+        d = _lopasadas(allas, jelzesek, d, stat)
     return d
 
 
@@ -1852,12 +2064,16 @@ def _dontes(allas: JatekAllas, jelzesek=None, stat: dict[Lap, LapStat] | None = 
         kerese = jelzesek.merlegeles("PARTNER_KERESE") \
             if helyzet == "HIVAS" and jelzesek and hasattr(jelzesek, "merlegeles") else None
         kert = partner_kert_szine(allas, jelzesek) if kerese else None
+        kert_forras = "dobással"
+        if kerese and not kert:
+            kert = partner_lavinthal_szine(allas, jelzesek)
+            kert_forras = "a lopásadás lapjával (Lavinthal)"
         kertben = _partnersegben(stat, [l for l in legalis if kert and l.szin == kert], jo, kerese)
         if kertben:
             lap = next((l for l in kertben if l in konv), None) or max(
                 kertben, key=lambda l: (round(utes_kulcs(l), 6),
                                         l.rang if l.ertek in FIGURAK else -l.rang))
-            return Dontes(lap, "menet közbeni hívás: a partner dobással kért színe"
+            return Dontes(lap, f"menet közbeni hívás: a partner {kert_forras} kért színe"
                           + (" (az elemzés szerint ez is jó lap)" if lap in jo else
                              " (a partnerség kedvéért, az elemzés szerint alig rosszabb)"),
                           szabaly=kerese["kulcs"], helyzet=helyzet, jo=jo)
@@ -2180,6 +2396,7 @@ def jatek_dontes(allas: JatekAllas, jelzesek=None, kenyszertar: dict | None = No
             if k == 0:
                 if allas.vedo and not allas.aktualis and allas.lejatszott:
                     allas.partner_smith = partner_smith(allas, jelzesek, m.leosztasok, m.sulyok)
+                    allas.partner_lop = partner_lopasa(allas, m.leosztasok, m.sulyok)
                 kimerito, ismeretlen = m.kimerito, m.ismeretlen
                 osszevont = m.osszevont
                 igazitott = list(m.igazitott)
