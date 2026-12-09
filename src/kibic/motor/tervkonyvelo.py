@@ -40,7 +40,7 @@ import os as _os
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
             "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL",
-                    "LOPHATO_NYERO", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO")}
+                    "LOPHATO_NYERO", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
 
@@ -1635,8 +1635,60 @@ class Vegrehajto:
                     if e.allapot == "var":
                         self._siker(e)
                         e.allapot = "siker"
-                return e, k
+                return self._dobas_sorrend(e, k, kihagy) or (e, k)
         return None
+
+    def _dobas_sorrend(self, e: Egyseg, k: Kor, kihagy: tuple = ()) -> tuple[Egyseg, Kor] | None:
+        """DOBAS_SORREND (a szerkesztő, 2026-12-09, FS01 8. tábla, 6♠): a védőknek biztos
+        adu ütésük van, és több vesztőcseréből dobunk. Az utolsó dobás köre lophatja a
+        kint lévő adu birtokosa — az úgyis az övé, a dobás megvan (vesztőre vesztő); az
+        előtte lévőket lopás nélkül kell elvinnünk. Ezért:
+        1. előbb a közös mag: minden vesztőcsere azon körei, amelyekre a dobó kéz még
+           színt ad (ezek minden esetben kellenek, és közben látjuk az elosztást);
+        2. utána a dobási körök közül az jön, amelyikben az adu birtokosa még színt ad
+           (legkisebb az esélye, hogy üres); amelyikben kifogyhatott, az marad utoljára.
+        ♠AJ7652 ♥D5 ♦DB2 ♣K2 / ♠K83 ♥KT ♦ÁK64 ♣ÁD74, Északnál a ♠D: a 2-2 kör után a 3.
+        káró; ha a káró 3-3, a 3. treff, ha 4-2 (a 4. káró Északnál), a 4. káró."""
+        if not SZABALY["DOBAS_SORREND"] or self.adu is None or e.p.sema.azon != "VESZTOCSERE":
+            return None
+        j = self.j
+        kint = j.kint(self.adu)
+        if not kint:
+            return None
+        sajat = j.szin(j.felvevo, self.adu) + j.szin(j.asztal, self.adu)
+        rang = "AKQJT98765432"
+        if sajat and min(rang.index(l.ertek) for l in kint) > min(rang.index(l.ertek) for l in sajat):
+            return None                       # a kint lévő adu nem biztos ütés a védőknek
+        mieink = j.kezek[j.felvevo] | j.kezek[j.asztal]
+        jeloltek = []
+        for x in self.egysegek:
+            if x in kihagy or not x.el or x.p.sema.azon != "VESZTOCSERE" or self._bedobasra_var(x):
+                continue
+            kor = k if x is e else x.kor()
+            if kor is None or kor.fajta != "lehiv" or kor.lap is None or kor.lap not in mieink:
+                continue
+            dk = x.p.szerepek.get("DK")
+            if dk not in (j.felvevo, j.asztal):
+                continue
+            jeloltek.append((x, kor, bool(j.szin(dk, kor.lap.szin))))
+        if len(jeloltek) < 2:
+            return None
+        mag = [(x, kor) for x, kor, kovet in jeloltek if kovet]
+        if mag:
+            return None if any(x is e for x, _ in mag) else mag[0]
+        vedok = (kovetkezo_ules(j.felvevo, 1), kovetkezo_ules(j.felvevo, 3))
+        birtokos = [v for v in vedok if not self._mutatott_hiany(v, self.adu)] or list(vedok)
+
+        def lop_esely(kor):
+            sz = kor.lap.szin
+            return max(self._ures_esely(v, sz) for v in birtokos)
+        esely = {id(x): lop_esely(kor) for x, kor, _ in jeloltek}
+        legjobb = min(jeloltek, key=lambda t: esely[id(t[0])])
+        if esely[id(legjobb[0])] >= esely[id(e)] - 1e-9:
+            return None
+        self._jegyez(f"dobási sorrend: előbb {legjobb[0].p.rovid} (a kint lévő adu birtokosa "
+                     f"ott még színt ad), a lopható dobás marad utoljára")
+        return legjobb[0], legjobb[1]
 
     def _kovetkezo_hivo(self) -> str | None:
         """Melyik kezünkből indul a terv következő köre (mellékhatás nélkül)."""
