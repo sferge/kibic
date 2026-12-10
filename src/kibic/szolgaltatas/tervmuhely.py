@@ -160,6 +160,14 @@ SZABALY_GYENGE_ELAGAZAS = os.getenv("KIBIC_K_GYENGE_ELAGAZAS", "1") != "0"
 # különben a terv szabályai döntenek.
 SZABALY_KIUTES_DONTES = os.getenv("KIBIC_K_KIUTES_DONTES", "1") != "0"
 GYENGE_RES = float(os.getenv("KIBIC_GYENGE_TERV_RES", "0.25"))
+# NAGY_RES_ELLENORZES (2026-12-09, a 101. tábla): a „nagy rés” (és a gyenge terv) az
+# elágazási pontokon eddig teljes újratervezést indított — a 101. táblán az 5. lapnál 175–200 s,
+# és az új terv csak 4 világon készült (a régi 19-en). Most előbb csak a mostani terv esélye a
+# látott lapokkal (legfeljebb a lépés keretének NAGY_RES_ARANY részéig, legalább
+# NAGY_RES_MIN_VILAG világon); újratervezés csak, ha a terv érezhetően romlott (terv_borult).
+SZABALY_NAGY_RES_ELLENORZES = os.getenv("KIBIC_K_NAGY_RES_ELLENORZES", "1") != "0"
+NAGY_RES_ARANY = float(os.getenv("KIBIC_NAGY_RES_ARANY", "0.35"))
+NAGY_RES_MIN_VILAG = int(os.getenv("KIBIC_NAGY_RES_MIN_VILAG", "1"))
 # ERTEK_ALAPU_CEL (a szerkesztő, 2026-12-07, a 65. tábla): a terv célját a várható érték
 # választja, a versenyforma (game.scoring) szerint. A mérce világonként a felvétel pontos
 # teljesítéséhez viszonyított eredmény: IMP-ben (alapból) imp(pontszám − a pontos teljesítés
@@ -1273,7 +1281,8 @@ def _kimutatas_szoveg(km) -> str:
     return ", ".join(f"{KEZ_NEV[k]} nem adott {SZIN[sz]}-t" for k, sz in km)
 
 
-def terv_esely_most(rek: Rekord, h: Helyzet, dd_zar=None, vilag_db: int | None = None) -> tuple[float, int]:
+def terv_esely_most(rek: Rekord, h: Helyzet, dd_zar=None, vilag_db: int | None = None,
+                    hatar: float | None = None, min_vilag: int = 0) -> tuple[float, int]:
     """TERV_MEGTARTAS: a mostani terv esélye a látott lapokkal összeférő elosztásokon —
     a terv a tervezés pillanatától indul, a valóban lement lapokat lejátssza, aztán a
     védők a mindent látó védő szerint játszanak. Vissza: (esély, világok száma)."""
@@ -1290,14 +1299,17 @@ def terv_esely_most(rek: Rekord, h: Helyzet, dd_zar=None, vilag_db: int | None =
     tar = tj.DDTar(_dd_fv(dd_zar), h.kontraktus)
     cel = _cel(h.kontraktus, rek.cel_lent)
     kenyszer = h.lejatszott[len(rek.lejatszott):]
-    ok = 0
+    ok = n = 0
     for i, w in enumerate(vl):
+        if hatar is not None and n >= min_vilag and time.time() > hatar:
+            break                                  # NAGY_RES_ELLENORZES: időkeret
         def dd_vedo(j, i=i, w=w):
             return tj._vedo_lap(tar(i, w, j.lapok))
         ok += lejatszik(rek.terv, w, rek.felvevo, h.adu, rek.lejatszott, dd_vedo, cel=cel,
                         kenyszer=kenyszer, utes_dontes=_kenyszer(rek),
                         megtart={Lap.parse(x) for x in rek.utes_megtart or []}) >= cel
-    return (ok / len(vl) if vl else 0.0), len(vl)
+        n += 1
+    return (ok / n if n else 0.0), n
 
 
 def terv_borult(elotte: float, most: float, n: int) -> bool:
@@ -1791,6 +1803,19 @@ def _step_valasz(keres: dict, dd_zar, tartalek_fv, t0: float) -> dict:
             if (not SZABALY_BIZONYTALAN and es < GYENGE_ESELY) or (dd is not None and dd - es >= GYENGE_RES):
                 ok = (f"nagy rés: a terv esélye {es:.0%}" if SZABALY_BIZONYTALAN else f"gyenge terv: esélye {es:.0%}") \
                     + (f", a mindent látó felvevőé {dd:.0%}" if dd is not None else "")
+                if SZABALY_NAGY_RES_ELLENORZES and es > 0:
+                    # NAGY_RES_ELLENORZES (2026-12-09, a 101. tábla): a rés a terv készültekor is
+                    # ismert volt — előbb a mostani terv esélye a látott lapokkal (időkerettel);
+                    # teljes újratervezés csak, ha a terv érezhetően romlott
+                    _eletjel("terv_ellenorzes")
+                    most, n = terv_esely_most(rek, h, dd_zar, hatar=time.time() + _hatarido_s(keres) * NAGY_RES_ARANY,
+                                              min_vilag=NAGY_RES_MIN_VILAG)
+                    if not terv_borult(es, most, n):
+                        rek.esely_most = es if n < NAGY_RES_MIN_VILAG * 2 else most
+                        with _ZAR:
+                            ment(kulcs, rek, f"{ok} — a terv ellenőrizve ({n} világ: {most:.0%}), marad")
+                        jegyzet = f"a terv ellenőrizve ({n} világ, esélye {most:.0%}): marad"
+                        ok = None
     if ok is not None:
         folytat = rek is not None and h.lejatszott[:len(rek.lejatszott)] == rek.lejatszott
         rek = _uj_terv(keres, h, kulcs, dd_zar, ok, rek if folytat else None)
