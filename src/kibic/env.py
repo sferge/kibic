@@ -170,5 +170,33 @@ def allapot() -> dict:
     }
 
 
+def port() -> str:
+    """A szolgáltatás portja (TAR_PORT, 2026-12-10): a `KIBIC_PORT` (a
+    `python -m kibic.cli.szolgaltatas` beállítja), különben az indító parancs
+    `--port` kapcsolója (`uvicorn ... --port 9050`), különben „alap”."""
+    if os.getenv("KIBIC_PORT"):
+        return os.environ["KIBIC_PORT"]
+    import sys
+    a = sys.argv
+    for i, x in enumerate(a):
+        if x == "--port" and i + 1 < len(a):
+            return a[i + 1]
+        if x.startswith("--port="):
+            return x.split("=", 1)[1]
+    return "alap"
+
+
+def ut(ertek: str | None) -> str | None:
+    """Útvonal a beállításból (TAR_PORT): a `{port}` helyére a szolgáltatás
+    portja kerül, a `~` és a `$VALTOZO` kifejtődik. Így egy gépen több
+    példány (más-más porton) nem írja egymás fájljait:
+
+        KIBIC_TERVMUHELY_TAR=~/.cache/kibic/tervmuhely/{port}
+    """
+    if not ertek:
+        return ertek
+    return os.path.expanduser(os.path.expandvars(ertek.replace("{port}", port())))
+
+
 # A puszta import is betölt: így az sem baj, ha valaki elfelejti hívni.
 betolt()
