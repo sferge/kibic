@@ -76,3 +76,37 @@ def test_lassu_tartalek_helyett_veszlap(monkeypatch):
     vege.set()
     assert time.time() - t0 < 2.0 * tm.VESZ_ARANY + 0.3
     assert v["action"]["card"] == "H5" and "vészlap" in v["summary"]
+
+
+def test_veszlap_lop_ha_a_vedok_viszik():
+    """Színhiány, a védők viszik az ütést: a vészlap a legkisebb ütő adu (a 104. táblán a
+    ♦K-ra dobott)."""
+    k = dict(KERES, legal_actions={"cards": ["S3", "S7", "H4", "H9", "CA"]},
+             state={"contract": {"strain": "H"}, "current_seat": "E",
+                    "current_trick": [{"seat": "S", "card": "DK"}, {"seat": "W", "card": "D6"},
+                                      {"seat": "N", "card": "D4"}]})
+    assert tm._veszlap(k, "próba")["action"]["card"] == "H4"
+    k["state"]["current_trick"][2] = {"seat": "N", "card": "H2"}       # Észak lopott: felül
+    assert tm._veszlap(k, "próba")["action"]["card"] == "H4"
+    k["state"]["current_trick"] = [{"seat": "N", "card": "DK"}, {"seat": "E", "card": "DA"}]
+    k["state"]["current_seat"] = "W"                                     # a partner viszi: dob
+    assert tm._veszlap(dict(k, legal_actions={"cards": ["S3", "H4"]}), "próba")["action"]["card"] == "S3"
+
+
+def test_egy_terv_partinkent(monkeypatch):
+    """Ha a parti előző lépése a háttérben még tervez, nem indul mellette második."""
+    vege = threading.Event()
+    hivas = []
+
+    def lassu(keres, dd_zar=None, tartalek_fv=None):
+        hivas.append(1)
+        vege.wait(10)
+        return {"action": {"type": "play", "card": "SA"}}
+    monkeypatch.setattr(tm, "_step_idokerettel", lassu)
+    monkeypatch.setattr(tm, "helyzet", lambda k: type("H", (), {"felvevo": "S"})())
+    monkeypatch.setattr(tm, "_kulcs", lambda k, f: "parti-1")
+    tart = lambda k: {"action": {"type": "play", "card": "C2"}}       # noqa: E731
+    tm.step_valasz(dict(KERES), None, tart)
+    v = tm.step_valasz(dict(KERES, request_id="r2"), None, tart)
+    vege.set()
+    assert len(hivas) == 1 and v["action"]["card"] == "C2"

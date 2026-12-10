@@ -150,6 +150,14 @@ def main(argv=None) -> int:
     from .tervmeres import _tablak
 
     tk.SZABALY = _Kovetett(tk.SZABALY)
+    # a tartalék lejátszó, mint az MB /step-jénél: ha a tervnek nincs lapja (SEMAHIANY), vagy
+    # nem végez időben, a kibic általános lejátszója dönt (eddig a mérés az első szabályos
+    # lapot tette — a 40 partis mérés DD-vesztőinek fele ebből jött)
+    from ..szolgaltatas import api
+    from ..szolgaltatas.atjaro import _play_dontes
+
+    def tartalek(kk):
+        return _play_dontes(kk, api._rendszer_betolto, api._jelzesek_rendszerhez, api._DDS_ZAR, None)
     tm.TAR = pathlib.Path(tempfile.mkdtemp(prefix="szabalymeres-"))
     dd = tm._dd_fv(None)
     kell = _tablak(a.tablak)
@@ -174,12 +182,13 @@ def main(argv=None) -> int:
             if u in mi:
                 _, keres = _keres(p, lapok, seats, a.hatarido)
                 t0 = time.time()
-                v = tm.step_valasz(keres)
+                v = tm.step_valasz(keres, api._DDS_ZAR, tartalek)
                 c = (v.get("action") or {}).get("card")
                 if not c:                        # a lépéskérés nem adott lapot (a státusz a naplóban)
                     v["summary"] = f"NINCS LAP ({v.get('status')}): {v.get('summary', '')}"
                     c = keres["legal_actions"]["cards"][0]
                 rec = {"n": len(lapok), "u": u, "lap": c, "ido": round(time.time() - t0, 1),
+                       "forras": (v.get("meta") or {}).get("source"),
                        "ok": v.get("summary", ""), "dd": ertek.get(c), "dd_max": max(ertek.values())}
                 if len(keres["legal_actions"]["cards"]) > 1:
                     try:
