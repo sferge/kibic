@@ -84,9 +84,13 @@ def test_sema_nem_kell_ha_nincs_kint_adu():
                 if h.sema.azon == "VESZTORE_ADU"]
 
 
-def test_vegrehajto_dob_valodi_vesztot():
+def test_vegrehajto_dob_valodi_vesztot(monkeypatch):
     """A terv döntése (DOB): a ♥K-ra Dél nem lop, hanem a ♦ vesztőt dobja (nem a ♣-ot:
-    a ♣ÁK92 / ♣10874 negyedik lapja hosszúsági ütés lehet)."""
+    a ♣ÁK92 / ♣10874 negyedik lapja hosszúsági ütés lehet). (A végrehajtó próbája a
+    ♠ + ♣ színkezelés tervével: az aduvesztő-osztályok — ADU_OSZTALY — itt az üres
+    tervet tennék előre, mert a példa állásának célja kisebb a valódinál.)"""
+    from kibic.motor import tervkonyvelo as _tk
+    monkeypatch.setitem(_tk.SZABALY, "ADU_OSZTALY", False)
     from kibic.domain import Leosztas
     from kibic.domain.kartya import Kez
     from kibic.domain.pontozas import Kontraktus

@@ -210,3 +210,14 @@ BETOLT_TAR (2026-12-08): a tárolt terv betöltésekor a színkezelés-elemző e
 | `KIBIC_FELULLOPAS_KUSZOB` | 0.50 | MAGAS_LOPAS (b): a mögöttünk ülő védő ennyi eséllyel üres a színben (a licit és az indulás szerint sorsolt világokból, ennek híján lapszámolásból) — magasan lopunk, és a partner nyerőjére sem dobunk. |
 | `KIBIC_K_ADU_LEALLAS_KERET` | 0 | Az ADU_LEALLAS régi feltétele („a kint lévő aduk a többi vesztővel együtt beleférnek a keretbe”). 2026-12-04 óta nem része a szabálynak; bekapcsolva visszahozza (összevetéshez). |
 | `KIBIC_ELVAGAS_KUSZOB` | 0.10 | ADU_LEALLAS: a két kéz elvágása akkor fenyeget, ha a magas adus védő legalább ekkora eséllyel ellophatja az utolsó átmenetet (a lapszámolásból, hipergeometrikusan). |
+
+## Aduvesztő-osztályok, a feltételes forrás előzetes esélye (2026-12-10)
+
+A szerkesztő javaslata (a 101. tábla, 3♥): a terv első szorzója az, hány aduvesztőnk lesz; ettől
+függ, hány forrás kell még a mellékszínekből.
+
+| Változó | Alap | Mire |
+|---|---|---|
+| `KIBIC_K_ELOZETES` | 1 | A séma `elozetes` kulcsa (technikak.yaml): a feltételes forrás becsült esélye a terv előzetes esélyében; az ilyen egység nem „biztos”. A KVAZI_NAGY_LAP-é 0,25 (a védőknek kell hívniuk a színt, és a nagy lap helyét el kell találnunk) — eddig 100%-nak számított, és minden jelölt tervbe bekerült. |
+| `KIBIC_K_ADU_OSZTALY` | 1 | A jelöltek előzetes esélye aduvesztő-osztályonként: az aduszín alapkezelése (csak a biztos aduvesztők kerete) j vesztőt ad P(j) eséllyel (az elemző a tartásokon végigjátssza); j-nél r_j = ⌈mellékszín-vesztők + j − megengedett − 0,25⌉ forrás kell még; a terv esélye Σ P(j)·P(a mellékszín-egységek hozama ≥ r_j). Ha valamelyik osztályban kevesebb forrás is elég (akár semmi), az ennyit hozó tervek is jelöltek. A szimulációba osztályonként a legjobb kiegészítések is bejutnak. A játékterv-nézet mutatja az eloszlást és tervenként az osztályonkénti esélyt. |
+| `KIBIC_ADU_OSZTALY_MIN` | 0.05 | ennél ritkább aduvesztő-osztály nem számít |

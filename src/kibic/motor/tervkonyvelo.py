@@ -40,7 +40,8 @@ import os as _os
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
             "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL",
-                    "LOPHATO_NYERO", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "KVAZI_NAGY_LAP", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB")}
+                    "LOPHATO_NYERO", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "KVAZI_NAGY_LAP", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB",
+                    "ADU_OSZTALY")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
 
@@ -155,7 +156,8 @@ def tuple_keret(m, szerep: str, n: int):
 
 
 def biztos_egyseg(p: Peldany) -> bool:
-    return str(p.sema.siker).strip() == "True"
+    # ELOZETES: a becsült esélyű (feltételes) forrás nem biztos egység
+    return str(p.sema.siker).strip() == "True" and getattr(p.sema, "elozetes", None) is None
 
 
 def dobas_valtozatok(p: Peldany, allas: Allas) -> list[Peldany]:
@@ -368,8 +370,9 @@ def atmenet_szam(kezek: dict, F: str, A: str, kint: list, sz: str) -> tuple[int,
 
 def szinkezeles_peldany(allas: Allas, technikak: dict, sz: str, k: int, m: int,
                         ures: tuple[int, int] | None = None, esely_min: float = 0.01,
-                        fm=None, biztonsagi: bool = False) -> Peldany | None:
-    """Egy elemzős színkezelési egység (a szín, a cél: k ütés, legfeljebb m vesztés)."""
+                        fm=None, biztonsagi: bool = False, csak_politika: bool = False):
+    """Egy elemzős színkezelési egység (a szín, a cél: k ütés, legfeljebb m vesztés).
+    `csak_politika`: maga a kezelés (SzinPolitika), egység nélkül (ADU_OSZTALY)."""
     from .tervszinpolitika import SzinPolitika
     sema = technikak.get("SZINKEZELES")
     if sema is None:
@@ -396,6 +399,8 @@ def szinkezeles_peldany(allas: Allas, technikak: dict, sz: str, k: int, m: int,
                            None if ax is None else "-")
     except Exception:                            # noqa: BLE001
         return None
+    if csak_politika:
+        return pol
     if pol.p <= esely_min:
         return None
     fm = fm or _felmeres(allas, ures)
@@ -426,6 +431,8 @@ def szinkezeles_peldany(allas: Allas, technikak: dict, sz: str, k: int, m: int,
         # jelöltszűrésből kiszorította a jobb terveket: a kiaduzás marad)
         return None
     sz_ = {"k": k, "m": m, "biztos": biztos, "esely": pol.p, "aduval": False, "adu": adu}
+    if adu and SZABALY["ADU_OSZTALY"]:
+        sz_["_eloszlas"] = adu_eloszlas(pol)
     return Peldany(sema, sz, sz_, [Kor("elemzo", sz)], set(lapok), set(lapok),
                    {l for l in allas.kint_szin(sz)}, hozam)
 
@@ -531,9 +538,92 @@ def szinkezeles_peldanyok(allas: Allas, technikak: dict, igeny: int,
     return ki
 
 
+# --- ADU_OSZTALY (a szerkesztő, 2026-12-10, a 101. tábla) -------------------------------
+# A terv az aduvesztők száma szerint ágazik el: az aduszín kezelése j vesztőt ad P(j)
+# eséllyel (az elemző a tartásokon végigjátssza), és j-től függ, hány forrás kell még a
+# mellékszínekből: r_j = ⌈(a mellékszínek várható vesztői + j) − a megengedett kiadás − 0,25⌉.
+# A terv esélye Σ_j P(j) · P(a mellékszín-egységek hozama ≥ r_j). A jelöltek a
+# szimulációba osztályonként is bejutnak (minden j-re a legjobb kiegészítések), nem csak
+# ugyanannak a vázlatnak a változatai.
+ADU_OSZTALY_MIN = float(_os.getenv("KIBIC_ADU_OSZTALY_MIN", "0.05"))   # ennél ritkább osztály nem számít
+
+
+def adu_eloszlas(pol) -> dict[int, float]:
+    """A kezelés vesztéseinek eloszlása (j → P): a tartásokon a választott kezeléssel."""
+    try:
+        el = pol.el
+        ki = el.kimenetek(pol.k, pol.keret)
+        d: dict[int, float] = {}
+        for i, km in ki.items():
+            d[km.vesztes] = d.get(km.vesztes, 0.0) + el.tart[i][2]
+        w = sum(d.values())
+        return {j: x / w for j, x in sorted(d.items())} if w else {}
+    except Exception:                            # noqa: BLE001
+        return {}
+
+
+@dataclass
+class AduOsztalyok:
+    eloszlas: dict            # az alapkezelés (csak a biztos aduvesztők kerete) vesztői: j → P
+    mellek_vesztok: float     # a mellékszínek várható vesztői (a helyzetfelmérés)
+    megengedett: int
+
+    def igeny(self, j: int) -> int:
+        return max(0, math.ceil(self.mellek_vesztok + j - self.megengedett - 0.25))
+
+    def osztalyok(self) -> list[int]:
+        return [j for j, p in self.eloszlas.items() if p >= ADU_OSZTALY_MIN]
+
+
+def adu_osztalyok(allas: Allas, technikak: dict, ures, fm=None) -> AduOsztalyok | None:
+    if not (SZABALY["ADU_OSZTALY"] and allas.adu):
+        return None
+    fm = fm or _felmeres(allas, ures)
+    sfa = next((x for x in fm.szinek if x.szin == allas.adu), None)
+    kint = allas.kint_szin(allas.adu)
+    if sfa is None or not kint or len(kint) > ELEMZO_MAX_KINT:
+        return None
+    hossz = max(len(allas.szin(allas.felvevo, allas.adu)), len(allas.szin(allas.asztal, allas.adu)))
+    if hossz - sfa.kiado <= 0:
+        return None
+    pol = szinkezeles_peldany(allas, technikak, allas.adu, hossz - sfa.kiado, sfa.kiado, ures,
+                              fm=fm, csak_politika=True)
+    d = adu_eloszlas(pol) if pol is not None else {}
+    if not d:
+        return None
+    return AduOsztalyok(d, sum(x.vesztok for x in fm.szinek if x.szin != allas.adu), fm.megengedett)
+
+
+def _hozam_eloszlas(lepesek, eselyek: dict) -> dict[int, float]:
+    eloszlas = {0: 1.0}
+    for p in lepesek:
+        q = eselyek.get(id(p), 0.0)
+        uj: dict = {}
+        for h, w in eloszlas.items():
+            uj[h + p.hozam] = uj.get(h + p.hozam, 0.0) + w * q
+            uj[h] = uj.get(h, 0.0) + w * (1 - q)
+        eloszlas = uj
+    return eloszlas
+
+
+def osztaly_esely(t: "KTerv", eselyek: dict, ao: AduOsztalyok) -> tuple[float, dict, dict]:
+    """(a terv esélye, osztályonként: j → P(siker | j), a terv aduvesztő-eloszlása)."""
+    adu_egyseg = next((p for p in t.lepesek if p.sema.fajta == "elemzo" and p.szerepek.get("adu")
+                       and p.szerepek.get("_eloszlas")), None)
+    d = adu_egyseg.szerepek["_eloszlas"] if adu_egyseg is not None else ao.eloszlas
+    h = _hozam_eloszlas([p for p in t.lepesek if p is not adu_egyseg], eselyek)
+    felt = {}
+    for j in sorted(set(d) | set(ao.eloszlas)):
+        r = ao.igeny(j)
+        felt[j] = sum(w for x, w in h.items() if x >= r)
+    return sum(d.get(j, 0.0) * felt[j] for j in d), felt, d
+
+
 def egyseg_esely(p: Peldany, allas: Allas, ures: tuple[int, int] | None) -> float:
     """Egy egység esélye keresés nélkül: a biztosé 1, az elemzősé az elemzőé, a többié a
     `siker` feltétel az elosztásosztályokon (tervforras)."""
+    if getattr(p.sema, "elozetes", None) is not None:
+        return p.sema.elozetes                   # ELOZETES: a séma becslése
     if biztos_egyseg(p):
         return 1.0
     if p.sema.fajta == "elemzo":
@@ -652,6 +742,12 @@ def tervjeloltek(allas: Allas, technikak: dict, max_db: int = 60, igeny: int = 1
     egy_keszletre = max(8, max_db // max(1, len(keszletek)))
     ki: list[KTerv] = []
     latott = set()
+    # ADU_OSZTALY: ha valamelyik aduvesztő-osztályban kevesebb forrás is elég (pl. a jó
+    # adu-elosztásnál semmi), az ennyit hozó tervek is jelöltek
+    ao = adu_osztalyok(allas, technikak, ures) if max_szim else None
+    min_igeny = igeny
+    if ao is not None and ao.osztalyok():
+        min_igeny = min(igeny, min(ao.igeny(j) for j in ao.osztalyok()))
 
     # KOMBINACIO (a szerkesztő, 2026-11-21, BM A-11): pontos kombináció — ha egy szín
     # magában megoldja a partit (a kezelése ugyanazzal a vesztéskerettel fedi az igényt),
@@ -664,7 +760,7 @@ def tervjeloltek(allas: Allas, technikak: dict, max_db: int = 60, igeny: int = 1
 
     def hozzaad(lepesek):
         # a terv csak akkor jelölt, ha minden egysége sikere esetén fedi az igényt
-        if max_hozam(lepesek) < igeny:
+        if max_hozam(lepesek) < min_igeny:
             return
         if megoldo and sum(1 for p in lepesek if p.sema.fajta == "elemzo") >= 2:
             for p in lepesek:
@@ -731,7 +827,7 @@ def tervjeloltek(allas: Allas, technikak: dict, max_db: int = 60, igeny: int = 1
                         terv_fazis(lepesek) if SZABALY["SZAKASZ"] else None,
                         allas.adu is not None))
 
-    if igeny <= 0:
+    if min_igeny <= 0:
         hozzaad([])
     for alap in keszletek:
         eleje = len(ki)
@@ -768,7 +864,30 @@ def tervjeloltek(allas: Allas, technikak: dict, max_db: int = 60, igeny: int = 1
             from .tervfogas import terv_feltetel
             for t in ki:
                 t.fogas_ok = terv_feltetel(allas, t)
+        if ao is not None and ao.osztalyok():
+            for t in ki:
+                t.elozetes, t.osztaly_esely, t.adu_eloszlas = osztaly_esely(t, eselyek, ao)
+                t.adu_osztalyok = ao
         ki.sort(key=lambda t: (not getattr(t, "fogas_ok", True), -round(t.elozetes, 3), len(t.lepesek)))
+        if ao is not None and ao.osztalyok() and len(ki) > max_szim:
+            # osztályonként a legjobb kiegészítések, a többi hely az összesített esély szerint
+            J = ao.osztalyok()
+            kvota = max(1, max_szim // (2 * len(J)))
+            valasztott: list[KTerv] = []
+            for j in J:
+                sor = sorted(ki, key=lambda t: (not getattr(t, "fogas_ok", True),
+                                                -round(t.osztaly_esely.get(j, 0.0), 3),
+                                                -round(t.elozetes, 3), len(t.lepesek)))
+                for t in sor[:kvota]:
+                    if all(t is not x for x in valasztott):
+                        valasztott.append(t)
+            for t in ki:
+                if len(valasztott) >= max_szim:
+                    break
+                if all(t is not x for x in valasztott):
+                    valasztott.append(t)
+            ki = sorted(valasztott, key=lambda t: (not getattr(t, "fogas_ok", True), -round(t.elozetes, 3),
+                                                   len(t.lepesek)))
         ki = ki[:max_szim]
     if not ki:
         # egyik terv sem fedi az igényt: a legtöbbet hozók (a tartalék dönt majd)
