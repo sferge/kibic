@@ -36,6 +36,8 @@ class Forras:
 def esely(p: Peldany, kint, ures: dict[str, int], korlatok: list[Korlat] = ()) -> float:
     """A technika `siker` feltételének valószínűsége (osztályokon)."""
     siker = str(p.sema.siker).strip()
+    if getattr(p.sema, "elozetes", None) is not None:
+        return p.sema.elozetes                   # ELOZETES: a séma becslése
     if siker == "True":
         return 1.0
     oszt = osztalyok(kint, ures, p.relevans, list(korlatok))
@@ -58,6 +60,7 @@ def forrasok(allas: Allas, technikak: dict, ures: dict[str, int],
     ki = []
     for p in peldanyok(allas, technikak):
         e = esely(p, allas.kint, ures, korlatok)
-        ki.append(Forras(p, p.hozam, e, p.sema.kudarc_koltseg, str(p.sema.siker).strip() == "True"))
+        ki.append(Forras(p, p.hozam, e, p.sema.kudarc_koltseg, str(p.sema.siker).strip() == "True"
+                         and getattr(p.sema, "elozetes", None) is None))
     ki.sort(key=lambda f: (-f.hozam * f.esely, f.kudarc, f.nev))
     return ki

@@ -1373,14 +1373,34 @@ def _hibrid(rek: Rekord) -> bool:
     return rek.eredmenyek[0].esely < rek.dd_felso - HIBRID
 
 
+def _osztaly_cella(t) -> str:
+    """ADU_OSZTALY: a terv esélye aduvesztő-osztályonként (j vesztő: P(siker | j))."""
+    oe = getattr(t, "osztaly_esely", None)
+    ao = getattr(t, "adu_osztalyok", None)
+    if not oe or ao is None:
+        return ""
+    return " · ".join(f"{j}: {100 * oe[j]:.0f}%" for j in ao.osztalyok() if j in oe)
+
+
 def _terv_html(rek: Rekord) -> str:
+    ao = next((getattr(r.terv, "adu_osztalyok", None) for r in rek.eredmenyek
+               if getattr(r.terv, "adu_osztalyok", None) is not None), None)
     sorok = "".join(
         f"<tr><td>{'➜ ' if r.terv is rek.terv else ''}{html.escape(_szep(r.terv.nev))}</td>"
         f"<td>{'' if r.terv.elozetes is None else f'{100 * r.terv.elozetes:.0f}%'}</td>"
-        f"<td>{100 * r.esely:.0f}%</td><td>{(r.utesek / r.n if r.n else 0):.2f}</td></tr>"
+        + (f"<td>{_osztaly_cella(r.terv)}</td>" if ao is not None else "")
+        + f"<td>{100 * r.esely:.0f}%</td><td>{(r.utesek / r.n if r.n else 0):.2f}</td></tr>"
         for r in rek.eredmenyek[:12])
-    return (f"<table><tr><th>Terv (sorrendben)</th><th>Esély a forrásokból</th><th>Teljesít a lejátszásban</th>"
-            f"<th>Átlag ütés</th></tr>{sorok}</table>"
+    fej = ""
+    if ao is not None:
+        fej = ("<p>Aduvesztők (a kiaduzás alapkezelésével): "
+               + ", ".join(f"{j}: {100 * p:.0f}%" for j, p in ao.eloszlas.items())
+               + f". A mellékszínek várható vesztői {ao.mellek_vesztok:.1f}, a megengedett kiadás "
+               f"{ao.megengedett}; a még szükséges forrás aduvesztőnként: "
+               + ", ".join(f"{j}: {ao.igeny(j)}" for j in ao.osztalyok()) + ".</p>")
+    return (fej + f"<table><tr><th>Terv (sorrendben)</th><th>Esély a forrásokból</th>"
+            + ("<th>Aduvesztő szerint</th>" if ao is not None else "")
+            + f"<th>Teljesít a lejátszásban</th><th>Átlag ütés</th></tr>{sorok}</table>"
             f"<p class=\"halv\">{rek.vilag} sorsolt világ, DD-védők ellen; {rek.ido_s:.1f} s. "
             + (f"A mindent látó (DD) felvevő ugyanezeken a világokon {100 * rek.dd_felso:.0f}%-ot teljesít."
                if rek.dd_felso is not None else "") + "</p>"

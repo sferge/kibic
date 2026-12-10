@@ -826,6 +826,9 @@
   korok:
     - {fajta: lehiv, lap: KN, csak_ha: siker}
   siker: "True"
+  # ELOZETES (a szerkesztő, 2026-12-10): nem biztos forrás — a védőknek kell hívniuk a
+  # színt (legfeljebb ~50%), és a nagy lap helyét el kell találnunk (~50%)
+  elozetes: 0.25
   kudarc_koltseg: 0
   hozam: 1
   hasznal: [KN, KIS]

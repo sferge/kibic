@@ -916,6 +916,13 @@ class TechnikaSema:
     hozzatetel: str | None = None
     rovid: str | None = None
     megtart: list = field(default_factory=list)
+    # ELOZETES (a szerkesztő, 2026-12-10, a 101. tábla): a feltételes forrás becsült esélye
+    # a terv előzetes esélyében (a végrehajtásban a `siker` marad) — pl. a kvázi nagy lap
+    # csak akkor üt, ha a védők hívják a színt, és a nagy lap helyét eltaláljuk
+    elozetes: float | None = None
+
+
+ELOZETES = __import__("os").getenv("KIBIC_K_ELOZETES", "1") != "0"
 
 
 def _yaml(ut: Path):
@@ -951,7 +958,8 @@ def technikak_betoltese(konyvtar: Path = SEMA_KONYVTAR) -> dict[str, TechnikaSem
                                 d.get("hozam", 1), d.get("hasznal") or [],
                                 d.get("elfogyaszt") or [], d.get("fajta", "kotta"),
                                 d.get("celok") or {}, d.get("felismeres") or [],
-                                d.get("hozzatetel"), d.get("rovid"), d.get("megtart") or [])
+                                d.get("hozzatetel"), d.get("rovid"), d.get("megtart") or [],
+                                None if d.get("elozetes") is None or not ELOZETES else float(d["elozetes"]))
     return ki
 
 
