@@ -95,6 +95,11 @@ def test_eltero_lap_utan_ujraterv_es_a_fajl_tortenete(monkeypatch, tmp_path):
                                                                  "eltérés a tervtől"]
     r2 = tm.step_valasz(_keres(j, 3))                    # ugyanaz az állás: a fájlból folytat
     assert r2["analysis_result"] == "existing_plan" and r2["action"] == r["action"]
+    # IDOMERES: a tervezés és a lépés részeinek ideje; a lépések naplója
+    adat = json.loads((tmp_path / "proba_0_1_N.json").read_text(encoding="utf-8"))
+    t0 = adat["tortenet"][0]
+    assert t0["tervezes_s"] > 0 and t0["vilag"] > 0 and "tervezes" in t0["reszek"] and "jeloltek" in t0["reszek"]
+    assert [x["lap"] for x in adat["lepesek"]][-2:] == [4, 4] and adat["lepesek"][-1]["lapja"] == r["action"]["card"]
 
 
 def test_nincs_megoldas_tartalek(monkeypatch, tmp_path):

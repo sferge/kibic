@@ -804,6 +804,11 @@ def _muhely_play(keres: dict, allas, start: float, figyelem: list, feladat=None)
         naploz(keres, None, valasz)
         return valasz
     from . import tervmuhely as tm
+    if tm.tervezes_folyik(keres) is not None:
+        # TERVEZES_FOLYIK (2026-12-10, a 107. tábla): a parti tervezése már fut (a /step
+        # háttérben folyó lépése) — a /step tartalékaként itt nem indul egy második
+        figyelem.append("tervműhely: a parti tervezése már fut (a régi lejátszó dönt)")
+        return None
     if feladat is not None:
         # a terv következő lépése; ha nincs terv vagy borult, a tervműhely maga jelzi a
         # tervezést / újratervezést (életjel)

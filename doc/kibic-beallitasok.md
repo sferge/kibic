@@ -221,3 +221,21 @@ függ, hány forrás kell még a mellékszínekből.
 | `KIBIC_K_ELOZETES` | 1 | A séma `elozetes` kulcsa (technikak.yaml): a feltételes forrás becsült esélye a terv előzetes esélyében; az ilyen egység nem „biztos”. A KVAZI_NAGY_LAP-é 0,25 (a védőknek kell hívniuk a színt, és a nagy lap helyét el kell találnunk) — eddig 100%-nak számított, és minden jelölt tervbe bekerült. |
 | `KIBIC_K_ADU_OSZTALY` | 1 | A jelöltek előzetes esélye aduvesztő-osztályonként: az aduszín alapkezelése (csak a biztos aduvesztők kerete) j vesztőt ad P(j) eséllyel (az elemző a tartásokon végigjátssza); j-nél r_j = ⌈mellékszín-vesztők + j − megengedett − 0,25⌉ forrás kell még; a terv esélye Σ P(j)·P(a mellékszín-egységek hozama ≥ r_j). Ha valamelyik osztályban kevesebb forrás is elég (akár semmi), az ennyit hozó tervek is jelöltek. A szimulációba osztályonként a legjobb kiegészítések is bejutnak. A játékterv-nézet mutatja az eloszlást és tervenként az osztályonkénti esélyt. |
 | `KIBIC_ADU_OSZTALY_MIN` | 0.05 | ennél ritkább aduvesztő-osztály nem számít |
+
+## A tervfájl időmérése, egy tervezés partinként (2026-12-10, a 107. tábla)
+
+- **TERVEZES_FOLYIK** — a parti tervezése egyszerre egy szálon fut. Ha a `/step` háttérben
+  tervez, és a tartaléka (a `/play` tervműhelyes útja, `KIBIC_PLAY_TERVMUHELY`) is a
+  tervműhelyhez fordulna, az nem kezd mellette egy második tervezést (a régi lejátszó dönt);
+  a következő `/step` és a `/plan` megvárja a futót (a `/plan` a kész tervet adja vissza).
+  Eddig a 107. táblán a ♦K-nál két tervezés futott egyszerre (13 és 4 világgal), és a JSON és
+  a HTML más-más tervezésből maradt meg.
+- **IDOMERES** — a tervfájlban (`KIBIC_TERVMUHELY_TAR`):
+  - a `tortenet` bejegyzései: új tervnél `tervezes_s` (a tervezés ideje) és `vilag`; minden
+    bejegyzésnél `lepes_s` (a lépés eddigi ideje) és `reszek`: a mért részek ideje (s) —
+    `tervezes`, `jeloltek`, `vilagok`, `szimulacio`, `lapdontes` (HIVASRA_TETT_LAP),
+    `terv_ellenorzes`, `elokeszitheto`, `vegrehajto`, `tartalek`. A részek egymásba
+    ágyazódnak: a `tervezes` a `jeloltek`-et, a `szimulacio`-t stb. is tartalmazza.
+  - `lepesek`: lépésenként (a `/step` kérései) az idő, a lap sorszáma, ki jön, a megadott lap,
+    a forrás (`model` / `fallback`), az összegzés, újratervezésnél az oka, és ugyanígy
+    `lepes_s` és `reszek`. Legfeljebb `KIBIC_LEPES_NAPLO_MAX` (120) bejegyzés.
