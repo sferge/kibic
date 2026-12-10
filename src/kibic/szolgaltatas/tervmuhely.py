@@ -1725,12 +1725,53 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
         if "e" in eredmeny:
             raise eredmeny["e"]
         return eredmeny["v"]
-    # a terv nem végzett időben: a /play döntése a maradék idővel
-    maradek_ms = max(2000, int((hatarido - (time.time() - t0)) * 1000 * 0.8))
+    # a terv nem végzett időben: a /play döntése a maradék idővel — ez is külön szálon: a
+    # háttérben folyó tervezés (DDS-zár, processzor) lassíthatja; ha a határidő
+    # VESZ_ARANY részéig sem végez, a vészlap megy (2026-12-10, a 101. tábla ♦K-ja)
+    miert = f"a terv lépése {hatarido * LEPES_OR_ARANY:.0f} s alatt nem végzett (a háttérben folytatja)"
+    maradek_ms = max(2000, int((hatarido - (time.time() - t0)) * 1000 * 0.6))
     k2 = dict(keres, deadline_ms=maradek_ms)
-    ki = _tartalek(k2, tartalek_fv, f"a terv lépése {hatarido * LEPES_OR_ARANY:.0f} s alatt nem "
-                                    "végzett (a háttérben folytatja)")
+    tart: dict = {}
+
+    def tart_fut():
+        for ns, d in allapot:
+            ns.__dict__.update(d)
+        try:
+            tart["v"] = _tartalek(k2, tartalek_fv, miert)
+        except BaseException as e:               # noqa: BLE001
+            tart["e"] = e
+
+    t2 = threading.Thread(target=tart_fut, name="kibic-terv-tartalek", daemon=True)
+    t2.start()
+    t2.join(timeout=max(0.5, hatarido * VESZ_ARANY - (time.time() - t0)))
+    ki = tart.get("v")
+    if ki is None or not (ki.get("action") or {}).get("card"):
+        ki = _veszlap(keres, miert + "; a tartalék lejátszó sem végzett időben")
     ki["request_id"] = keres.get("request_id")
+    return ki
+
+
+VESZ_ARANY = float(os.getenv("KIBIC_VESZ_ARANY", "0.95"))
+
+
+def _veszlap(keres: dict, miert: str) -> dict:
+    """Vészlap, ha sem a terv, sem a tartalék lejátszó nem végzett: színre a legkisebb,
+    különben a legkisebb nem adu (a leghosszabb színből)."""
+    lapok = [Lap.parse(c) for c in (keres.get("legal_actions") or {}).get("cards") or []]
+    st = keres.get("state") or {}
+    adu = ((st.get("contract") or {}).get("strain") or "N")[0]
+    akt = st.get("current_trick") or []
+    hivott = Lap.parse(akt[0]["card"]).szin if akt else None
+    szin = [l for l in lapok if l.szin == hivott]
+    if szin:
+        lap = min(szin, key=lambda l: l.rang)
+    else:
+        hossz = {sz: sum(1 for l in lapok if l.szin == sz) for sz in "SHDC"}
+        lap = min(lapok, key=lambda l: (l.szin == adu, -hossz[l.szin], l.rang))
+    jeloles = next(c for c in keres["legal_actions"]["cards"] if Lap.parse(c) == lap)
+    ki = _alap_valasz(keres, "step", "action_available", f"{_lap(lap)} — vészlap: {miert}")
+    ki["action"] = {"type": "play", "card": jeloles}
+    ki["meta"].update(source="fallback", fallback_reason=miert)
     return ki
 
 
@@ -1758,7 +1799,9 @@ def _step_valasz(keres: dict, dd_zar, tartalek_fv, t0: float) -> dict:
     bk = _begyujtes_valasz(keres, h, kulcs, rek, t0)
     if bk is not None:
         return bk
-    if rek is None and SZABALY_KENYSZER_LAP:
+    # (a tárolt terv egy korábbi lejátszásé is lehet — az újrajátszott partinál a lapok nem
+    # folytatják: az is „nincs terv”)
+    if SZABALY_KENYSZER_LAP and (rek is None or h.lejatszott[:len(rek.lejatszott)] != rek.lejatszott):
         kl = kenyszer_lap(h)
         if kl is not None:
             lap, leiras = kl

@@ -60,3 +60,19 @@ def test_kozos_keret_a_reszeknek():
     finally:
         tm._SZAL.lepes_vege = None
     assert tm._hatarido_s({"deadline_ms": 180000}) == 180 * tm.ARANY
+
+
+def test_lassu_tartalek_helyett_veszlap(monkeypatch):
+    vege = threading.Event()
+    monkeypatch.setattr(tm, "_step_idokerettel", lambda *a, **k: vege.wait(10))
+    k = dict(KERES, legal_actions={"cards": ["S2", "H5", "HA"]},
+             state={"contract": {"strain": "S"}, "current_trick": [{"seat": "W", "card": "H3"}]})
+
+    def lassu_tartalek(kk):
+        vege.wait(10)
+        return {"action": {"card": "HA"}}
+    t0 = time.time()
+    v = tm.step_valasz(k, None, lassu_tartalek)
+    vege.set()
+    assert time.time() - t0 < 2.0 * tm.VESZ_ARANY + 0.3
+    assert v["action"]["card"] == "H5" and "vészlap" in v["summary"]
