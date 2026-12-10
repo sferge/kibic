@@ -1616,6 +1616,11 @@ def plan_valasz(keres: dict, dd_zar=None) -> dict:
     kulcs = _kulcs(keres, h.felvevo)
     for tar in (_BEGYUJTES_UT, _BEGYUJTOTT, _ATADVA):   # új (vagy újrajátszott) parti
         tar.pop(kulcs, None)
+    if SZABALY_KENYSZER_LAP and kenyszer_lap(h) is not None:
+        # KENYSZER_LAP: az első terv az első valódi döntésnél készül
+        return _alap_valasz(keres, "plan", "no_plan",
+                            "A mostani lap kényszer (nincs választásunk): a terv az első valódi "
+                            "döntésnél készül; lapot a lépéskérés ad.")
     rek = _uj_terv(keres, h, kulcs, dd_zar, "tervkérés (/plan)")
     legjobb = rek.eredmenyek[0]
     v = _alap_valasz(keres, "plan", "planned" if legjobb.esely > 0 else "no_plan",
@@ -1753,6 +1758,15 @@ def _step_valasz(keres: dict, dd_zar, tartalek_fv, t0: float) -> dict:
     bk = _begyujtes_valasz(keres, h, kulcs, rek, t0)
     if bk is not None:
         return bk
+    if rek is None and SZABALY_KENYSZER_LAP:
+        kl = kenyszer_lap(h)
+        if kl is not None:
+            lap, leiras = kl
+            ki = _alap_valasz(keres, "step", "action_available",
+                              f"{_lap(lap)} — {leiras} (a terv az első valódi döntésnél készül)")
+            ki["action"] = {"type": "play", "card": h.allas_mb.legalis[lap]}
+            ki.setdefault("meta", {})["elapsed_ms"] = int((time.time() - t0) * 1000)
+            return ki
     ok = None
     jegyzet = None
     if rek is None:
@@ -2089,6 +2103,50 @@ def _begyujtes_lap(kulcs, h: Helyzet) -> tuple | None:
         _ATADVA.clear()
     _BEGYUJTOTT.setdefault(kulcs, set()).add((n, str(lap)))
     return lap, f"begyűjtés a terítés sora szerint ({i + 1}/{len(terv)})"
+
+
+# KENYSZER_LAP (a szerkesztő, 2026-12-10, a 101/102. tábla): az első terv az első valódi
+# döntésnél születik — az első olyan védőhívásnál, amelyre választásunk van (ütjük,
+# kiengedjük, mivel ütjük, lopunk vagy dobunk). Kényszer: a védő hívására színt adunk, egyik
+# kezünk sem tud a színben az ütés mostani legnagyobb lapja fölé menni, és a társkéz a színben
+# az ütés után üres (nincs mit deblokkolni) — a legkisebb lap megy, terv nélkül. A 102.
+# táblán a ♦Á-ra az asztal ♦B863-ból kicsi, Kelet szinglije: eddig itt készült az első
+# terv (93 s), most a ♦K-nál (lopunk vagy dobunk).
+SZABALY_KENYSZER_LAP = os.getenv("KIBIC_K_KENYSZER_LAP", "1") != "0"
+
+
+def kenyszer_lap(h: Helyzet) -> tuple[Lap, str] | None:
+    a = h.allas_mb
+    akt = a.aktualis
+    if not akt or vonal(akt[0][0]) == vonal(h.felvevo):
+        return None                                # nem a védők hívtak
+    u = a.ules
+    sz = akt[0][1].szin
+    sajat = [l for l in a.legalis if l.szin == sz]
+    if not sajat or len(sajat) != len(a.legalis):
+        return None                                # üres a színben: lop vagy dob — döntés
+    if len(sajat) == 1:
+        return sajat[0], "kényszer: egyetlen lap"
+    P = h.felvevo if u == h.asztal else h.asztal
+    lent = {l for _, l in h.lejatszott}
+    p_szin = [l for l in h.kezek[P] if l.szin == sz and l not in lent]
+    p_tett = any(uu == P for uu, _ in akt)
+    if len(p_szin) > (0 if p_tett else 1):
+        return None                                # a társkéznek a színben marad lapja (deblokk?)
+    if not p_tett and not p_szin:
+        return None                                # a társkéz üres a színben: lop vagy dob — döntés
+    def uti(l, m):
+        if l.szin == m.szin:
+            return l.rang > m.rang
+        return l.szin == h.adu
+    legnagyobb = akt[0][1]
+    for _, l in akt[1:]:
+        if uti(l, legnagyobb):
+            legnagyobb = l
+    if any(uti(l, legnagyobb) for l in sajat + ([] if p_tett else p_szin)):
+        return None                                # valamelyik kezünk fölé mehet — döntés
+    lap = min(sajat, key=lambda l: l.rang)
+    return lap, "kényszer: nem ütünk, kicsi"
 
 
 def _begyujtes_valasz(keres: dict, h: Helyzet, kulcs, rek, t0) -> dict | None:
