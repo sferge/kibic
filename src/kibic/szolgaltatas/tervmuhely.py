@@ -1758,7 +1758,9 @@ def _step_valasz(keres: dict, dd_zar, tartalek_fv, t0: float) -> dict:
     bk = _begyujtes_valasz(keres, h, kulcs, rek, t0)
     if bk is not None:
         return bk
-    if rek is None and SZABALY_KENYSZER_LAP:
+    # (a tárolt terv egy korábbi lejátszásé is lehet — az újrajátszott partinál a lapok nem
+    # folytatják: az is „nincs terv”)
+    if SZABALY_KENYSZER_LAP and (rek is None or h.lejatszott[:len(rek.lejatszott)] != rek.lejatszott):
         kl = kenyszer_lap(h)
         if kl is not None:
             lap, leiras = kl

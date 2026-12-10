@@ -70,3 +70,13 @@ def test_plan_kenyszerben_nem_tervez(tmp_path, monkeypatch):
     monkeypatch.setattr(tm, "TAR", tmp_path)
     v = tm.plan_valasz(keres([cs("DA")], "W"))
     assert v["status"] == "no_plan" and "első valódi" in v["summary"]
+
+
+def test_ujrajatszott_parti_regi_tervvel(monkeypatch):
+    """Az újrajátszott partinál a tárolt terv egy korábbi lejátszásé: a lapok nem
+    folytatják — a kényszerlap akkor is terv nélkül megy."""
+    regi = type("R", (), {"lejatszott": [("S", Lap.parse(cs("DA"))), ("W", Lap.parse(cs("D8")))]})()
+    monkeypatch.setattr(tm, "betolt", lambda kulcs, h: regi)
+    monkeypatch.setattr(tm, "_uj_terv", lambda *a, **k: (_ for _ in ()).throw(AssertionError("tervezett")))
+    v = tm.step_valasz(keres([cs("DA")], "W"))
+    assert v["action"]["card"] == cs("D3") and "első valódi döntésnél" in v["summary"]
