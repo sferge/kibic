@@ -27,6 +27,7 @@ látszanak (a kimenetben döntésenként).
 from __future__ import annotations
 
 import argparse
+import os
 import collections
 import json
 import pathlib
@@ -139,7 +140,14 @@ def main(argv=None) -> int:
     ap.add_argument("--fajlonkent", type=int, help="fájlonként legfeljebb ennyi parti (a 40 partis mérés: 2)")
     ap.add_argument("--szal", type=int, default=1, help="ennyi parti fut egyszerre (külön folyamatokban)")
     ap.add_argument("--csak", help="csak ez a parti (FAJL.pbn#N)")
+    ap.add_argument("--atjaro-naplo", action="store_true",
+                    help="a tartalék lejátszó döntései az átjáró naplójába is (alapból nem: a mérés "
+                         "ne keveredjen a játék naplójába)")
     a = ap.parse_args(argv)
+    if not a.atjaro_naplo:
+        os.environ.pop("KIBIC_ATJARO_NAPLO", None)          # a párhuzamos folyamatok is öröklik
+        from ..szolgaltatas import atjaro as _aj
+        _aj.NAPLO_UT = None
     if a.szal > 1 and not a.csak:
         return _parhuzamos(a)
 
@@ -243,7 +251,8 @@ def _parhuzamos(a) -> int:
         t0 = time.time()
         r = subprocess.run([sys.executable, "-m", "kibic.cli.szabalymeres", "--pbn", a.pbn, "--csak", azon,
                             "--kimenet", str(ki), "--hatarido", str(a.hatarido)]
-                           + (["--fajlonkent", str(a.fajlonkent)] if a.fajlonkent else []),
+                           + (["--fajlonkent", str(a.fajlonkent)] if a.fajlonkent else [])
+                           + (["--atjaro-naplo"] if a.atjaro_naplo else []),
                            env=dict(os.environ, KIBIC_SZALAK="1"), capture_output=True, text=True)
         print(f"{azon}: {'kész' if ki.exists() else 'HIBA ' + (r.stderr.strip().splitlines() or ['?'])[-1][:150]}"
               f" ({time.time() - t0:.0f} s)", flush=True)
