@@ -1709,6 +1709,20 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
     hatarido = int(keres.get("deadline_ms") or 60000) / 1000
     allapot = _szal_allapot()
     eredmeny: dict = {}
+    # EGY_TERV_PARTINKENT (2026-12-10, a 104. tábla): ha a parti előző lépése a háttérben még
+    # tervez (az őr átadta a döntést), nem indul mellette egy második tervezés — a kettő
+    # egymást lassította (a ♦K-nál 262 s és 171 s egyszerre). Megvárjuk a keret erejéig;
+    # ha addig sem végez, a tartalék dönt, újabb tervezés nélkül.
+    try:
+        kulcs = _kulcs(keres, helyzet(keres).felvevo)
+    except Exception:                            # noqa: BLE001
+        kulcs = None
+    elozo = _HATTER.get(kulcs) if kulcs is not None else None
+    if elozo is not None and elozo.is_alive():
+        elozo.join(timeout=max(0.0, hatarido * LEPES_OR_ARANY - (time.time() - t0)))
+        if elozo.is_alive():
+            return _tartalek_vagy_vesz(keres, tartalek_fv, allapot, t0, hatarido,
+                                       "a parti előző lépésének tervezése még fut (a háttérben)")
 
     def fut():
         for ns, d in allapot:
@@ -1720,15 +1734,27 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
 
     szal = threading.Thread(target=fut, name="kibic-terv-lepes", daemon=True)
     szal.start()
+    if kulcs is not None:
+        _HATTER[kulcs] = szal
+        for k_ in [k_ for k_, t_ in _HATTER.items() if not t_.is_alive()]:
+            _HATTER.pop(k_, None)
     szal.join(timeout=max(1.0, hatarido * LEPES_OR_ARANY - (time.time() - t0)))
     if not szal.is_alive():
         if "e" in eredmeny:
             raise eredmeny["e"]
         return eredmeny["v"]
+    return _tartalek_vagy_vesz(keres, tartalek_fv, allapot, t0, hatarido,
+                               f"a terv lépése {hatarido * LEPES_OR_ARANY:.0f} s alatt nem végzett "
+                               "(a háttérben folytatja)")
+
+
+_HATTER: dict = {}          # kulcs -> a parti utolsó tervező szála (EGY_TERV_PARTINKENT)
+
+
+def _tartalek_vagy_vesz(keres, tartalek_fv, allapot, t0, hatarido, miert) -> dict:
     # a terv nem végzett időben: a /play döntése a maradék idővel — ez is külön szálon: a
     # háttérben folyó tervezés (DDS-zár, processzor) lassíthatja; ha a határidő
     # VESZ_ARANY részéig sem végez, a vészlap megy (2026-12-10, a 101. tábla ♦K-ja)
-    miert = f"a terv lépése {hatarido * LEPES_OR_ARANY:.0f} s alatt nem végzett (a háttérben folytatja)"
     maradek_ms = max(2000, int((hatarido - (time.time() - t0)) * 1000 * 0.6))
     k2 = dict(keres, deadline_ms=maradek_ms)
     tart: dict = {}
@@ -1763,8 +1789,26 @@ def _veszlap(keres: dict, miert: str) -> dict:
     akt = st.get("current_trick") or []
     hivott = Lap.parse(akt[0]["card"]).szin if akt else None
     szin = [l for l in lapok if l.szin == hivott]
+    adu_lapok = [l for l in lapok if l.szin == adu]
+    nyero = None
+    if akt and not szin and adu_lapok:
+        # színhiány, és a védők viszik az ütést: a legkisebb adu, amely üt (a 104. táblán a
+        # vészlap a ♦K-ra dobott — „kiengedte”)
+        ff = {"N": "S", "S": "N", "E": "W", "W": "E"}
+        en = st.get("current_seat")
+        tett = [(x["seat"], Lap.parse(x["card"])) for x in akt]
+        def ut(l, m):
+            return l.rang > m.rang if l.szin == m.szin else l.szin == adu
+        gy = tett[0]
+        for x in tett[1:]:
+            if ut(x[1], gy[1]):
+                gy = x
+        if gy[0] != ff.get(en):
+            nyero = min((l for l in adu_lapok if ut(l, gy[1])), key=lambda l: l.rang, default=None)
     if szin:
         lap = min(szin, key=lambda l: l.rang)
+    elif nyero is not None:
+        lap = nyero
     else:
         hossz = {sz: sum(1 for l in lapok if l.szin == sz) for sz in "SHDC"}
         lap = min(lapok, key=lambda l: (l.szin == adu, -hossz[l.szin], l.rang))
