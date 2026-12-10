@@ -238,6 +238,9 @@ def test_kimutatas_a_kritikus_szinben_ujraterv(monkeypatch, tmp_path):
     import json
     monkeypatch.setattr(tm, "VILAG", 12)
     monkeypatch.setattr(tm, "TAR", tmp_path)
+    # az újratervezés okát nézzük: lassú gépen a LEPES_OR őr (a 20 s-os határidő 80%-a) a
+    # tartalékot adná, és az újratervezés a háttérben fejeződne be
+    monkeypatch.setattr(tm, "SZABALY_LEPES_OR", False)
     K = {"S": _kez("AQJ.QJ9876.5.A32"), "N": _kez("432.432.Q432.KQJ"),
          "W": _kez("KT98765.KT5.KJ.T"), "E": _kez(".A.AT9876.987654")}
 
