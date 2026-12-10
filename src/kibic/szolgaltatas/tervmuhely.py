@@ -35,6 +35,8 @@ from __future__ import annotations
 import html
 import json
 import os
+
+from .. import env as _env
 import re
 import threading
 import time
@@ -229,7 +231,7 @@ SZABALY_INDITAS = os.getenv("KIBIC_K_ELLENFEL_INDITASA", "1") != "0"
 INDITAS_SULY = float(os.getenv("KIBIC_ELLENFEL_INDITAS_SULY", "0.05"))
 ASZ_ALOL_SULY = float(os.getenv("KIBIC_ELLENFEL_ASZ_ALOL_SULY", "0.01"))
 ELLENFEL_JELZES = os.getenv("KIBIC_ELLENFEL_JELZES", "MOHA_STAND")
-TAR = Path(os.getenv("KIBIC_TERVMUHELY_TAR", str(Path.home() / ".cache" / "kibic" / "tervmuhely")))
+TAR = Path(_env.ut(os.getenv("KIBIC_TERVMUHELY_TAR")) or str(Path.home() / ".cache" / "kibic" / "tervmuhely"))
 SZIN = dict(zip("SHDC", "♠♥♦♣"))
 KEZ_NEV = {"N": "Észak", "E": "Kelet", "S": "Dél", "W": "Nyugat"}
 

@@ -27,6 +27,20 @@ Megadás: shellből `export NEV=érték`; fájlból (systemd `EnvironmentFile=`,
 | `KIBIC_ATJARO_NAPLO` | – | az átjáró JSONL-naplója (útvonal) |
 | `KIBIC_ATJARO_NAPLO_KERES` | ki | `1`: a teljes kérés is (a kezek!) — a visszajátszáshoz, méréshez |
 | `KIBIC_KIOSZTAS_NAPLO` | – | a kiosztástervező naplója |
+| `KIBIC_TERVMUHELY_TAR` | `~/.cache/kibic/tervmuhely` | a tervfájlok: partinként egy JSON (a terv, a jelöltek, a történet) és egy HTML (a játékterv-nézet) |
+
+Az útvonalakban (TAR_PORT, 2026-12-10) a `{port}` helyére a szolgáltatás portja kerül, a `~` és a
+`$VALTOZO` kifejtődik — így egy gépen több példány nem írja egymás fájljait:
+
+```
+KIBIC_TERVMUHELY_TAR=~/.cache/kibic/tervmuhely/{port}
+KIBIC_ATJARO_NAPLO=~/kibic-naplo/atjaro-{port}.jsonl
+```
+
+A port: a `python -m kibic.cli.szolgaltatas --port N` beállítja (`KIBIC_PORT`); az
+`uvicorn ... --port N` parancssorából is kiolvassa; ha egyik sincs, `alap`. Indításkor a
+`kibic.cli.szolgaltatas` kiírja a tervtár és az átjáró napló útját. (Eddig a `~` nem fejtődött
+ki: a `.env`-ben `~/...` a munkakönyvtárban egy `~` nevű mappát jelentett.)
 
 ## Licit
 

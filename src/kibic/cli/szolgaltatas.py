@@ -35,6 +35,7 @@ def main(argv=None) -> None:
     a.add_argument("--elso-terv-s", type=float, default=None)
     a.add_argument("--reload", action="store_true")
     m = a.parse_args(argv)
+    os.environ["KIBIC_PORT"] = str(m.port)      # TAR_PORT: a {port} az útvonalakban
     if m.play_terv is not None:
         os.environ["KIBIC_PLAY_TERVMUHELY"] = "1" if _be(m.play_terv) else "0"
     if m.regi_tervezo is not None:
@@ -48,6 +49,9 @@ def main(argv=None) -> None:
           f"{'BE' if _be(os.getenv('KIBIC_PLAY_TERVMUHELY', '0')) else 'ki'}; régi tervező: "
           f"{'BE' if _be(os.getenv('KIBIC_TERVEZO', '0')) else 'ki'}"
           f" (profilok: {os.getenv('KIBIC_TERVEZO_PROFILOK', '') or '—'})", flush=True)
+    from .. import env as _env
+    print(f"kibic: tervtár {_env.ut(os.getenv('KIBIC_TERVMUHELY_TAR')) or '~/.cache/kibic/tervmuhely'}; "
+          f"átjáró napló {_env.ut(os.getenv('KIBIC_ATJARO_NAPLO')) or '—'}", flush=True)
     import uvicorn
     uvicorn.run("kibic.szolgaltatas.api:app", host=m.host, port=m.port, reload=m.reload)
 

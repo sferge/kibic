@@ -51,6 +51,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+
+from .. import env as _env
 import threading
 import time
 from collections import OrderedDict
@@ -87,7 +89,7 @@ SZIMULACIO_MS = int(os.getenv("KIBIC_ATJARO_SZIM_MS", "10000"))
 SZIM_TARTALEK_MS = int(os.getenv("KIBIC_ATJARO_SZIM_TARTALEK_MS", "1500"))
 SZIM_MIN_KERET_MS = 1000
 
-NAPLO_UT = os.getenv("KIBIC_ATJARO_NAPLO") or None
+NAPLO_UT = _env.ut(os.getenv("KIBIC_ATJARO_NAPLO")) or None
 # a döntés napló-sorába a teljes kérés is (a saját kéz és az asztal!) — csak
 # elemzéshez: python -m kibic.cli.jatekelemzes
 NAPLO_KERES = os.getenv("KIBIC_ATJARO_NAPLO_KERES", "") in ("1", "igen", "true")

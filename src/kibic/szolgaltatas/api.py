@@ -15,6 +15,8 @@ minden kérésnek `Authorization: Bearer <titok>` fejlécet kell hoznia.
 from __future__ import annotations
 
 import os
+
+from .. import env as _env
 import threading
 import time
 
@@ -976,7 +978,7 @@ def kiosztas_vegpont(keres: dict):
             valasz.get("status"), st.get("returned"), st.get("requested"), st.get("tried"),
             st.get("elapsed_ms"),
             f" HIBA {valasz['error']['code']}" if valasz.get("error") else "")
-        ut = os.getenv("KIBIC_KIOSZTAS_NAPLO")
+        ut = _env.ut(os.getenv("KIBIC_KIOSZTAS_NAPLO"))
         if not ut:
             return
         rovid = dict(kr)
