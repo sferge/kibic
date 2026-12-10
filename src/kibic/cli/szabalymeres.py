@@ -2,8 +2,13 @@
 A végrehajtó szabályainak mérése (SZABALYTERKEP, 2026-12-10, a szerkesztő kérése: térkép —
 mérés — javaslat).
 
-    PYTHONPATH=src python -m kibic.cli.szabalymeres --pbn partik.pbn [--tablak 1-40] \\
-        [--kimenet szabalymeres.json] [--hatarido 180000]
+    PYTHONPATH=src python -m kibic.cli.szabalymeres --pbn tanpartik/web/Pavlicek/Pavlicsek_felvevo \\
+        --fajlonkent 2 --szal 20 [--kimenet szabalymeres.json] [--hatarido 180000]
+
+A „40 partis mérés” partijai: a mappa 20 PBN-je, fájlonként az első 2 (`--fajlonkent 2`, mint
+az `eszkozok/konyvelo/meres.py`). `--pbn` lehet egy fájl is (`--tablak 1-6`). `--szal N`: N
+parti fut egyszerre, partinként külön folyamat (egy parti legfeljebb néhány GB memória);
+`--csak FAJL.pbn#N`: csak ez a parti (a párhuzamos futás ezzel hívja magát).
 
 Partinként a felvevő oldalát a tervműhely játssza (ugyanaz a lépéskérés, mint az MB
 /step-je), a védőket a DD; az indulás a PBN valódi indulása. Minden saját döntésnél:
@@ -131,12 +136,16 @@ def main(argv=None) -> int:
     ap.add_argument("--tablak", help="pl. 1-40 vagy 1,2,5 (alapból mind)")
     ap.add_argument("--kimenet", default="szabalymeres.json")
     ap.add_argument("--hatarido", type=int, default=180000)
+    ap.add_argument("--fajlonkent", type=int, help="fájlonként legfeljebb ennyi parti (a 40 partis mérés: 2)")
+    ap.add_argument("--szal", type=int, default=1, help="ennyi parti fut egyszerre (külön folyamatokban)")
+    ap.add_argument("--csak", help="csak ez a parti (FAJL.pbn#N)")
     a = ap.parse_args(argv)
+    if a.szal > 1 and not a.csak:
+        return _parhuzamos(a)
 
     from ..domain import kovetkezo_ules
     from ..motor import tervkonyvelo as tk
     from ..szolgaltatas import tervmuhely as tm
-    from .jatekmeres import fajlok_kibontasa, partik_fajlbol
     from .tervjatszo import tabla_szam
     from .tervmeres import _tablak
 
@@ -145,7 +154,7 @@ def main(argv=None) -> int:
     dd = tm._dd_fv(None)
     kell = _tablak(a.tablak)
     eredmeny = []
-    for p in partik_fajlbol(fajlok_kibontasa([a.pbn], ".pbn"), "IMP", 1):
+    for p in _partik(a):
         if kell and tabla_szam(p.azonosito) not in kell:
             continue
         k = p.kontraktus
@@ -195,7 +204,50 @@ def main(argv=None) -> int:
                          "utes": utesek, "cel": 6 + k.szint, "dd_inditas_utan": dontesek[0]["dd_max"] if dontesek else None,
                          "ido": round(time.time() - t_parti), "dontesek": dontesek})
         json.dump(eredmeny, open(a.kimenet, "w"), ensure_ascii=False, indent=1)
-    # összesítő
+    _osszesit(eredmeny)
+    return 0
+
+
+def _partik(a):
+    from .jatekmeres import fajlok_kibontasa, partik_fajlbol
+    db: dict = collections.Counter()
+    for p in partik_fajlbol(fajlok_kibontasa([a.pbn], ".pbn"), "IMP", 1):
+        fajl = p.azonosito.split("#")[0]
+        if a.fajlonkent and db[fajl] >= a.fajlonkent:
+            continue
+        db[fajl] += 1
+        if a.csak and p.azonosito != a.csak:
+            continue
+        yield p
+
+
+def _parhuzamos(a) -> int:
+    import os
+    import subprocess
+    from concurrent.futures import ThreadPoolExecutor
+    azonok = [p.azonosito for p in _partik(a)]
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="szabalymeres-reszek-"))
+
+    def egy(i_azon):
+        i, azon = i_azon
+        ki = tmp / f"{i:03}.json"
+        t0 = time.time()
+        r = subprocess.run([sys.executable, "-m", "kibic.cli.szabalymeres", "--pbn", a.pbn, "--csak", azon,
+                            "--kimenet", str(ki), "--hatarido", str(a.hatarido)]
+                           + (["--fajlonkent", str(a.fajlonkent)] if a.fajlonkent else []),
+                           env=dict(os.environ, KIBIC_SZALAK="1"), capture_output=True, text=True)
+        print(f"{azon}: {'kész' if ki.exists() else 'HIBA ' + (r.stderr.strip().splitlines() or ['?'])[-1][:150]}"
+              f" ({time.time() - t0:.0f} s)", flush=True)
+        return json.load(open(ki)) if ki.exists() else []
+
+    with ThreadPoolExecutor(a.szal) as pool:
+        eredmeny = [e for resz in pool.map(egy, enumerate(azonok)) for e in resz]
+    json.dump(eredmeny, open(a.kimenet, "w"), ensure_ascii=False, indent=1)
+    _osszesit(eredmeny)
+    return 0
+
+
+def _osszesit(eredmeny) -> None:
     sz = collections.defaultdict(lambda: collections.Counter())
     for e in eredmeny:
         for d in e["dontesek"]:
@@ -210,7 +262,14 @@ def main(argv=None) -> int:
     for r, c in sorted(sz.items(), key=lambda t: -t[1]["donto"]):
         print(f"{r:28} {c['erintett']:8} {c['donto']:6} {c['jobb']:5} {c['egyenlo']:8} {c['rosszabb']:9}")
     print("\npartik:", " ".join(f"{e['parti']}:{e['utes']}/{e['cel']}" for e in eredmeny))
-    return 0
+    telj = sum(e["utes"] >= e["cel"] for e in eredmeny)
+    dd = sum((e["dd_inditas_utan"] or 0) >= e["cel"] for e in eredmeny)
+    print(f"teljesít: {telj}/{len(eredmeny)} (a DD az indulás után: {dd}/{len(eredmeny)})")
+    veszt = [(e["parti"], d["n"], d["lap"], d["dd"], d["dd_max"], d["ok"][:70])
+             for e in eredmeny for d in e["dontesek"] if d["dd"] is not None and d["dd"] < d["dd_max"]]
+    print(f"DD-vesztő lapok: {len(veszt)}")
+    for v in veszt:
+        print("  ", *v)
 
 
 if __name__ == "__main__":
