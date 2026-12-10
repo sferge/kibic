@@ -802,3 +802,32 @@
   hasznal: [M, KISERO]
   elfogyaszt: [M]
 
+- technika: KVAZI_NAGY_LAP
+  nev: "Kvázi nagy lap: a kint lévő egyetlen nagyobb lap alá a kísérőt tesszük, a lapunk kimagaslik, és vesztőt dobunk rá"
+  rovid: "kvázi nagy lap"
+  # (a szerkesztő, 2026-12-10, a 101/102. tábla, 3♥) Az asztalon a ♦Á, K után ♦B8: a ♦B
+  # fölött kint csak a ♦D (kvázi nagy lap), a ♦8 nem vele egyenértékű kísérő (közöttük
+  # kint a ♦10, 9). Három lépés:
+  #   1. felismerés és megtartás: amíg a séma a tervben van, a ♦B és a ♦8 foglalt (nem
+  #      dobjuk, nem hívjuk);
+  #   2. aktiválás, amikor a védők a színt hívják: a nagy lapra (♦D) a kísérő megy; kis
+  #      lapra, ha a nagy lap a hívónál feltételezhető, KN üt (a másik kézből dobunk), ha a
+  #      másik védőnél, kicsit teszünk, és a színből üres, adus kezünk vesztőt dob
+  #      (vesztőre vesztő, a DOBOHELY_VARAS lépése);
+  #   3. a kimagasodott KN-re vesztő megy (a lehívás köre).
+  # Saját példa (tests/test_kvazi_nagy_lap.py, a 101. tábla színcserével): 3♠ Kelettől,
+  # Kelet ♠ÁDB964 ♥Á73 ♣5 ♦ÁD6, Nyugat ♠3 ♥D954 ♣B863 ♦K1097; Dél ♣Á, ♣K-ja után az
+  # asztal ♣B8-a a ♣D ellen.
+  szerepek:
+    X: "kvn_kez(SZ)"
+    KN: "kvn_lap(SZ)"
+    KIS: "kvn_kisero(SZ)"
+  alkalmazhato: ["nem_adu(SZ)", "van(X)", "hossz(KN) == 1", "hossz(KIS) == 1"]
+  korok:
+    - {fajta: lehiv, lap: KN, csak_ha: siker}
+  siker: "True"
+  kudarc_koltseg: 0
+  hozam: 1
+  hasznal: [KN, KIS]
+  elfogyaszt: [KN]
+

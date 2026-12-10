@@ -659,6 +659,41 @@ def fogalmak(allas: Allas) -> dict:
             return H, P, M, ([kisero[-1]] if kisero else [])
         return None
 
+    def _kvn(sz):
+        """KVAZI_NAGY_LAP (a szerkesztő, 2026-12-10, a 101/102. tábla): nem adu színben egy
+        lapunk (KN), amely fölött az ellenfeleknél pontosan egy lap van, mi nem tartunk
+        nála nagyobbat, és ugyanabban a kézben mellette egy kísérő (KIS), amely nem vele
+        egyenértékű (köztük kint lévő lap van — nem sorozat: a sorozat a kikergetés és a
+        lopimpassz sémáié). Ha a kint lévő nagyobb lap kijön, a kísérőt tesszük alá, és KN
+        kimagaslik: dobóhely egy vesztőnek. A 102. táblán az ♦Á, K után a ♦B8 a ♦D ellen.
+        Vissza: (X, KN, KIS) vagy None."""
+        if sz == a.adu:
+            return None
+        kint = a.kint_szin(sz)
+        mi = a.mi_szin(sz)
+        for X in a.kezek:
+            for KN in a.szin(X, sz):
+                felette = [l for l in kint if l.rang > KN.rang]
+                if len(felette) != 1 or any(l.rang > KN.rang for l in mi):
+                    continue
+                kis = [l for l in a.szin(X, sz) if l.rang < KN.rang
+                       and any(KN.rang > k.rang > l.rang for k in kint)]
+                if kis:
+                    return X, KN, kis[-1]
+        return None
+
+    def kvn_kez(sz):
+        v = _kvn(sz)
+        return v[0] if v else None
+
+    def kvn_lap(sz):
+        v = _kvn(sz)
+        return [v[1]] if v else []
+
+    def kvn_kisero(sz):
+        v = _kvn(sz)
+        return [v[2]] if v else []
+
     def dh_kez(sz):
         v = _dh(sz)
         return v[0] if v else None
@@ -746,6 +781,7 @@ def fogalmak(allas: Allas) -> dict:
         "vesztore_adu_kez": vesztore_adu_kez,
         "kiseroje": kiseroje,
         "dh_kez": dh_kez, "dh_dobohely": dh_dobohely, "dh_kiserok": dh_kiserok,
+        "kvn_kez": kvn_kez, "kvn_lap": kvn_lap, "kvn_kisero": kvn_kisero,
         "vk_kez": vk_kez, "vk_szam": vk_szam, "vk_dobohely": vk_dobohely, "vk_kiserok": vk_kiserok,
         "vk_kikergeto": vk_kikergeto, "vk_magas": vk_magas,
         "figura": lambda l: l is not None and l.rang >= 11,
@@ -1012,6 +1048,7 @@ class Peldany:
              "VESZTOCSERE": "vesztőcsere (dobás)",
              "VESZTOCSERES_KIMAGASITAS": "kimagasítás vesztőcserével",
              "DOBOHELY_VARAS": "dobóhely (vesztőre vesztő)",
+             "KVAZI_NAGY_LAP": "kvázi nagy lap",
              "LOPAS_ROVID_KIADASSAL": "lopás a rövid kézben (kiadás után)",
              "LOPAS_ROVID_KIENGEDESSEL": "lopás a rövid kézben (kiengedéssel, a felső lap a végén)",
              "BEDOBAS": "bedobás", "BEDOBAS_IMPASSZ": "impassz bedobással", "ASZTALFORDITAS": "asztalfordítás (lopás a hosszú adus kézben)"}.get(self.sema.azon, self.sema.azon)

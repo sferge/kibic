@@ -40,7 +40,7 @@ import os as _os
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
             "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL",
-                    "LOPHATO_NYERO", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB")}
+                    "LOPHATO_NYERO", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "KVAZI_NAGY_LAP", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
 
@@ -1624,7 +1624,7 @@ class Vegrehajto:
                         e.allapot = "kudarc"
                         self._jegyez(f"{e.p.rovid}: nem sikerült ({k.lap} nem ütött)")
                     continue
-                if k.csak_ha_siker and k.lap is not None and e.p.sema.azon == "DOBOHELY_VARAS" \
+                if k.csak_ha_siker and k.lap is not None and e.p.sema.azon in VARO_SEMAK \
                         and not self._nyero(k.lap):
                     break                        # a dobóhely még nem magas: az egység vár
                 if k.csak_ha_siker and k.lap is not None:
@@ -1717,7 +1717,7 @@ class Vegrehajto:
                 if k.fajta == "parlap" and k.lap is not None:
                     return j_keze(j, k.lap)
                 if k.fajta == "lehiv" and k.lap is not None:
-                    if e.p.sema.azon == "DOBOHELY_VARAS" and not self._nyero(k.lap):
+                    if e.p.sema.azon in VARO_SEMAK and not self._nyero(k.lap):
                         break                    # a dobóhely vár: a következő egység dönt
                     return j_keze(j, k.lap)
                 return None
@@ -2695,6 +2695,10 @@ class Vegrehajto:
         van = j.szin(u, hivott)
         fogl = self._foglalt()
         sz = self.szandek.pop(u, None)
+        if SZABALY["KVAZI_NAGY_LAP"] and not j.mi(utes[0][0]):
+            kv = self._kvazi_kovetes(u, utes, hivott, van)
+            if kv is not None:
+                return kv
         if (self.folyo is not None and self.folyo[1].fajta == "kiad" and van
                 and j.mi(utes[0][0]) and self.folyo[2] == len(j.lapok) - len(utes)):
             # kiengedés: a terv szerint ezt az ütést átadjuk — a partner is kicsit tesz
@@ -3262,6 +3266,54 @@ class Vegrehajto:
         return min(j.kezek[u], key=lambda l: (self._nyero(l), l in fogl, l.szin == self.adu,
                                               -vesztok[l.szin], -hossz[l.szin], l.rang))
 
+    def _kvazi_kovetes(self, u: str, utes, hivott: str, van: list) -> tuple[Lap, str] | None:
+        """KVAZI_NAGY_LAP, 2. lépés (a szerkesztő, 2026-12-10): a védők a kvázi nagy lap (KN)
+        színét hívják.
+        - A kint lévő nagyobb lap (MAGAS) az ütésben van: KN keze a kísérőt (a legkisebbet)
+          teszi; a színből üres, adus partner lopás helyett vesztőt dob (vesztőre vesztő) —
+          KN kimagaslik.
+        - Kis lapot hívtak, és KN keze a második: ha MAGAS a hívónál feltételezhető, KN üt
+          (a másik kézből dobunk); ha a másik védőnél, kicsit teszünk (a partner, ha MAGAS
+          lejön, vesztőt dob rá)."""
+        j = self.j
+        for e in self._aktiv():
+            if e.p.sema.azon != "KVAZI_NAGY_LAP" or e.p.szin != hivott or not e.p.korok:
+                continue
+            KN = e.p.korok[0].lap
+            X = j_keze(j, KN) if KN is not None else None
+            if X is None:
+                continue
+            magas = [l for l in j.kint(hivott) if l.rang > KN.rang]
+            lent = [l for _, l in utes]
+            magas_lent = [l for l in lent if l.szin == hivott and l.rang > KN.rang and l not in j.kezek[X]]
+            if len(magas) + len(magas_lent) != 1:
+                continue
+            if u == X and van:
+                kicsik = sorted((l for l in van if l != KN), key=lambda l: l.rang)
+                if magas_lent:
+                    return (kicsik[0] if kicsik else KN), f"kvázi nagy lap: a {magas_lent[0]} alá kicsi, a {KN} kimagaslik"
+                if len(utes) == 1:
+                    p = self._lap_helye(magas[0], utes[0][0])
+                    if p >= 0.5 or not kicsik:
+                        return KN, f"kvázi nagy lap: a {magas[0]} a hívónál ({p:.0%}): {KN} üt"
+                    return kicsik[0], f"kvázi nagy lap: a {magas[0]} a másik védőnél ({1 - p:.0%}): kicsi"
+                return None
+            if u == j.partner(X) and not van and self.adu and magas_lent:
+                nyu, nyl = j.nyertes(utes)
+                if not j.mi(nyu) and nyl in magas_lent:
+                    d = self._vesztore_dob(u)
+                    if d is not None and not self._nyero(d):
+                        return d, f"vesztőre vesztő: a {magas_lent[0]} üt, a {KN} kimagaslik: {d}"
+        return None
+
+    def _lap_helye(self, lap: Lap, v: str) -> float:
+        """Annak esélye, hogy a kint lévő `lap` a `v` védőnél van: a sorsolt világokból (a
+        licit és az indulás szerint); ha nincs elég világ, 0,5."""
+        vl = self.vilag_fv(len(self.j.lapok)) if self.vilag_fv is not None else None
+        if vl and len(vl) >= 10:
+            return sum(1 for w in vl if lap in w.kezek[v].lapok) / len(vl)
+        return 0.5
+
     def _vk_el(self, u: str, sz: str) -> bool:
         """Van-e a tervben élő VESZTOCSERES_KIMAGASITAS / DOBOHELY_VARAS egység az `sz`
         színben, amelyben `u` a dobó kéz, és a partner dobóhelye még megvan."""
@@ -3328,6 +3380,10 @@ class Jelolt:
     leiras: str
     szandek: dict = field(default_factory=dict)
     folyo: tuple | None = None
+
+
+# a dobóhely / kimagasodó lap köre addig vár, amíg a lap magas nem lesz
+VARO_SEMAK = ("DOBOHELY_VARAS", "KVAZI_NAGY_LAP")
 
 
 def _adu_vesztok(mieink: list, kint: list) -> int:
