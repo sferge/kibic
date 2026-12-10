@@ -110,3 +110,33 @@ def test_egy_terv_partinkent(monkeypatch):
     v = tm.step_valasz(dict(KERES, request_id="r2"), None, tart)
     vege.set()
     assert len(hivas) == 1 and v["action"]["card"] == "C2"
+
+
+def test_tervezes_folyik_a_play_nem_tervez_mellette(monkeypatch, tmp_path):
+    """TERVEZES_FOLYIK (a 107. tábla): amíg a parti tervezése fut, a tervműhely más úton
+    (a /play tervműhelyes útja, a /step tartalékaként) nem indít egy másodikat."""
+    import threading
+    kulcs = ("m", 0, 1, "E")
+    monkeypatch.setattr(tm, "_kulcs", lambda keres, f: kulcs)
+    monkeypatch.setattr(tm, "helyzet", lambda keres: type("H", (), {"felvevo": "E"})())
+    kesz = threading.Event()
+    sz = threading.Thread(target=kesz.wait, daemon=True)
+    sz.start()
+    tm._TERVEZES[kulcs] = sz
+    try:
+        assert tm.tervezes_folyik({}) is sz
+    finally:
+        kesz.set()
+        sz.join()
+        tm._TERVEZES.pop(kulcs, None)
+    assert tm.tervezes_folyik({}) is None
+
+
+def test_idomeres_reszek():
+    """IDOMERES: a mért részek ideje összeadódik a lépés idejébe."""
+    tm._meres_kezd()
+    f = tm._mert("proba", lambda: time.sleep(0.1))
+    f()
+    f()
+    d = tm._idok()
+    assert d["reszek"]["proba"] >= 0.2 and d["lepes_s"] >= 0.2

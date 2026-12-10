@@ -63,6 +63,40 @@ ELSO_ARANY = float(os.getenv("KIBIC_TERV_ELSO_ARANY", "0.85"))
 # A sürgetés (/urge expedite) megállítója a folyó kérés szálán: a tervezés a következő
 # világ előtt megáll, az eddig értékelt jelöltek legjobbja a terv.
 _SZAL = threading.local()
+
+
+# IDOMERES (2026-12-10, a szerkesztő kérése): a lépés részeinek ideje a tervfájlba — a
+# `tortenet` bejegyzéseibe és a `lepesek` naplóba (lépésenként: ki jön, mennyi idő, mi
+# futott). A részek egymásba ágyazódhatnak: a „tervezes” a „jeloltek”-et, a
+# „szimulacio”-t stb. is tartalmazza.
+def _meres_kezd() -> None:
+    _SZAL.idok = {}
+    _SZAL.lepes_t0 = time.time()
+
+
+def _mert(nev: str, fv):
+    def burok(*a, **k):
+        t = time.time()
+        try:
+            return fv(*a, **k)
+        finally:
+            d = getattr(_SZAL, "idok", None)
+            if d is not None:
+                d[nev] = d.get(nev, 0.0) + time.time() - t
+    burok.__wrapped__ = fv
+    burok.__name__ = getattr(fv, "__name__", nev)
+    return burok
+
+
+def _idok() -> dict:
+    d = getattr(_SZAL, "idok", None)
+    t0 = getattr(_SZAL, "lepes_t0", None)
+    ki = {}
+    if t0 is not None:
+        ki["lepes_s"] = round(time.time() - t0, 1)
+    if d:
+        ki["reszek"] = {k: round(v, 1) for k, v in d.items() if v >= 0.05}
+    return ki
 # ELSO_TERV_HOSSZU (2026-12-02, MB): az indulás utáni első AI-felvevői döntésnél az MB a
 # sürgetésre adott „még dolgozom” válaszra 30 s-ot ad, a kérés kezdetétől legfeljebb 3
 # percig — akkor is, ha az eredeti HTTP-kérés közben lejárt. Ilyenkor (csak a /play
@@ -371,19 +405,25 @@ def _egysegek_lista(t: KTerv) -> list:
             for i, p in enumerate(t.lepesek)]
 
 
-def ment(kulcs: tuple, rek: Rekord, ok: str, html_nezet: str | None = None) -> None:
+def ment(kulcs: tuple, rek: Rekord, ok: str, html_nezet: str | None = None, uj: bool = False) -> None:
     """A terv a fájlba (atomi írással); a korábbi tervek okai a `tortenet`-ben maradnak."""
     TAR.mkdir(parents=True, exist_ok=True)
     ut = TAR / (_fajlnev(kulcs) + ".json")
-    tortenet = []
+    tortenet, lepesek = [], []
     try:
-        tortenet = json.loads(ut.read_text(encoding="utf-8")).get("tortenet", [])
+        regi = json.loads(ut.read_text(encoding="utf-8"))
+        tortenet, lepesek = regi.get("tortenet", []), regi.get("lepesek", [])
     except (OSError, ValueError):
         pass
     tortenet.append({"revizio": rek.revizio, "ok": ok, "ido": time.strftime("%Y-%m-%d %H:%M:%S"),
-                     "utes": len(rek.lejatszott) // 4 + 1, "terv": _terv_nev(rek),
+                     "utes": len(rek.lejatszott) // 4 + 1, "lap": len(rek.lejatszott) + 1,
+                     "terv": _terv_nev(rek),
                      "esely": round(rek.eredmenyek[0].esely, 3) if rek.eredmenyek else None,
-                     "dd_felso": None if rek.dd_felso is None else round(rek.dd_felso, 3)})
+                     "dd_felso": None if rek.dd_felso is None else round(rek.dd_felso, 3),
+                     # IDOMERES: (új tervnél) a tervezés ideje és a világok száma; a lépés
+                     # eddigi ideje és részeinek ideje (s)
+                     **({"tervezes_s": round(rek.ido_s, 1), "vilag": rek.vilag} if uj else {}),
+                     **_idok()})
     adat = {"kulcs": list(kulcs), "plan_id": rek.plan_id, "revizio": rek.revizio,
             "felvevo": rek.felvevo,
             "kontraktus": {"szint": rek.kontraktus.szint, "szin": rek.kontraktus.szin,
@@ -399,7 +439,7 @@ def ment(kulcs: tuple, rek: Rekord, ok: str, html_nezet: str | None = None) -> N
             "esely_most": rek.esely_most, "ellenorzott": [list(x) for x in rek.ellenorzott],
             "utes_dontes": rek.utes_dontes, "utes_dontes_nev": rek.utes_dontes_nev,
             "utes_megtart": rek.utes_megtart, "felbe": rek.felbe, "cel_lent": rek.cel_lent,
-            "tortenet": tortenet}
+            "tortenet": tortenet, "lepesek": lepesek}
     tmp = ut.with_suffix(".tmp")
     tmp.write_text(json.dumps(adat, ensure_ascii=False, indent=1), encoding="utf-8")
     tmp.replace(ut)
@@ -1445,6 +1485,33 @@ def _egysegek_html(terv: KTerv, v: Vegrehajto | None = None) -> str:
 
 def _uj_terv(keres: dict, h: Helyzet, kulcs: tuple, dd_zar, ok: str,
              elozo: Rekord | None = None) -> Rekord:
+    # TERVEZES_FOLYIK (2026-12-10, a 107. tábla): a parti tervezése egyszerre egy szálon —
+    # a /play tervműhelyes útja (a /step tartalékaként) ne kezdjen mellette egy másodikat
+    _TERVEZES[kulcs] = threading.current_thread()
+    try:
+        return _uj_terv_(keres, h, kulcs, dd_zar, ok, elozo)
+    finally:
+        if _TERVEZES.get(kulcs) is threading.current_thread():
+            _TERVEZES.pop(kulcs, None)
+
+
+_TERVEZES: dict = {}        # kulcs -> a parti tervezését most futtató szál (TERVEZES_FOLYIK)
+
+
+def tervezes_folyik(keres: dict) -> threading.Thread | None:
+    """A parti tervezése most fut-e egy másik szálon (TERVEZES_FOLYIK)."""
+    try:
+        kulcs = _kulcs(keres, helyzet(keres).felvevo)
+    except Exception:                            # noqa: BLE001
+        return None
+    sz = _TERVEZES.get(kulcs)
+    if sz is not None and sz.is_alive() and sz is not threading.current_thread():
+        return sz
+    return None
+
+
+def _uj_terv_(keres: dict, h: Helyzet, kulcs: tuple, dd_zar, ok: str,
+              elozo: Rekord | None = None) -> Rekord:
     regi_egysegek = [[p.sema.azon, p.szin] for p in elozo.terv.lepesek] if elozo is not None else None
     with _ZAR:
         elso = betolt(kulcs, h) is None          # ELSO_TERV: a parti első terve
@@ -1541,7 +1608,7 @@ def _uj_terv(keres: dict, h: Helyzet, kulcs: tuple, dd_zar, ok: str,
         if regi is not None:
             rek.revizio = regi.revizio + 1
             rek.plan_id = regi.plan_id
-        ment(kulcs, rek, ok, _terv_nezet(h, rek)["html"])
+        ment(kulcs, rek, ok, _terv_nezet(h, rek)["html"], uj=True)
     return rek
 
 
@@ -1631,6 +1698,7 @@ def _terv_nezet(h: Helyzet, rek: Rekord) -> dict:
 
 
 def plan_valasz(keres: dict, dd_zar=None) -> dict:
+    _meres_kezd()
     try:
         h = helyzet(keres)
     except MuhelyHiba as e:
@@ -1643,7 +1711,17 @@ def plan_valasz(keres: dict, dd_zar=None) -> dict:
         return _alap_valasz(keres, "plan", "no_plan",
                             "A mostani lap kényszer (nincs választásunk): a terv az első valódi "
                             "döntésnél készül; lapot a lépéskérés ad.")
-    rek = _uj_terv(keres, h, kulcs, dd_zar, "tervkérés (/plan)")
+    rek = None
+    fut = tervezes_folyik(keres)
+    if fut is not None:
+        # TERVEZES_FOLYIK: a parti tervezése már fut (a lépéskérésből) — megvárjuk, és ha
+        # ugyanerre az állásra készült, azt adjuk vissza, nem tervezünk mellette újat
+        fut.join(timeout=max(1.0, _hatarido_s(keres)))
+        regi = betolt(kulcs, h)
+        if regi is not None and regi.lejatszott == list(h.lejatszott) and regi.eredmenyek:
+            rek = regi
+    if rek is None:
+        rek = _uj_terv(keres, h, kulcs, dd_zar, "tervkérés (/plan)")
     legjobb = rek.eredmenyek[0]
     v = _alap_valasz(keres, "plan", "planned" if legjobb.esely > 0 else "no_plan",
                      _szep(f"Terv: {_terv_nev(rek)} — {100 * legjobb.esely:.0f}% ({rek.vilag} világ"
@@ -1725,6 +1803,42 @@ def _szal_allapot() -> list:
 def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
     """A lépéskérés (a modul leírásának 1–5. pontja). `tartalek_fv(keres)`: a kibic
     általános lejátszója (a /play döntése), ha a tervnek nincs lapja."""
+    _meres_kezd()
+    v = _step_valasz_or(keres, dd_zar, tartalek_fv)
+    try:
+        _lepes_naplo(keres, v)
+    except Exception:                            # noqa: BLE001 — a napló nem akaszthat meg
+        pass
+    return v
+
+
+LEPES_NAPLO_MAX = int(os.getenv("KIBIC_LEPES_NAPLO_MAX", "120"))
+
+
+def _lepes_naplo(keres: dict, v: dict) -> None:
+    """IDOMERES: a lépés a tervfájl `lepesek` naplójába (ha már van tervfájl)."""
+    h = helyzet(keres)
+    kulcs = _kulcs(keres, h.felvevo)
+    ut = TAR / (_fajlnev(kulcs) + ".json")
+    with _ZAR:
+        try:
+            adat = json.loads(ut.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        meta = v.get("meta") or {}
+        b = {"ido": time.strftime("%H:%M:%S"), "lap": len(h.lejatszott) + 1,
+             "utes": len(h.lejatszott) // 4 + 1, "soron": _jatek(h, h.lejatszott).soron(),
+             "lapja": (v.get("action") or {}).get("card"), "forras": meta.get("source"),
+             "osszegzes": _szep(str(v.get("summary") or v.get("status") or ""))[:160], **_idok()}
+        if v.get("replan_reason"):
+            b["ujraterv"] = _szep(str(v["replan_reason"]))[:160]
+        adat["lepesek"] = (adat.get("lepesek") or [])[-(LEPES_NAPLO_MAX - 1):] + [b]
+        tmp = ut.with_suffix(".lepes.tmp")
+        tmp.write_text(json.dumps(adat, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(ut)
+
+
+def _step_valasz_or(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
     if not SZABALY_LEPES_OR or tartalek_fv is None:
         return _step_idokerettel(keres, dd_zar, tartalek_fv)
     t0 = time.time()
@@ -1740,6 +1854,8 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
     except Exception:                            # noqa: BLE001
         kulcs = None
     elozo = _HATTER.get(kulcs) if kulcs is not None else None
+    if elozo is None or not elozo.is_alive():
+        elozo = tervezes_folyik(keres)          # TERVEZES_FOLYIK: más úton indult tervezés
     if elozo is not None and elozo.is_alive():
         elozo.join(timeout=max(0.0, hatarido * LEPES_OR_ARANY - (time.time() - t0)))
         if elozo.is_alive():
@@ -2302,3 +2418,15 @@ def _terites(h: Helyzet) -> dict | None:
         return None
     return {"tricks": t.utesek, "remaining": t.hatralevo, "total_tricks": t.osszes,
             "statement": szoveg(t)}
+
+
+# IDOMERES: a lépés mért részei (a modul végén, hogy a modulon belüli hívások is ezeket lássák)
+tervjeloltek = _mert("jeloltek", tervjeloltek)
+ertekel_lepcsos = _mert("szimulacio", ertekel_lepcsos)
+_vilag_keszlet = _mert("vilagok", _vilag_keszlet)
+utes_dontes = _mert("lapdontes", utes_dontes)
+terv_esely_most = _mert("terv_ellenorzes", terv_esely_most)
+_elokeszitheto = _mert("elokeszitheto", _elokeszitheto)
+vegrehajto = _mert("vegrehajto", vegrehajto)
+tervez = _mert("tervezes", tervez)
+_tartalek = _mert("tartalek", _tartalek)
