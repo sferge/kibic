@@ -1714,12 +1714,19 @@ def plan_valasz(keres: dict, dd_zar=None) -> dict:
     rek = None
     fut = tervezes_folyik(keres)
     if fut is not None:
-        # TERVEZES_FOLYIK: a parti tervezése már fut (a lépéskérésből) — megvárjuk, és ha
-        # ugyanerre az állásra készült, azt adjuk vissza, nem tervezünk mellette újat
-        fut.join(timeout=max(1.0, _hatarido_s(keres)))
+        # TERVEZES_FOLYIK: a parti tervezése már fut (a lépéskérésből) — megvárjuk a
+        # határidő LEPES_OR_ARANY részéig; ha ugyanerre az állásra készült, azt adjuk vissza.
+        # Mellette nem tervezünk újat (a kettő együtt kifutna a határidőből).
+        t0 = getattr(_SZAL, "lepes_t0", None) or time.time()
+        hatarido = int(keres.get("deadline_ms") or 60000) / 1000
+        fut.join(timeout=max(0.5, hatarido * LEPES_OR_ARANY - (time.time() - t0)))
         regi = betolt(kulcs, h)
         if regi is not None and regi.lejatszott == list(h.lejatszott) and regi.eredmenyek:
             rek = regi
+        else:
+            return _alap_valasz(keres, "plan", "no_plan",
+                                "A parti tervezése még fut (a lépéskérésből); a terv a következő "
+                                "tervkérésre kész lesz, lapot a lépéskérés ad.")
     if rek is None:
         rek = _uj_terv(keres, h, kulcs, dd_zar, "tervkérés (/plan)")
     legjobb = rek.eredmenyek[0]

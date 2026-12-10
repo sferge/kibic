@@ -140,3 +140,29 @@ def test_idomeres_reszek():
     f()
     d = tm._idok()
     assert d["reszek"]["proba"] >= 0.2 and d["lepes_s"] >= 0.2
+
+
+def test_plan_nem_tervez_a_futo_mellett(monkeypatch):
+    """TERVEZES_FOLYIK: ha a parti tervezése fut, a /plan a határidő 80%-áig vár, és ha
+    addig nincs kész terv, nem tervez mellette (no_plan), hanem válaszol."""
+    import threading
+    kulcs = ("m", 0, 1, "E")
+    kesz = threading.Event()
+    sz = threading.Thread(target=kesz.wait, daemon=True)
+    sz.start()
+    h = type("H", (), {"felvevo": "E"})()
+    monkeypatch.setattr(tm, "helyzet", lambda keres: h)
+    monkeypatch.setattr(tm, "_kulcs", lambda keres, f: kulcs)
+    monkeypatch.setattr(tm, "kenyszer_lap", lambda h: None)
+    monkeypatch.setattr(tm, "betolt", lambda k, h: None)
+    monkeypatch.setattr(tm, "_uj_terv", lambda *a, **k: (_ for _ in ()).throw(AssertionError("tervezett")))
+    monkeypatch.setattr(tm, "_alap_valasz", lambda keres, tipus, status, szoveg: {"status": status})
+    tm._TERVEZES[kulcs] = sz
+    try:
+        t = time.time()
+        v = tm.plan_valasz({"deadline_ms": 1000})
+        assert v["status"] == "no_plan" and time.time() - t < 1.0
+    finally:
+        kesz.set()
+        sz.join()
+        tm._TERVEZES.pop(kulcs, None)
