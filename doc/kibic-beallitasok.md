@@ -244,6 +244,7 @@ függ, hány forrás kell még a mellékszínekből.
   játékterv-nézet és a régi terv beolvasása előtte, zár nélkül), és a `lepesek` napló külön
   szálon íródik: a háttérben végző tervezés miatt a lépéskérés válasza nem várhat (a 108.
   táblán a ♦K-nál 244 s — a #162 hibája).
+
 ## A védő hívására tett lap: egy döntés a két kezünkre (2026-12-11, a 108. tábla)
 
 | Változó | Alap | Mire |
