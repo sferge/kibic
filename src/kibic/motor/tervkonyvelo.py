@@ -1912,6 +1912,11 @@ class Vegrehajto:
             # KIUTES: az adu hívása (kiaduzás) előre; HALASZT: a nem-adu hívások előre
             adu = [v for v in jel if v.lap.szin == self.adu]
             mas = [v for v in jel if v.lap.szin != self.adu]
+            if kk[1] == KIUTES and not adu and self._kint_adu():
+                # (2026-12-11, a 114. tábla) a szakaszos tervben a kiaduzás előtti egységek
+                # mellett nincs adukör-jelölt — a KIUTES ág eddig ugyanazt játszotta, mint a
+                # HALASZT (a szimuláció „nincs különbség”-et mért); most az adukör jelöltjei
+                adu = self._kiutes_jeloltek(H)
             if kk[1] == KIUTES and adu:
                 jel = adu + mas
             elif kk[1] == HALASZT and mas:
@@ -2035,6 +2040,21 @@ class Vegrehajto:
             v.ar = -1.0
             v.leiras = f"{v.leiras} — a magas adu a {e.p.rovid} lehívása előtt (különben ellophatják)"
         return ki
+
+    def _kiutes_jeloltek(self, H: str) -> list["Jelolt"]:
+        """KIUTES_DONTES, KIUTES ág: az adukör jelöltjei akkor is, ha a terv (szakaszos
+        tervben a kiaduzás előtti egységek, vagy az aduszín élő elemzős kezelése) mellett
+        nincs általános adukör. Ha az aduszínt élő egység kezeli, az ő köre."""
+        adu = self.adu
+        egys = [e2 for e2 in self.egysegek if e2.el and e2.p.szin == adu and e2.kor() is not None]
+        if egys:
+            e2 = egys[0]
+            kk2 = self._kovetkezo_kor(kihagy=tuple(x for x in self.egysegek if x is not e2))
+            if kk2 is not None and kk2[0] is e2:
+                ki = [v for v in self._egyseg_jeloltek(H, e2, kk2[1], -1.0) if v.lap.szin == adu]
+                if ki:
+                    return ki
+        return [v for v in self._adukor_jeloltek(H, -1.0) if v.lap.szin == adu]
 
     def _varo_adu_egysegek(self) -> tuple:
         """VESZTO_A_KIUTES_ELOTT (a 49. tábla): ha a kiütésnek várnia kell, az adu színében
