@@ -805,9 +805,13 @@ def tervez(h: Helyzet, dd_fv, hatarido_s: float, vilag_db: int | None = None,
         tobb = [t for t in tervjeloltek(allas, technikak_betoltese(), max_db=200, igeny=ig + 1, ures=ures,
                                         max_szim=SZIM_TERV)
                 if t.nev not in nevek and (getattr(t, "elozetes", None) or 0.0) >= also]
-        tervek = sorted(tervek + tobb, key=lambda t: (not getattr(t, "fogas_ok", True),
-                                                     -round(getattr(t, "elozetes", None) or 0.0, 3),
-                                                     len(t.lepesek)))[:SZIM_TERV]
+        # (JELOLT_EGYSEG: a tervjeloltek plusz jelöltjei — minden sémaegység legjobb terve —
+        # a vágás után is maradnak)
+        plusz = tervek[SZIM_TERV:]
+        tervek = sorted(tervek[:SZIM_TERV] + tobb, key=lambda t: (not getattr(t, "fogas_ok", True),
+                                                                  -round(getattr(t, "elozetes", None) or 0.0, 3),
+                                                                  len(t.lepesek)))[:SZIM_TERV]
+        tervek += [t for t in plusz if all(t is not x for x in tervek)]
     k = h.kontraktus
     # életjel (/urge): hány jelölt tervet próbálunk ki, hány világon
     _eletjel(tervek=len(tervek), vilag=0, vilag_cel=vilag_db)
