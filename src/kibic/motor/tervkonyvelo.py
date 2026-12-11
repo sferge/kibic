@@ -42,7 +42,7 @@ SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
             "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL",
                     "LOPHATO_NYERO", "SEMA_LAP_VEDES", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "KVAZI_NAGY_LAP", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB",
                     "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG", "SEMA_MEGORZES", "MAGAS_ADU_ELOBB",
-                "SZINKEZELES_VEDOHIVASRA")}
+                "SZINKEZELES_VEDOHIVASRA", "KET_KEZ_VESZTO", "ADU_LEALLAS_FELTETEL")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
 
@@ -2129,8 +2129,45 @@ class Vegrehajto:
         return egyedi
 
     def _egyeb_vesztok(self) -> int:
-        """A hosszú adus kéz nem-adu vesztői (a két kéz felső lapjai fölött)."""
+        """A mellékszínek vesztői: ennyi ütést vihetnek el bennük a védők.
+        KET_KEZ_VESZTO (a szerkesztő, 2026-12-11, a 115. tábla: „a terv a két kézre együtt
+        értendő — ütésenként, amibe mindkét kéz ad”): színenként körről körre — a védők a
+        legnagyobb kint lévő lapjukat hívják; a kört mi visszük, ha valamelyik kezünkben van
+        nála nagyobb lap (vagy a színből üres adus kezünk lop), különben ők. A 115. tábla 41.
+        lapján: Kelet ♠32, Nyugat ♠D9, kint ♠K B 10 — egy vesztő (a ♠K), nem kettő.
+        Kikapcsolva a régi: a hosszú adus kéz lapjai a két kéz felső lapjai fölött."""
         j, adu = self.j, self.adu
+        if SZABALY["KET_KEZ_VESZTO"]:
+            F, A = self._mi_kezek()
+            osszes = 0
+            for sz in "SHDC":
+                if sz == adu:
+                    continue
+                ovek = sorted((l.rang for l in j.kint(sz)), reverse=True)
+                kez = {u: sorted(l.rang for l in j.szin(u, sz)) for u in (F, A)}
+                lop = {u: len(j.szin(u, adu)) if adu else 0 for u in (F, A)}
+                while ovek and (kez[F] or kez[A]):
+                    t = ovek.pop(0)
+                    fole = [(r, u) for u in (F, A) for r in kez[u] if r > t]
+                    if fole:
+                        r, u = min(fole)
+                        kez[u].remove(r)
+                        o = A if u == F else F
+                        if kez[o]:
+                            kez[o].pop(0)
+                        continue
+                    lopo = [u for u in (F, A) if not kez[u] and lop[u] > 0]
+                    if lopo:
+                        lop[lopo[0]] -= 1
+                        for u in (F, A):
+                            if kez[u]:
+                                kez[u].pop(0)
+                        continue
+                    osszes += 1
+                    for u in (F, A):
+                        if kez[u]:
+                            kez[u].pop(0)
+            return osszes
         fo = max(self._mi_kezek(), key=lambda u: len(j.szin(u, adu)))
         P = j.partner(fo)
         egyeb = 0
@@ -2254,6 +2291,35 @@ class Vegrehajto:
             return False                          # a régi 2. feltétel (összevetéshez)
         if any(self._elvaghato(H) for H in self._mi_kezek()):
             return False                          # rosszkor lopva elvághatja a két kezet
+        if SZABALY["ADU_LEALLAS_FELTETEL"]:
+            # ADU_LEALLAS_FELTETEL (a szerkesztő, 2026-12-11, a 115. tábla): nem hívunk
+            # tovább adut, ha
+            #   (a) az adun kívül minden ütésünk magas (a védők csak a magas adujukkal
+            #       lophatják): a meglévő ütéseink és a mellékszínek felső lapjai (a két
+            #       kéz együtt) kiadják a célt; vagy
+            #   (b) a tervhez minden adunk kell a lopásokhoz (keresztlopáshoz) — felüllopni
+            #       csak a magas adujukkal tudnak;
+            # ÉS
+            #   (c) nem fenyeget, hogy a kint lévő aduk külön-külön ütnek, és a védők a
+            #       megengedettnél többet visznek (3 magas adu 2-1-ben: egy adukör kettőt
+            #       egy ütésbe hoz) — a kint lévő aduk és a biztos kiadók beleférnek a keretbe;
+            #   (d) nem fenyeget, hogy kirövidítenek: ha a lopásokhoz kell minden adunk (b),
+            #       a hosszabb adus kezünkben több adu legyen, mint kint (ha minden ütésünk
+            #       magas (a), a kirövidítés nem árt: a magas adujuk úgyis üt — az a (c)).
+            # Különben az adukör megy (pl. a 115. tábla 41. lapján a ♥9: bedobás).
+            mi = self._mi_kezek()
+            sajat = sum(len(j.szin(u, adu)) for u in mi)
+            from .tervfogas import biztos_utesek
+            mellek = {u: [l for l in j.kezek[u] if l.szin != adu] for u in mi}
+            kint_m = [l for sz in "SHDC" if sz != adu for l in j.kint(sz)]
+            a = self.cel is not None and j.felvevo_utesek() + biztos_utesek(mellek, kint_m, None) >= self.cel
+            b = sajat > 0 and sum(self._lopas_igeny(u) for u in mi) >= sajat
+            if not (a or b):
+                return False
+            if len(j.kint(adu)) + self._biztos_kiadok() > self._tartalek():
+                return False
+            if not a and max(len(j.szin(u, adu)) for u in mi) <= len(j.kint(adu)):
+                return False
         return True
 
     def _szinkezeles_vedohivasra(self, u: str, hivott: str, van: list, utes) -> tuple[Lap, str] | None:
@@ -3568,7 +3634,13 @@ class Vegrehajto:
             i = next((i for i in range(len(k1)) if k1[i] != k2[i]), None)
             if i is not None:
                 self._utolso_dobas_ok = fvek[i][0]
-                self._utolso_dobas_szoveg = f"{fvek[i][1]} (a {m} helyett)"
+                szoveg = fvek[i][1]
+                if fvek[i][0] == "SEMA_AR" and k1[i] > 0:
+                    # (a 115. tábla) a lap is feladott sémát — csak a legkevesebbet
+                    szoveg = f"a legkevesebb sémát adja fel (ára {k1[i]:.2f}; a {m}: {k2[i]:.2f})"
+                    self._utolso_dobas_szoveg = szoveg
+                else:
+                    self._utolso_dobas_szoveg = f"{szoveg} (a {m} helyett)"
         return l
 
     # kizárólagos elvek: lap vagy None
