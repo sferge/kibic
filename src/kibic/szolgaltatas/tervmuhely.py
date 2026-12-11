@@ -805,9 +805,13 @@ def tervez(h: Helyzet, dd_fv, hatarido_s: float, vilag_db: int | None = None,
         tobb = [t for t in tervjeloltek(allas, technikak_betoltese(), max_db=200, igeny=ig + 1, ures=ures,
                                         max_szim=SZIM_TERV)
                 if t.nev not in nevek and (getattr(t, "elozetes", None) or 0.0) >= also]
-        tervek = sorted(tervek + tobb, key=lambda t: (not getattr(t, "fogas_ok", True),
-                                                     -round(getattr(t, "elozetes", None) or 0.0, 3),
-                                                     len(t.lepesek)))[:SZIM_TERV]
+        # (JELOLT_EGYSEG: a tervjeloltek plusz jelöltjei — minden sémaegység legjobb terve —
+        # a vágás után is maradnak)
+        plusz = tervek[SZIM_TERV:]
+        tervek = sorted(tervek[:SZIM_TERV] + tobb, key=lambda t: (not getattr(t, "fogas_ok", True),
+                                                                  -round(getattr(t, "elozetes", None) or 0.0, 3),
+                                                                  len(t.lepesek)))[:SZIM_TERV]
+        tervek += [t for t in plusz if all(t is not x for x in tervek)]
     k = h.kontraktus
     # életjel (/urge): hány jelölt tervet próbálunk ki, hány világon
     _eletjel(tervek=len(tervek), vilag=0, vilag_cel=vilag_db)
@@ -1314,6 +1318,26 @@ def _vilag_fv(h: Helyzet):
     return fv
 
 
+JELOLT_VEDES_MIN_N = int(os.getenv("KIBIC_JELOLT_VEDES_MIN_N", "20"))
+
+
+def _jeloltek_vedes(rek: Rekord) -> list | None:
+    """JELOLT_VEDES: a lejátszott jelöltek (esély, a sémaegységeik szerepeinek lapjai, az
+    elemzős színkezeléseik színei) a dobáshoz — legalább JELOLT_VEDES_MIN_N világon."""
+    ki = []
+    for r in rek.eredmenyek or []:
+        if not r.n or r.n < min(JELOLT_VEDES_MIN_N, max(x.n for x in rek.eredmenyek)):
+            continue
+        lapok, szinek = set(), set()
+        for p in r.terv.lepesek:
+            if p.sema.fajta == "elemzo":
+                szinek.add(p.szin)
+            else:
+                lapok |= set(p.hasznal) | set(p.elfogyaszt)
+        ki.append((r.teljesult / r.n, frozenset(lapok), frozenset(szinek)))
+    return ki or None
+
+
 def vegrehajto(rek: Rekord, h: Helyzet, begyujtott=frozenset()) -> tuple[Vegrehajto, tj.Jatek, list[str]]:
     """A terv végrehajtója a tervezés pillanatától a mostani állásig: a lement
     lapokon végigmegy (a saját döntéseit is meghozza, hogy az egységek állapota a
@@ -1325,6 +1349,7 @@ def vegrehajto(rek: Rekord, h: Helyzet, begyujtott=frozenset()) -> tuple[Vegreha
     v.vilag_fv = _vilag_fv(h)
     v.kenyszer = _kenyszer(rek)
     v.megtart = {Lap.parse(x) for x in rek.utes_megtart or []}
+    v.jeloltek_vedes = _jeloltek_vedes(rek)
     elteresek = []
     for u, l in h.lejatszott[len(rek.lejatszott):]:
         if j.mi(u):
