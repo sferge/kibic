@@ -41,7 +41,8 @@ SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
             "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL",
                     "LOPHATO_NYERO", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "KVAZI_NAGY_LAP", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB",
-                    "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG", "SEMA_MEGORZES")}
+                    "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG", "SEMA_MEGORZES",
+                    "LOPHATO_BIZTOS_ADU")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
 
@@ -2283,6 +2284,24 @@ class Vegrehajto:
         if not SZABALY["LOPHATO_NYERO"] or not adu or not j.kint(adu):
             return out
         kint_max = max(l.rang for l in j.kint(adu))
+        if SZABALY["LOPHATO_BIZTOS_ADU"]:
+            # LOPHATO_BIZTOS_ADU (a 112. tábla): ha a védők minden kint lévő aduja nagyobb
+            # minden adunknál, azok úgyis ütnek — a nyerőnk ellopása nem kerül plusz ütésbe
+            # (a lopó adu a saját ütése; a dobásunk is megtörténik alatta): nem vesztő
+            # (az adukörök egyszerű játéka: a legnagyobb adunkat hívjuk, a védő a legkisebb
+            # fölé menő adujával üt, különben a legkisebbet adja — ha így is minden kint
+            # lévő aduja üt, a lopás ingyen van)
+            mieink = sorted((l.rang for u in self._mi_kezek() for l in j.szin(u, adu)), reverse=True)
+            ovek = sorted(l.rang for l in j.kint(adu))
+            utes = 0
+            for r in mieink:
+                if not ovek:
+                    break
+                fole = [x for x in ovek if x > r]
+                ovek.remove(fole[0] if fole else ovek[0])
+                utes += bool(fole)
+            if utes + len(ovek) == len(j.kint(adu)):
+                return out
         vedok = [x for x in "NESW" if not j.mi(x) and not self._mutatott_hiany(x, adu)]
         for sz in "SHDC":
             if sz == adu:
