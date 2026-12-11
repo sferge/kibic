@@ -152,6 +152,11 @@ SZABALY_DOBAS_ELEMZES = os.getenv("KIBIC_K_DOBAS_ELEMZES", "1") != "0"
 # folyó ütés minden még nem tett kezünkre szól; a második kezünknél nem fut újra (eddig a
 # ♦K-ra Nyugatnál 47 s, Keletnél még 40 s, és a tervkérés is számolt 15 s-ot)
 SZABALY_HIVASRA_EGYUTT = os.getenv("KIBIC_K_HIVASRA_EGYUTT", "1") != "0"
+# KIUTES_DONTETLEN (a szerkesztő, 2026-12-11, a 114. tábla): ha a kiaduzás-döntés
+# szimulációja nem lát érdemi különbséget, az adu elsőbbsége dönt — a kiaduzás megy előbb,
+# ha belefér az ésszerű keretekbe (a végrehajtó VESZTO_A_KIUTES_ELOTT feltétele nem
+# várakoztat: a védők a kiütött adu után nem hívhatják le a bukó ütést)
+SZABALY_KIUTES_DONTETLEN = os.getenv("KIBIC_K_KIUTES_DONTETLEN", "1") != "0"
 SZABALY_DOBOHELY = os.getenv("KIBIC_K_DOBOHELY_UJRATERV", "1") != "0"
 # CELCSOKKENTES (a szerkesztő, 2026-12-06, a 47. tábla): ha egyik terv sem teljesít, a
 # terv eggyel kisebb céllal készül (a bukások száma a legkevesebb), legfeljebb CEL_LENT_MAX
@@ -1374,7 +1379,7 @@ def _kiutes_dontes_kell(rek: Rekord, h: Helyzet, v: Vegrehajto) -> bool:
     return any(l.szin == h.adu for l in sajat) and any(l.szin != h.adu for l in sajat)
 
 
-def _lepes_kiutes_dontes(keres: dict, h: Helyzet, rek: Rekord, dd_zar):
+def _lepes_kiutes_dontes(keres: dict, h: Helyzet, rek: Rekord, dd_zar, v: Vegrehajto | None = None):
     """KIUTES_DONTES: a kiaduzás most (KIUTES) és később (HALASZT) a terv folytatásával,
     ugyanazokon a világokon. Vissza: (döntés, KIUTES/HALASZT, teljesült [most, később], n)."""
     from ..motor.tervkonyvelo import HALASZT, KIUTES
@@ -1415,6 +1420,10 @@ def _lepes_kiutes_dontes(keres: dict, h: Helyzet, rek: Rekord, dd_zar):
         c = _cel(h.kontraktus, rek.cel_lent)
         most, kesobb = db(eredm[KIUTES], c), db(eredm[HALASZT], c)
     if abs(most - kesobb) < UTES_MIN_VILAG:
+        if SZABALY_KIUTES_DONTETLEN and v is not None and not v._kiutes_varjon():
+            ok = (f"kiaduzás most: a szimuláció szerint {most}/{n} – {kesobb}/{n}, nincs érdemi "
+                  f"különbség — az adu elsőbbsége (a keretbe belefér)")
+            return [[i0, u, KIUTES, ok]], KIUTES, (most, kesobb), n
         return None, None, (most, kesobb), n
     mod = KIUTES if most > kesobb else HALASZT
     ok = (f"{'kiaduzás most' if mod == KIUTES else 'a kiaduzás vár'}: a szimuláció szerint "
@@ -2370,7 +2379,7 @@ def _step_valasz(keres: dict, dd_zar, tartalek_fv, t0: float) -> dict:
         # KIUTES_DONTES (a szerkesztő, 2026-12-07): kiaduzás most vagy később — a szimuláció dönt
         _eletjel("kiutes_dontes")
         kiutes_futott = True
-        kd = _lepes_kiutes_dontes(keres, h, rek, dd_zar)
+        kd = _lepes_kiutes_dontes(keres, h, rek, dd_zar, v)
         if kd is not None:
             d, mod, (most, kesobb), n = kd
             rek.utes_dontes = list(rek.utes_dontes or []) + (d or [[len(h.lejatszott), u, None, None]])
