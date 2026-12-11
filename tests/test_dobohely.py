@@ -60,3 +60,16 @@ def test_egy_vesztovel_nem():
     magas, és arra megy az egy vesztő): a séma nem alkalmazható."""
     assert not _dh(_allas(EGY, ELSO + MASODIK, [("W", "CQ")]))
     assert not _dh(_allas(EGY, ELSO + MASODIK, [("E", "CT")]))
+
+
+# a 108. tábla (2026-12-11): az asztal M lapja magányos — Észak ♣B32, Kelet ♣10 9 8 6 5
+MAGANYOS = dict(KET, N=_kez("3.A54.KT9743.J32"), E=_kez("KT72.Q96.2.T9865"))
+
+
+def test_kis_lap_ala_maganyos_m_nem():
+    """B) csak kísérővel: ha Észak ♣B-je magányos, Kelet ♣10-ére a harmadik kéz ♣D-je
+    alá a ♣B is leesik — a dobás nem teremt dobóhelyet, lopni kell (a 108. táblán a ♦10-re
+    pikk ment, Dél ♦D-je vitte Nyugat magányos ♦B-jét is: egy ütés veszett)."""
+    a = _allas(MAGANYOS, ELSO + MASODIK, [("E", "CT")])
+    assert a.szin("N", "C") == [Lap.parse("CJ")] or {str(l) for l in a.szin("N", "C")} == {"CJ"}
+    assert not _dh(a)

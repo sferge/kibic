@@ -239,3 +239,8 @@ függ, hány forrás kell még a mellékszínekből.
   - `lepesek`: lépésenként (a `/step` kérései) az idő, a lap sorszáma, ki jön, a megadott lap,
     a forrás (`model` / `fallback`), az összegzés, újratervezésnél az oka, és ugyanígy
     `lepes_s` és `reszek`. Legfeljebb `KIBIC_LEPES_NAPLO_MAX` (120) bejegyzés.
+
+- **ZAR_ROVID** (2026-12-11, a 108. tábla) — a tervfájl zárja alatt csak az írás fut (a
+  játékterv-nézet és a régi terv beolvasása előtte, zár nélkül), és a `lepesek` napló külön
+  szálon íródik: a háttérben végző tervezés miatt a lépéskérés válasza nem várhat (a 108.
+  táblán a ♦K-nál 244 s — a #162 hibája).
