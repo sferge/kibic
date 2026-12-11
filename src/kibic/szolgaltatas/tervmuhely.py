@@ -892,6 +892,162 @@ def _egyutt(h: Helyzet, dontes: list | None) -> list | None:
     return sorted(d, key=lambda x: int(x[0])) or dontes
 
 
+# --- VEDOHIVAS_AGAK (a szerkesztő, 2026-12-11, a 108. tábla) ------------------------------
+# Ha tudjuk, hogy kiadjuk az ütést, és tudjuk, melyik védő üti, minden általa visszahívható
+# színre legyen válaszunk. Ha előtte még dobnunk kell, a dobást „beárazzuk”: sorok a dobásaink,
+# oszlopok a védő visszahívásai (az adu is, ha van még neki); egy cella: ha a védő ezt a
+# színt hívja (a színből a nekünk legrosszabb lapot), a sorsolt világok hány százalékában
+# teljesíthető még a szerződés (DD). A hívás valószínűsége: a világok hány százalékában ez
+# a védő legjobb hívása. Dobás: ha van olyan, amely egyik visszahívás esélyét sem rontja
+# (ingyenes — a szerkesztő: „olyan dobást választanék, amely nem jár séma-feladással”), az
+# megy; ha nincs, a legkisebb rossz: a legnagyobb Σ P(hívás) · cella.
+SZABALY_VEDOHIVAS_AGAK = os.getenv("KIBIC_K_VEDOHIVAS_AGAK", "1") != "0"
+AGAK_VILAG = int(os.getenv("KIBIC_AGAK_VILAG", "40"))
+AGAK_TURES = float(os.getenv("KIBIC_AGAK_TURES", "0.03"))   # ennyi eltérés a cellában még „ugyanannyi”
+
+
+def _ures_szinek(h: Helyzet) -> dict[str, set[str]]:
+    """A megfigyelt színhiányok: kéz → az üres színek (nem követte a hívott színt)."""
+    ki: dict[str, set[str]] = {}
+    for i in range(0, len(h.lejatszott), 4):
+        utes = h.lejatszott[i:i + 4]
+        sz = utes[0][1].szin
+        for u, l in utes[1:]:
+            if l.szin != sz:
+                ki.setdefault(u, set()).add(sz)
+    return ki
+
+
+def kiado_vedo(h: Helyzet) -> tuple[str, str, Lap] | None:
+    """A folyó ütésben a soron lévő kezünk után már csak egy védő (D) jön, és biztosan
+    ütni tud: a hívott szín minden kint lévő lapja nála van (a másik védő üres a színben),
+    és a legnagyobb közülük az ütés eddigi legjobb lapjánál és a mi lapjainknál is
+    nagyobb. Vissza: (D, a hívott szín, az ütés eddigi legjobb lapja) vagy None."""
+    n = len(h.lejatszott) % 4
+    if not n:
+        return None
+    utes = h.lejatszott[-n:]
+    kezdo, sz = utes[0][0], utes[0][1].szin
+    u = kovetkezo_ules(kezdo, n)
+    mieink = (h.felvevo, h.asztal)
+    hatra = [kovetkezo_ules(kezdo, i) for i in range(n + 1, 4)]
+    if u not in mieink or len(hatra) != 1 or hatra[0] in mieink:
+        return None
+    D = hatra[0]
+    masik = next(x for x in h.vedok if x != D)
+    if sz not in _ures_szinek(h).get(masik, set()):
+        return None
+    if any(l.szin != sz for _, l in utes if h.adu and l.szin == h.adu and sz != h.adu):
+        return None                                  # (valaki lopott: a védő túlloplhat — nem ez az eset)
+    j = _jatek(h, h.lejatszott)
+    kint = j.kint(sz)
+    if not kint:
+        return None
+    legjobb = max((l for _, l in utes if l.szin == sz), key=lambda l: l.rang)
+    sajat = [l for l in j.kezek[u] if l.szin == sz]
+    if max(l.rang for l in kint) <= max([legjobb.rang] + [l.rang for l in sajat]):
+        return None
+    return D, sz, legjobb
+
+
+def _dobas_osztalyok(h: Helyzet, lapok: list[Lap]) -> list[Lap]:
+    """Az egyenértékű dobások egy-egy képviselője (egy színben, köztük nincs kint lévő lap)."""
+    lathato = set(h.kezek[h.felvevo]) | set(h.kezek[h.asztal]) | {l for _, l in h.lejatszott}
+    kepv: list = []
+    for l in sorted(lapok, key=lambda x: (x.szin, x.rang)):
+        if kepv and kepv[-1].szin == l.szin and all(
+                any(x.szin == l.szin and x.rang == r for x in lathato) for r in range(kepv[-1].rang + 1, l.rang)):
+            continue
+        kepv.append(l)
+    return kepv
+
+
+def vedohivas_agak(h: Helyzet, u: str, dd_fv, hatar: float | None = None) -> dict | None:
+    """A dobás beárazása a védő visszahívásai szerint (VEDOHIVAS_AGAK). Vissza:
+    {"vedo", "lapok": {lap: {szín: cella}}, "hivas": {szín: P}, "ertek": {lap: Σ}, "ingyenes": [lapok]}."""
+    kv = kiado_vedo(h)
+    if kv is None:
+        return None
+    D, sz, legjobb = kv
+    j = _jatek(h, h.lejatszott)
+    if any(l.szin == sz for l in j.kezek[u]):
+        return None                                  # csak a dobás (a színt követő lap nem ez)
+    lapok = _dobas_osztalyok(h, [l for l in j.kezek[u]])
+    if len(lapok) < 2:
+        return None
+    _, kint = _allas(h, h.lejatszott)
+    vl, _ = _vilag_keszlet(h, kint, AGAK_VILAG, dd_fv)
+    k = h.kontraktus
+    cel = _cel(k, 0)
+    jatszott = [str(l) for _, l in h.lejatszott]
+    sikerek: dict = {l: {} for l in lapok}
+    hivas: dict = {}
+    nv = 0
+    for w in vl:
+        if hatar is not None and time.time() > hatar:
+            break
+        dkez = [l for l in w.kezek[D].lapok if l.szin == sz] if hasattr(w.kezek[D], "lapok") else \
+            [l for l in w.kezek[D] if l.szin == sz]
+        lement = {l for _, l in h.lejatszott}
+        utok = sorted((l for l in dkez if l not in lement and l.rang > legjobb.rang), key=lambda l: l.rang)
+        if not utok:
+            continue
+        nv += 1
+        for c in lapok:
+            res = dd_fv(w, jatszott + [str(c), str(utok[0])], k)
+            szinenkent: dict = {}
+            for x in res:
+                ll = Lap.parse(str(x.lap)) if not isinstance(x.lap, Lap) else x.lap
+                szinenkent[ll.szin] = min(szinenkent.get(ll.szin, 99), x.felvevo_osszesen)
+            if not szinenkent:
+                continue
+            for s_, t in szinenkent.items():
+                sikerek[c].setdefault(s_, []).append(t >= cel)
+            leg = min(szinenkent.values())
+            jok = [s_ for s_, t in szinenkent.items() if t == leg]
+            for s_ in jok:
+                hivas[s_] = hivas.get(s_, 0.0) + 1.0 / len(jok) / len(lapok)
+    if not nv:
+        return None
+    ossz = sum(hivas.values()) or 1.0
+    hivas = {s_: x / ossz for s_, x in hivas.items()}
+    cellak = {c: {s_: sum(v) / len(v) for s_, v in d.items()} for c, d in sikerek.items()}
+    szinek = sorted({s_ for d in cellak.values() for s_ in d}, key="SHDC".index)
+    legjobb_cella = {s_: max(cellak[c].get(s_, 0.0) for c in lapok) for s_ in szinek}
+    ingyenes = [c for c in lapok if all(cellak[c].get(s_, 0.0) >= legjobb_cella[s_] - AGAK_TURES for s_ in szinek)]
+    ertek = {c: sum(hivas.get(s_, 0.0) * cellak[c].get(s_, 0.0) for s_ in szinek) for c in lapok}
+    return {"vedo": D, "lapok": cellak, "hivas": hivas, "ertek": ertek, "ingyenes": ingyenes,
+            "szinek": szinek, "vilag": nv}
+
+
+def agak_valaszt(ag: dict, lap: Lap, koltseg) -> Lap:
+    """A dobás: az ingyenesek (egyik visszahívást sem rontják) közül, ha nincs ilyen, a
+    legnagyobb Σ P(hívás) · cella szerint; egyenlőségnél az a lap, amelynek a színe a
+    legkevesebbet veszít nélküle (DOBAS_POTENCIAL: a DD mindent lát, a színkezelés — pl. a
+    ♣ ejtés negyedik lapja — nem), aztán a szokásos dobás."""
+    if ag["ingyenes"]:
+        jeloltek = ag["ingyenes"]
+    else:
+        m = max(ag["ertek"].values())
+        jeloltek = [c for c in ag["lapok"] if ag["ertek"][c] >= m - AGAK_TURES / 2]
+    k = {c: koltseg(c) for c in jeloltek}
+    legkisebb = min(k.values())
+    jok = [c for c in jeloltek if k[c] <= legkisebb + 1e-9]
+    return lap if lap in jok else jok[0]
+
+
+def _agak_szoveg(ag: dict, valasztott: Lap) -> str:
+    jel = {"S": "♠", "H": "♥", "D": "♦", "C": "♣"}
+    nev = {"N": "Észak", "S": "Dél", "E": "Kelet", "W": "Nyugat"}
+    fej = "/".join(jel[s_] for s_ in ag["szinek"])
+    hiv = " · ".join(f"{jel[s_]} {100 * ag['hivas'].get(s_, 0):.0f}%" for s_ in ag["szinek"])
+    sorok = ", ".join(f"{_lap(c)} " + "/".join(f"{100 * d.get(s_, 0):.0f}" for s_ in ag["szinek"])
+                      for c, d in ag["lapok"].items())
+    mod = "ingyenes, egyik visszahívást sem rontja" if valasztott in ag["ingyenes"] else "a legkisebb rossz"
+    return (f"védőhívás-ágak: {nev.get(ag['vedo'], ag['vedo'])} üt, majd hív ({hiv}). A teljesítés "
+            f"dobásonként {fej} hívásra ({ag['vilag']} világ): {sorok} → {_lap(valasztott)} ({mod})")
+
+
 def _hatralevo_helyeink(h: Helyzet) -> list[tuple[int, str]]:
     """A folyó ütésben a még nem tett kezeink: (index a lejátszásban, kéz)."""
     n = len(h.lejatszott) % 4
@@ -2199,6 +2355,25 @@ def _step_valasz(keres: dict, dd_zar, tartalek_fv, t0: float) -> dict:
             v, j, _ = vegrehajto(rek, h)
     elotte = len(v.naplo)
     lap = v.lap(u)
+    if ok is None and lap is not None and SZABALY_VEDOHIVAS_AGAK and _van_ido_opcionalisra(keres):
+        # VEDOHIVAS_AGAK: a kiadás előtti dobás a védő visszahívásai szerint
+        ag = None
+        try:
+            _eletjel("vedohivas_agak")
+            ag = vedohivas_agak(h, u, _dd_fv(dd_zar), time.time() + _hatarido_s(keres) / 2)
+        except Exception:                        # noqa: BLE001 — a szokásos dobás marad
+            ag = None
+        if ag is not None:
+            uj = agak_valaszt(ag, lap, v._dobas_koltseg(u))
+            szoveg = _agak_szoveg(ag, uj)
+            if uj != lap and uj in h.allas_mb.legalis:
+                # (a végrehajtó szokásos dobása helyett: az indoklás az ágak táblázata)
+                v.naplo[elotte:] = [f"{_lap(uj)} — {szoveg} (a szokásos dobás {_lap(lap)} lett volna)"]
+                lap = uj
+            else:
+                v.naplo.append(szoveg)
+            with _ZAR:
+                ment(kulcs, rek, szoveg)
     if ok is None and any("nem játszható" in x for x in v.naplo[elotte:]):
         ok = "a terv egysége elakadt: " + _szep(next(x for x in v.naplo[elotte:] if "nem játszható" in x))
         rek = _uj_terv(keres, h, kulcs, dd_zar, ok)

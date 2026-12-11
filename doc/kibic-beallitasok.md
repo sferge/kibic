@@ -250,9 +250,18 @@ függ, hány forrás kell még a mellékszínekből.
 | Változó | Alap | Mire |
 |---|---|---|
 | `KIBIC_K_HIVASRA_EGYUTT` | 1 | A szerkesztő: „a két kezünk lapjáról egyszerre döntsön — csak így lehet jó”. A HIVASRA_TETT_LAP döntése (a tervezéskor vagy az ütés első lapunknál) a folyó ütés minden még nem tett kezünkre szól; a második kezünknél nem fut újra. Eddig a 108. táblán a ♦K-ra a tervkérés 15 s-ot, Nyugat lapja 47 s-ot, Kelet lapja még 40 s-ot számolt ugyanarról az ütésről. |
+
 ## A jelöltek lapjainak védelme a dobásnál (2026-12-11, a 107/108. tábla)
 
 | Változó | Alap | Mire |
 |---|---|---|
 | `KIBIC_K_JELOLT_VEDES` | 1 | A szerkesztő: a tervek csak az esélyük szerint rangsorolódnak, a választott sem elsőbbségi. Dobásnál (a nyerők és az adu után) az a lap megy, amelynek eldobása után a legjobb ép jelölt terv esélye a legnagyobb. Egy jelölt ép, ha a sémaegységei szerepeinek lapjai megvannak (pl. a kvázi nagy lap és a kísérője, a szöktetés figurája és kísérője), és az elemzős színkezelései színében a lap nem kell (a szín nem veszít ütést nélküle — DOBAS_POTENCIAL). A jelöltek: a terv lejátszott jelöltjei (legalább `KIBIC_JELOLT_VEDES_MIN_N` = 20 világon). |
 | `KIBIC_K_JELOLT_EGYSEG` | 1 | Minden alkalmazható sémaegység (séma + szín) legjobb előzetes esélyű terve a szimulációba is bejut (legfeljebb `KIBIC_JELOLT_EGYSEG_MAX` = 4 plusz jelölt) — a 108. táblán a 19. lapnál a kvázi nagy lapos terv (előzetes esély 25%) ki sem került a lejátszásra, így a ♦6 és egy kis pikk eldobását nem lehetett összevetni. |
+
+## A védő visszahívásai: a kiadás előtti dobás (2026-12-11, a 108. tábla)
+
+| Változó | Alap | Mire |
+|---|---|---|
+| `KIBIC_K_VEDOHIVAS_AGAK` | 1 | A szerkesztő: ha tudjuk, hogy kiadjuk az ütést, és melyik védő üti, minden visszahívására legyen válaszunk; a kiadás előtti dobást eszerint kell beárazni. Ha a folyó ütésben a soron lévő kezünk után már csak egy védő jön, aki biztosan üt (a hívott szín minden kint lévő lapja nála van), és nekünk dobnunk kell: sorok a dobásaink, oszlopok a védő visszahívásai (az adu is); egy cella: ha a védő ezt a színt hívja (a nekünk legrosszabb lapját), a sorsolt világok hány százalékában teljesíthető még a szerződés (DD). A hívás valószínűsége: a világok hány százalékában ez a védő legjobb hívása. Ha van ingyenes dobás (egyik visszahívás esélyét sem rontja), az megy; ha nincs, a legnagyobb Σ P(hívás)·cella. Egyenlőségnél az a lap, amelynek a színe a legkevesebbet veszít nélküle (DOBAS_POTENCIAL — a DD mindent lát, a színkezelés nem). A táblázat a lépés indoklásában és a tervfájl `tortenet`-ében. |
+| `KIBIC_AGAK_VILAG` | 40 | ennyi sorsolt világon |
+| `KIBIC_AGAK_TURES` | 0.03 | ennyi eltérés a cellában még „ugyanannyi” |
