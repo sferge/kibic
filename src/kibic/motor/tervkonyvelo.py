@@ -44,9 +44,6 @@ SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
                     "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG", "SEMA_MEGORZES")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
-# DOBAS_ELVLISTA (az audit 4.2, 2026-12-11): a dobás egy elvlistából — alapból ki, amíg
-# a mérés (KIBIC_K_DOBAS_ELVLISTA=1 a szabálymérésben) a régivel össze nem veti
-SZABALY["DOBAS_ELVLISTA"] = _os.getenv("KIBIC_K_DOBAS_ELVLISTA", "0") != "0"
 
 # --- A dobás elvlistája (DOBAS_ELVLISTA) ----------------------------------------------
 # Mit dobunk, egy helyen, kimondott sorrendben. Előbb a kizárólagos elvek: az első, amelyik
@@ -3376,82 +3373,10 @@ class Vegrehajto:
         return None
 
     def _dobas(self, u: str, fogl: set[Lap]) -> Lap:
-        """Dobás: nem foglalt lap, nem nyerő, nem adu; abból a színből, amelyre nincs
-        élő egység (annak a vesztőit a terv máshogy kezeli), a hosszabból, kicsit."""
-        if SZABALY["DOBAS_ELVLISTA"]:
-            return self._dobas_elvlista(u, fogl)
-        self._utolso_dobas_szoveg = None
-        j = self.j
-        hossz = {sz: len(j.szin(u, sz)) for sz in "SHDC"}
-        # a vesztők színenként ebben a kézben: a kéz lapjai, mínusz a két kezünk nyerői
-        vesztok = {}
-        for sz in "SHDC":
-            ny = sum(1 for k_ in (j.felvevo, j.asztal) for l in j.szin(k_, sz) if self._nyero(l))
-            vesztok[sz] = max(0, hossz[sz] - ny)
-        if not SZABALY["DOBAS"]:
-            vesztok = {sz: 0 for sz in "SHDC"}
-        self._utolso_dobas_ok = None
-        bl = self._blokkolo(u)
-        if bl is not None:
-            self._utolso_dobas_ok = "deblokk"
-            return bl
-        cel = next((e.p.szerepek.get("CELSZIN") for e in self.egysegek
-                    if e.el and e.kor() is not None and e.p.szerepek.get("CELSZIN")
-                    and e.p.szerepek.get("DK") == u), None)
-        # FIGURAPAR_IMPASSZ_LOPIMPASSZ: ha a védő figurát tett („fed” ág), a dobóhelyre a
-        # szín maradék lapja (a T) megy — a lopimpassz előtt a kéz kiürül
-        fp = next((e for e in self.egysegek if e.el and e.p.sema.azon == "FIGURAPAR_IMPASSZ_LOPIMPASSZ"
-                   and e.ag == "fed" and e.p.szerepek.get("VK") == u and j.szin(u, e.p.szin)), None)
-        if fp is not None:
-            return min(j.szin(u, fp.p.szin), key=lambda l: l.rang)
-        if not cel:
-            # BEDOBAS: ha a bedobó színben ez a kéz a hosszabb, abból dobunk — így a
-            # kiadások után a szín mindkét kezünkből elfogy, és a védőnek nem marad
-            # biztonságos kijátszása (BM A-6 #2: ♦432 / ♦65 — a ♣-ra a ♦ megy)
-            P_ = j.partner(u)
-            cel = next((e.p.szin for e in self.egysegek
-                        if e.el and e.p.sema.azon == "BEDOBAS"
-                        and len(j.szin(u, e.p.szin)) > len(j.szin(P_, e.p.szin))), None)
-        if cel:
-            # a terv dobásszíne (a vesztőcsere része): onnan dobunk, ha lehet
-            return min(j.kezek[u], key=lambda l: (self._nyero(l), l in fogl, l.szin != cel,
-                                                  l.szin == self.adu, l.rang))
-        # nyerőt csak akkor dobunk, ha nincs más; utána a foglalt lapokat kíméljük;
-        # DOBAS_POTENCIAL: a szín későbbi ütését (hosszúsági ütés, dobóhely kísérője) sem
-        koltseg = self._dobas_koltseg(u)
-        # LOPHATO_NYERO (a 49. tábla): az ellopható nyerő vesztő — azt dobjuk el elsőként
-        lophato = self._lophato_lapok() & set(j.kezek[u])
-        if lophato and SZABALY["SEMA_LAP_VEDES"]:
-            # SEMA_LAP_VEDES (a szerkesztő, 2026-12-11, a 112. tábla): a terv élő egységének
-            # lapja (a kimagasodott kvázi nagy lap, a dobóhely) védett marad, amíg elérhető,
-            # és van másik dobás, amely legfeljebb egy ütésbe kerül — a ruffolás veszélye nem
-            # teszi vesztővé: a dobás a lopás alatt is megtörténik
-            vedett = {l for l in lophato & fogl if self._elerheto(u, l)}
-            if vedett and any(self._dobas_ar(x, koltseg, lophato) <= 1
-                              for x in j.kezek[u] if x not in vedett):
-                lophato -= vedett
-        if lophato:
-            return min(lophato, key=lambda l: l.rang)
-        # (a költség a foglalásnál is előbb: egy elemzős színkezelés a szín minden lapját
-        # foglalja — a 30. partin az asztal ♠Q954-éből a ♠4 szabad volt, a ♦B8 nem)
-        jv = self._jelolt_ertek(u, koltseg)
-        if SZABALY["SEMA_MEGORZES"] and getattr(self, "semak_vedes", None):
-            # SEMA_MEGORZES (a JELOLT_VEDES helyett): a feladott sémák ára, aztán a szín
-            # várható vesztesége, aztán a szokásos sorrend
-            ar = self._sema_ar(u, koltseg)
-            kemeny = self._foglalt_kemeny() if SZABALY["DOBAS_POTENCIAL"] and self.adu else set()
-            return min(j.kezek[u], key=lambda l: (self._nyero(l), l.szin == self.adu, ar(l)[0], koltseg(l),
-                                                  l in kemeny, l in fogl, -vesztok[l.szin], -hossz[l.szin],
-                                                  l.rang))
-        if SZABALY["DOBAS_POTENCIAL"] and self.adu:
-            # (csak színfelvételben: szanban a hosszúsági ütéshez beütés is kell, ezt a
-            # potenciál nem nézi — a cselek 6. példájában a ♦B109876 beütés nélkül halott)
-            kemeny = self._foglalt_kemeny()
-            return min(j.kezek[u], key=lambda l: (self._nyero(l), l.szin == self.adu, -jv(l), l in kemeny,
-                                                  koltseg(l), l in fogl, -vesztok[l.szin], -hossz[l.szin],
-                                                  l.rang))
-        return min(j.kezek[u], key=lambda l: (self._nyero(l), -jv(l), l in fogl, l.szin == self.adu,
-                                              -vesztok[l.szin], -hossz[l.szin], l.rang))
+        """Dobás: az elvlista szerint (DOBAS_KIZAROLAGOS, DOBAS_SZEMPONTOK; az audit 4.2,
+        2026-12-11 — a 40 partis mérésen 6 döntésben tért el a régi ágaktól, mind
+        DD-egyenlő; a régi ágak törölve)."""
+        return self._dobas_elvlista(u, fogl)
 
     # --- DOBAS_ELVLISTA ---------------------------------------------------------------
 

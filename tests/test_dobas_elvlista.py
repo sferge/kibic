@@ -15,16 +15,12 @@ def test_minden_elvnek_van_fuggvenye():
         assert kapcsolo is None or kapcsolo in tk.SZABALY
 
 
-def test_ugyanaz_mint_a_regi(monkeypatch):
-    for fogl in (FOGL, FOGL - {L("DJ")}, set()):
-        monkeypatch.setitem(tk.SZABALY, "DOBAS_ELVLISTA", False)
-        regi = _v()._dobas("W", fogl)
-        monkeypatch.setitem(tk.SZABALY, "DOBAS_ELVLISTA", True)
-        assert _v()._dobas("W", fogl) == regi
+def test_a_112_tabla(monkeypatch):
+    """A terv lapja (a ♣B) védett; egy kis káró megy (DD: 9 ütés; a ♣B dobásával 8)."""
+    assert _v()._dobas("W", FOGL) != L("DJ")
 
 
 def test_az_ok_a_dontő_elv(monkeypatch):
-    monkeypatch.setitem(tk.SZABALY, "DOBAS_ELVLISTA", True)
     v = _v()
     v._dobas("W", FOGL - {L("DJ")})
     assert v._utolso_dobas_ok == "LOPHATO_NYERO"

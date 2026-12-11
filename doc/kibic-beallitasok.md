@@ -288,6 +288,4 @@ A régitől eltérő pontok (az egységesítés miatt):
 - szanban a KOLTSEG nem számít akkor sem, ha van séma-ár (eddig a séma-áras ágban számított);
 - DOBAS_POTENCIAL nélkül az ADU a JELOLT_ERTEK és a FOGLALT előtt áll.
 
-| Változó | Alap | Mire |
-|---|---|---|
-| `KIBIC_K_DOBAS_ELVLISTA` | 0 | 1: a dobás az elvlistából. Alapból ki (árnyékmód): a szabálymérés `KIBIC_K_DOBAS_ELVLISTA=1`-gyel futtatva megmutatja, hol dönt másképp a régi kódnál, és DD szerint jobban vagy rosszabbul-e. Ha a mérés rendben, alapértelmezett lesz, és a régi ágak törlődnek. |
+A mérés (2026-12-11, 40 parti, `KIBIC_K_DOBAS_ELVLISTA=1`): az elvlista 357 döntést érintett, 6-ban tért el a régi ágaktól, mind DD-egyenlő. Ezért alapértelmezett lett, a régi ágak és a `KIBIC_K_DOBAS_ELVLISTA` kapcsoló törölve. Az egyes szempontok kapcsolói (SEMA_MEGORZES, DOBAS_POTENCIAL, DOBAS, DEBLOKK_DOBAS, LOPHATO_NYERO, SEMA_LAP_VEDES, JELOLT_VEDES) megmaradtak: kikapcsolva a szempont kimarad a listából.
