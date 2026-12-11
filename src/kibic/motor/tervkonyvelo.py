@@ -41,7 +41,7 @@ SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
             "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL",
                     "LOPHATO_NYERO", "SEMA_LAP_VEDES", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "KVAZI_NAGY_LAP", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB",
-                    "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG", "SEMA_MEGORZES")}
+                    "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG", "SEMA_MEGORZES", "MAGAS_ADU_ELOBB")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
 # DOBAS_ELVLISTA (az audit 4.2, 2026-12-11): a dobás egy elvlistából — alapból ki, amíg
@@ -1969,7 +1969,7 @@ class Vegrehajto:
             e, k = kk
             ej = self._egyseg_jeloltek(H, e, k, 1)
             if ej:
-                out += ej
+                out += self._magas_adu_elobb(H, kk) + ej
                 break
             e.allapot = "kudarc"
             self._jegyez(f"{e.p.rovid}: nem játszható (nincs átmenet)")
@@ -1986,6 +1986,58 @@ class Vegrehajto:
                 latott.add(v.lap)
                 egyedi.append(v)
         return egyedi
+
+    def _magas_adu_elobb(self, H: str, kk) -> list["Jelolt"]:
+        """MAGAS_ADU_ELOBB (a szerkesztő, 2026-12-11, a 113. tábla): „a nyerők begyűjtése
+        előtt aduzni kell (különben ellopják)” — minden tervben, szakaszosban is, és az
+        aduszín élő elemzős kezelése mellett is: ha a terv következő köre egy mellékszín
+        nyerőjének lehívása, és van magas adunk (a kint lévő aduk fölött), előbb az megy.
+        Ésszerű keretek: a magas adu a hívást nem adja ki (nem kerülhetünk bukó ütés elé);
+        a lopásokra foglalt adukat nem visszük el; az ADU_LEALLAS megállíthatja. Ha az
+        aduszínt élő egység kezeli, az ő köre megy, ha az magas adu.
+        A 113. táblán: a ♦ dobóhely ♦B-je (♣6 → ♣K) előtt a ♥B (kint a ♥10 7)."""
+        j, adu = self.j, self.adu
+        if not SZABALY["MAGAS_ADU_ELOBB"] or not adu or kk is None or not self._kint_adu():
+            return []
+        e, k = kk
+        if e.p.szin == adu or k.szin == adu or not (k.fajta == "lehiv" or k.begyujtes or k.csak_ha_siker):
+            return []
+        # a lopásos egységek maguk ütemezik az adukat (asztalfordítás, keresztlopás: BM A-6
+        # #2, BM A-2 #1 — a magas adu ott a terv adott pontján jön)
+        if any(e2.el and any(k2.fajta in ("lop", "lopimpassz") for k2 in e2.p.korok[e2.i:])
+               for e2 in self.egysegek):
+            return []
+        for u in self._mi_kezek():
+            n = len(j.szin(u, adu))
+            if n - (1 if n else 0) < self._lopas_igeny(u):
+                return []
+        if self._adu_leallas():
+            return []
+        kint_max = max(l.rang for l in j.kint(adu))
+        P = j.partner(H)
+
+        def magas(v: "Jelolt") -> bool:
+            # a hívott adu, vagy a partner rá tett adúja üt biztosan
+            if v.lap.szin != adu:
+                return False
+            if v.lap.rang > kint_max:
+                return True
+            m = v.szandek.get(P)
+            return bool(m) and m[0] == "lap" and m[1].szin == adu and m[1].rang > kint_max
+
+        ki = []
+        adu_egysegek = [e2 for e2 in self.egysegek if e2.el and e2.p.szin == adu and e2.kor() is not None]
+        if adu_egysegek:
+            e2 = adu_egysegek[0]
+            kk2 = self._kovetkezo_kor(kihagy=tuple(x for x in self.egysegek if x is not e2))
+            if kk2 is not None and kk2[0] is e2:
+                ki = [v for v in self._egyseg_jeloltek(H, e2, kk2[1], -1.0) if magas(v)]
+        else:
+            ki = [v for v in self._adukor_jeloltek(H, -1.0) if magas(v)]
+        for v in ki:
+            v.ar = -1.0
+            v.leiras = f"{v.leiras} — a magas adu a {e.p.rovid} lehívása előtt (különben ellophatják)"
+        return ki
 
     def _varo_adu_egysegek(self) -> tuple:
         """VESZTO_A_KIUTES_ELOTT (a 49. tábla): ha a kiütésnek várnia kell, az adu színében
@@ -2022,7 +2074,7 @@ class Vegrehajto:
                 e, k = kk
                 ej = self._egyseg_jeloltek(H, e, k, 1)
                 if ej:
-                    out += ej
+                    out += self._magas_adu_elobb(H, kk) + ej
                     break
                 e.allapot = "kudarc"
                 self._jegyez(f"{e.p.rovid}: nem játszható (nincs átmenet)")
@@ -2040,7 +2092,7 @@ class Vegrehajto:
                 e, k = kk
                 ej = self._egyseg_jeloltek(H, e, k, 1)
                 if ej:
-                    out += ej
+                    out += self._magas_adu_elobb(H, kk) + ej
                     break
                 e.allapot = "kudarc"
                 self._jegyez(f"{e.p.rovid}: nem játszható (nincs átmenet)")

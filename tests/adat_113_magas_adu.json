@@ -1,0 +1,653 @@
+{
+ "kulcs": [
+  "teszt-113",
+  0,
+  113,
+  "E"
+ ],
+ "plan_id": "6d37fced883b43c9acaa521230a769d4",
+ "revizio": 2,
+ "felvevo": "E",
+ "vilag": 300,
+ "ido_s": 11.91,
+ "dd_felso": 0.27,
+ "esely_most": null,
+ "ellenorzott": [],
+ "utes_dontes": [
+  [
+   17,
+   "E",
+   null,
+   null
+  ],
+  [
+   19,
+   "W",
+   null,
+   null
+  ]
+ ],
+ "utes_dontes_nev": null,
+ "utes_megtart": null,
+ "felbe": false,
+ "cel_lent": -2,
+ "kontraktus": {
+  "szint": 3,
+  "szin": "S",
+  "kontra": ""
+ },
+ "kezek": {
+  "E": [
+   "C5",
+   "D6",
+   "DA",
+   "DQ",
+   "H2",
+   "H3",
+   "HA",
+   "S4",
+   "S6",
+   "S9",
+   "SA",
+   "SJ",
+   "SQ"
+  ],
+  "W": [
+   "C3",
+   "C6",
+   "C8",
+   "CJ",
+   "D7",
+   "D9",
+   "DK",
+   "DT",
+   "H4",
+   "H5",
+   "H9",
+   "HQ",
+   "S3"
+  ]
+ },
+ "lejatszott": [
+  [
+   "S",
+   "CA"
+  ],
+  [
+   "W",
+   "C3"
+  ],
+  [
+   "N",
+   "C2"
+  ],
+  [
+   "E",
+   "C5"
+  ],
+  [
+   "S",
+   "CK"
+  ],
+  [
+   "W",
+   "C6"
+  ],
+  [
+   "N",
+   "C4"
+  ],
+  [
+   "E",
+   "S4"
+  ],
+  [
+   "E",
+   "SA"
+  ],
+  [
+   "S",
+   "S5"
+  ],
+  [
+   "W",
+   "S3"
+  ],
+  [
+   "N",
+   "S2"
+  ],
+  [
+   "E",
+   "SQ"
+  ],
+  [
+   "S",
+   "S8"
+  ],
+  [
+   "W",
+   "H4"
+  ],
+  [
+   "N",
+   "SK"
+  ],
+  [
+   "N",
+   "CT"
+  ]
+ ],
+ "terv": {
+  "nev": "♣ dobóhely (vesztőre vesztő) → ♠ színkezelés (3 ütés, ≤0 vesztés) → kiaduzás → ♥ ejtés",
+  "egysegek": [
+   [
+    "DOBOHELY_VARAS",
+    "C",
+    "E",
+    null,
+    null,
+    null
+   ],
+   [
+    "EJTES",
+    "H",
+    "U",
+    null,
+    null,
+    null
+   ],
+   [
+    "SZINKEZELES",
+    "S",
+    "E",
+    null,
+    3,
+    0
+   ]
+  ],
+  "igeny": 3
+ },
+ "jeloltek": [
+  {
+   "nev": "♣ dobóhely (vesztőre vesztő) → ♠ színkezelés (3 ütés, ≤0 vesztés) → kiaduzás → ♥ ejtés",
+   "egysegek": [
+    [
+     "DOBOHELY_VARAS",
+     "C",
+     "E",
+     null,
+     null,
+     null
+    ],
+    [
+     "EJTES",
+     "H",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "SZINKEZELES",
+     "S",
+     "E",
+     null,
+     3,
+     0
+    ]
+   ],
+   "esely": 0.19,
+   "n": 300,
+   "utesek": 2881
+  },
+  {
+   "nev": "♣ dobóhely (vesztőre vesztő) → ♠ színkezelés (3 ütés, ≤0 vesztés) → kiaduzás → ♥ ejtés",
+   "egysegek": [
+    [
+     "DOBOHELY_VARAS",
+     "C",
+     "E",
+     null,
+     null,
+     null
+    ],
+    [
+     "SZINKEZELES",
+     "S",
+     "E",
+     null,
+     3,
+     0
+    ],
+    [
+     "EJTES",
+     "H",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.19,
+   "n": 300,
+   "utesek": 2881
+  },
+  {
+   "nev": "♥ ejtés → ♠ színkezelés (3 ütés, ≤0 vesztés) → kiaduzás → ♣ dobóhely (vesztőre vesztő)",
+   "egysegek": [
+    [
+     "DOBOHELY_VARAS",
+     "C",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "EJTES",
+     "H",
+     "E",
+     null,
+     null,
+     null
+    ],
+    [
+     "SZINKEZELES",
+     "S",
+     "E",
+     null,
+     3,
+     0
+    ]
+   ],
+   "esely": 0.1833,
+   "n": 300,
+   "utesek": 2901
+  },
+  {
+   "nev": "♣ dobóhely (vesztőre vesztő) → ♥ ejtés → ♠ színkezelés (3 ütés, ≤0 vesztés) → kiaduzás",
+   "egysegek": [
+    [
+     "DOBOHELY_VARAS",
+     "C",
+     "E",
+     null,
+     null,
+     null
+    ],
+    [
+     "EJTES",
+     "H",
+     "E",
+     null,
+     null,
+     null
+    ],
+    [
+     "SZINKEZELES",
+     "S",
+     "E",
+     null,
+     3,
+     0
+    ]
+   ],
+   "esely": 0.1833,
+   "n": 300,
+   "utesek": 2891
+  },
+  {
+   "nev": "♣ dobóhely (vesztőre vesztő) → ♠ színkezelés (3 ütés, ≤0 vesztés) → ♥ ejtés → kiaduzás",
+   "egysegek": [
+    [
+     "DOBOHELY_VARAS",
+     "C",
+     "E",
+     null,
+     null,
+     null
+    ],
+    [
+     "SZINKEZELES",
+     "S",
+     "E",
+     null,
+     3,
+     0
+    ],
+    [
+     "EJTES",
+     "H",
+     "E",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.25,
+   "n": 20,
+   "utesek": 194
+  },
+  {
+   "nev": "♠ színkezelés (3 ütés, ≤0 vesztés) → kiaduzás → ♣ dobóhely (vesztőre vesztő) → ♥ ejtés",
+   "egysegek": [
+    [
+     "DOBOHELY_VARAS",
+     "C",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "EJTES",
+     "H",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "SZINKEZELES",
+     "S",
+     "E",
+     null,
+     3,
+     0
+    ]
+   ],
+   "esely": 0.25,
+   "n": 20,
+   "utesek": 185
+  },
+  {
+   "nev": "♠ színkezelés (3 ütés, ≤0 vesztés) → kiaduzás → ♣ dobóhely (vesztőre vesztő) → ♥ ejtés",
+   "egysegek": [
+    [
+     "DOBOHELY_VARAS",
+     "C",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "SZINKEZELES",
+     "S",
+     "E",
+     null,
+     3,
+     0
+    ],
+    [
+     "EJTES",
+     "H",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.25,
+   "n": 20,
+   "utesek": 185
+  },
+  {
+   "nev": "♠ színkezelés (3 ütés, ≤0 vesztés) → ♥ ejtés → kiaduzás → ♣ dobóhely (vesztőre vesztő)",
+   "egysegek": [
+    [
+     "DOBOHELY_VARAS",
+     "C",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "SZINKEZELES",
+     "S",
+     "E",
+     null,
+     3,
+     0
+    ],
+    [
+     "EJTES",
+     "H",
+     "E",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.25,
+   "n": 20,
+   "utesek": 185
+  },
+  {
+   "nev": "♣ dobóhely (vesztőre vesztő) → ♠ színkezelés (3 ütés, ≤0 vesztés) → kiaduzás → ♥ szöktetés",
+   "egysegek": [
+    [
+     "DOBOHELY_VARAS",
+     "C",
+     "E",
+     null,
+     null,
+     null
+    ],
+    [
+     "SZINKEZELES",
+     "S",
+     "E",
+     null,
+     3,
+     0
+    ],
+    [
+     "SZOKTETES",
+     "H",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.0,
+   "n": 20,
+   "utesek": 189
+  },
+  {
+   "nev": "♣ dobóhely (vesztőre vesztő) → ♠ színkezelés (3 ütés, ≤0 vesztés) → ♥ szöktetés → kiaduzás",
+   "egysegek": [
+    [
+     "DOBOHELY_VARAS",
+     "C",
+     "E",
+     null,
+     null,
+     null
+    ],
+    [
+     "SZINKEZELES",
+     "S",
+     "E",
+     null,
+     3,
+     0
+    ],
+    [
+     "SZOKTETES",
+     "H",
+     "E",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.0,
+   "n": 20,
+   "utesek": 189
+  },
+  {
+   "nev": "♠ színkezelés (3 ütés, ≤0 vesztés) → kiaduzás → ♣ dobóhely (vesztőre vesztő) → ♥ szöktetés",
+   "egysegek": [
+    [
+     "DOBOHELY_VARAS",
+     "C",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "SZINKEZELES",
+     "S",
+     "E",
+     null,
+     3,
+     0
+    ],
+    [
+     "SZOKTETES",
+     "H",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.0,
+   "n": 20,
+   "utesek": 180
+  },
+  {
+   "nev": "♠ színkezelés (3 ütés, ≤0 vesztés) → ♥ szöktetés → kiaduzás → ♣ dobóhely (vesztőre vesztő)",
+   "egysegek": [
+    [
+     "DOBOHELY_VARAS",
+     "C",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "SZINKEZELES",
+     "S",
+     "E",
+     null,
+     3,
+     0
+    ],
+    [
+     "SZOKTETES",
+     "H",
+     "E",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.0,
+   "n": 20,
+   "utesek": 180
+  },
+  {
+   "nev": "♠ színkezelés (3 ütés, ≤0 vesztés) → kiaduzás → ♣ dobóhely (vesztőre vesztő) → ♥ szöktetés (felső előbb)",
+   "egysegek": [
+    [
+     "DOBOHELY_VARAS",
+     "C",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "SZINKEZELES",
+     "S",
+     "E",
+     null,
+     3,
+     0
+    ],
+    [
+     "SZOKTETES_FELSO_ELOBB",
+     "H",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.0,
+   "n": 20,
+   "utesek": 179
+  },
+  {
+   "nev": "♠ színkezelés (3 ütés, ≤0 vesztés) → kiaduzás → ♣ dobóhely (vesztőre vesztő) → ♥ színkezelés (2 ütés, ≤0 vesztés)",
+   "egysegek": [
+    [
+     "DOBOHELY_VARAS",
+     "C",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "SZINKEZELES",
+     "H",
+     "U",
+     null,
+     2,
+     0
+    ],
+    [
+     "SZINKEZELES",
+     "S",
+     "E",
+     null,
+     3,
+     0
+    ]
+   ],
+   "esely": 0.0,
+   "n": 20,
+   "utesek": 160
+  },
+  {
+   "nev": "♠ színkezelés (3 ütés, ≤0 vesztés) → kiaduzás → ♣ dobóhely (vesztőre vesztő) → ♥ színkezelés (2 ütés, ≤0 vesztés)",
+   "egysegek": [
+    [
+     "DOBOHELY_VARAS",
+     "C",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "SZINKEZELES",
+     "S",
+     "E",
+     null,
+     3,
+     0
+    ],
+    [
+     "SZINKEZELES",
+     "H",
+     "U",
+     null,
+     2,
+     0
+    ]
+   ],
+   "esely": 0.0,
+   "n": 20,
+   "utesek": 160
+  }
+ ]
+}
