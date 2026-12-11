@@ -147,6 +147,11 @@ SZABALY_GYENGE = os.getenv("KIBIC_K_GYENGE_TERV", "1") != "0"
 SZABALY_ELFOGYOTT = os.getenv("KIBIC_K_TERV_ELFOGYOTT", "1") != "0"
 # DOBAS_ELEMZES: színhiánynál a dobás lapját a dobás szabálya adja, nem a lapok szimulációja
 SZABALY_DOBAS_ELEMZES = os.getenv("KIBIC_K_DOBAS_ELEMZES", "1") != "0"
+# HIVASRA_EGYUTT (a szerkesztő, 2026-12-11, a 108. tábla): a védő hívására a két kezünk
+# lapjáról egyszerre dönt a terv — az ütés első lapunknál (vagy a tervezéskor) a döntés a
+# folyó ütés minden még nem tett kezünkre szól; a második kezünknél nem fut újra (eddig a
+# ♦K-ra Nyugatnál 47 s, Keletnél még 40 s, és a tervkérés is számolt 15 s-ot)
+SZABALY_HIVASRA_EGYUTT = os.getenv("KIBIC_K_HIVASRA_EGYUTT", "1") != "0"
 SZABALY_DOBOHELY = os.getenv("KIBIC_K_DOBOHELY_UJRATERV", "1") != "0"
 # CELCSOKKENTES (a szerkesztő, 2026-12-06, a 47. tábla): ha egyik terv sem teljesít, a
 # terv eggyel kisebb céllal készül (a bukások száma a legkevesebb), legfeljebb CEL_LENT_MAX
@@ -849,6 +854,7 @@ def tervez(h: Helyzet, dd_fv, hatarido_s: float, vilag_db: int | None = None,
         if valaszt is not None:
             dontes, dontes_nev, ered, megtart = valaszt
             hasznalt = max((r.n for r in ered), default=0)
+        dontes = _egyutt(h, dontes)
     return Rekord(uuid.uuid4().hex, 1, ered[0].terv, ered, list(h.lejatszott),
                   {u: set(h.kezek[u]) for u in (h.felvevo, h.asztal)}, h.felvevo, k, hasznalt,
                   time.time() - t0, dd_felso=dd_tel / dd['n'] if dd['n'] else None,
@@ -867,6 +873,19 @@ def _vilag_keszlet(h: Helyzet, kint: set, vilag_db: int, dd_fv):
             v2: Kez(frozenset(set(kint_l[n1:]) | jatszott_v[v2]))}
     vl = _vilagok(Leosztas(alap), h, kint, vilag_db, (v1, v2))
     return vl, tj.DDTar(dd_fv, h.kontraktus)
+
+
+def _egyutt(h: Helyzet, dontes: list | None) -> list | None:
+    """HIVASRA_EGYUTT: a döntés kiegészítve a folyó ütés többi még nem tett kezünkre
+    („szokásos lap”, None) — így a második kezünknél nem számol újra."""
+    if not SZABALY_HIVASRA_EGYUTT:
+        return dontes
+    d = list(dontes or [])
+    van = {int(x[0]) for x in d}
+    for i, k in _hatralevo_helyeink(h):
+        if i not in van:
+            d.append([i, k, None, None])
+    return sorted(d, key=lambda x: int(x[0])) or dontes
 
 
 def _hatralevo_helyeink(h: Helyzet) -> list[tuple[int, str]]:
@@ -2099,7 +2118,8 @@ def _step_valasz(keres: dict, dd_zar, tartalek_fv, t0: float) -> dict:
         # felvevő lapja is a terv döntése — most, hogy a védő lapja is látszik
         _eletjel("terv_lap")
         uj = _lepes_utes_dontes(keres, h, rek, dd_zar)
-        rek.utes_dontes = list(rek.utes_dontes or []) + (uj[0] if uj else [[len(h.lejatszott), u, None, None]])
+        rek.utes_dontes = list(rek.utes_dontes or []) + (
+            _egyutt(h, uj[0] if uj else None) or [[len(h.lejatszott), u, None, None]])
         if uj and uj[1]:
             rek.utes_dontes_nev = uj[1]
         if uj and uj[2]:
