@@ -3432,16 +3432,24 @@ class Vegrehajto:
             if l in tar:
                 return tar[l]
             vesz = 0.0
+            kez = j.szin(u, l.szin)
+            jatszott_u = {x for uu, x in j.lapok if uu == u}
             for s in semak:
-                if s["elemzo"]:
+                if s["elemzo"] or l.szin != s["szin"]:
                     continue
-                if l in s["lapok"]:
+                # SEMA_KISERO (a 111. tábla): a séma a kéz lapjaiból a színben ennyit igényel:
+                # a szerepei lapjait (a már lejátszottakat is — a kísérő bármelyik kis lap
+                # lehet: a ♦6 a ♦K alá ment, a ♦8 lett a kísérő), és a köreihez követő lapot
+                szerep = {x for x in s["lapok"] if x.szin == l.szin and (x in kez or x in jatszott_u)}
+                kell = min(len(kez), max(len(szerep), s["korok"]))
+                if len(kez) - 1 < kell:
                     vesz += s["esely"]
                     continue
-                if l.szin == s["szin"] and s["korok"]:
-                    van = len(j.szin(u, l.szin))
-                    if van - 1 < min(van, s["korok"]):
-                        vesz += s["esely"]
+                # a pótolhatatlan szereplap: nagyobb a kéz minden nem-szereplapjánál (a
+                # figura, a kvázi nagy lap; a kísérő kis lap pótolható)
+                mas = [x for x in kez if x not in szerep and x != l]
+                if l in szerep and all(l.rang > x.rang for x in mas):
+                    vesz += s["esely"]
             tar[l] = (round(vesz, 3), round(koltseg(l), 3) if l.szin in elemzo_szinek else 0.0)
             return tar[l]
         return ar
