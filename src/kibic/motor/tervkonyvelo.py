@@ -41,7 +41,7 @@ SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
             "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL",
                     "LOPHATO_NYERO", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "KVAZI_NAGY_LAP", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB",
-                    "ADU_OSZTALY")}
+                    "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
 
@@ -546,6 +546,7 @@ def szinkezeles_peldanyok(allas: Allas, technikak: dict, igeny: int,
 # szimulációba osztályonként is bejutnak (minden j-re a legjobb kiegészítések), nem csak
 # ugyanannak a vázlatnak a változatai.
 ADU_OSZTALY_MIN = float(_os.getenv("KIBIC_ADU_OSZTALY_MIN", "0.05"))   # ennél ritkább osztály nem számít
+JELOLT_EGYSEG_MAX = int(_os.getenv("KIBIC_JELOLT_EGYSEG_MAX", "4"))     # ennyi plusz jelölt a szimulációba
 
 
 def adu_eloszlas(pol) -> dict[int, float]:
@@ -869,6 +870,7 @@ def tervjeloltek(allas: Allas, technikak: dict, max_db: int = 60, igeny: int = 1
                 t.elozetes, t.osztaly_esely, t.adu_eloszlas = osztaly_esely(t, eselyek, ao)
                 t.adu_osztalyok = ao
         ki.sort(key=lambda t: (not getattr(t, "fogas_ok", True), -round(t.elozetes, 3), len(t.lepesek)))
+        mind = list(ki)
         if ao is not None and ao.osztalyok() and len(ki) > max_szim:
             # osztályonként a legjobb kiegészítések, a többi hely az összesített esély szerint
             J = ao.osztalyok()
@@ -889,6 +891,21 @@ def tervjeloltek(allas: Allas, technikak: dict, max_db: int = 60, igeny: int = 1
             ki = sorted(valasztott, key=lambda t: (not getattr(t, "fogas_ok", True), -round(t.elozetes, 3),
                                                    len(t.lepesek)))
         ki = ki[:max_szim]
+        if SZABALY["JELOLT_EGYSEG"] and len(mind) > max_szim:
+            # JELOLT_EGYSEG (a szerkesztő, 2026-12-11, a 108. tábla): minden alkalmazható
+            # sémaegység (séma + szín) legjobb előzetes esélyű tervét a szimuláció is lássa —
+            # különben pl. a kvázi nagy lap (előzetes esély 25%) ki sem kerül a lejátszásra,
+            # és az esélye nem vethető össze (JELOLT_VEDES: melyik terv lapjait őrizzük)
+            bent = {(p.sema.azon, p.szin) for t in ki for p in t.lepesek}
+            for t in mind:
+                if len(ki) >= max_szim + JELOLT_EGYSEG_MAX:
+                    break
+                if any(t is x for x in ki):
+                    continue
+                uj = {(p.sema.azon, p.szin) for p in t.lepesek if p.sema.fajta != "elemzo"} - bent
+                if uj:
+                    ki.append(t)
+                    bent |= {(p.sema.azon, p.szin) for p in t.lepesek}
     if not ki:
         # egyik terv sem fedi az igényt: a legtöbbet hozók (a tartalék dönt majd)
         osszes = sorted(P, key=lambda p: -p.hozam)
@@ -3376,14 +3393,40 @@ class Vegrehajto:
             return min(lophato, key=lambda l: l.rang)
         # (a költség a foglalásnál is előbb: egy elemzős színkezelés a szín minden lapját
         # foglalja — a 30. partin az asztal ♠Q954-éből a ♠4 szabad volt, a ♦B8 nem)
+        jv = self._jelolt_ertek(u, koltseg)
         if SZABALY["DOBAS_POTENCIAL"] and self.adu:
             # (csak színfelvételben: szanban a hosszúsági ütéshez beütés is kell, ezt a
             # potenciál nem nézi — a cselek 6. példájában a ♦B109876 beütés nélkül halott)
             kemeny = self._foglalt_kemeny()
-            return min(j.kezek[u], key=lambda l: (self._nyero(l), l.szin == self.adu, l in kemeny, koltseg(l),
-                                                  l in fogl, -vesztok[l.szin], -hossz[l.szin], l.rang))
-        return min(j.kezek[u], key=lambda l: (self._nyero(l), l in fogl, l.szin == self.adu,
+            return min(j.kezek[u], key=lambda l: (self._nyero(l), l.szin == self.adu, -jv(l), l in kemeny,
+                                                  koltseg(l), l in fogl, -vesztok[l.szin], -hossz[l.szin],
+                                                  l.rang))
+        return min(j.kezek[u], key=lambda l: (self._nyero(l), -jv(l), l in fogl, l.szin == self.adu,
                                               -vesztok[l.szin], -hossz[l.szin], l.rang))
+
+    def _jelolt_ertek(self, u: str, koltseg):
+        """JELOLT_VEDES (a szerkesztő, 2026-12-11, a 107/108. tábla): a dobás értéke a
+        legjobb olyan jelölt terv esélye, amely a dobás után is ép marad — a tervek csak az
+        esélyük szerint rangsorolódnak, a választott sem elsőbbségi. Egy jelölt (esély,
+        lapok, színek): a lapok a sémaegységei szerepeinek lapjai (pl. a kvázi nagy lap és a
+        kísérője, a szöktetés figurája és kísérője); a színek az elemzős színkezeléseié —
+        ott a lap akkor kell, ha a szín ütést veszít nélküle (DOBAS_POTENCIAL). Ha nincs
+        jelöltlista: minden lap értéke 0 (a régi sorrend)."""
+        jl = getattr(self, "jeloltek_vedes", None)
+        if not SZABALY["JELOLT_VEDES"] or not jl:
+            return lambda l: 0.0
+        tar: dict = {}
+
+        def kell_a_szinnek(l):
+            if l not in tar:
+                tar[l] = koltseg(l) > 0
+            return tar[l]
+
+        def ertek(l):
+            return round(max((e for e, lapok, szinek in jl
+                              if l not in lapok and not (l.szin in szinek and kell_a_szinnek(l))),
+                             default=0.0), 3)
+        return ertek
 
     def _kvazi_kovetes(self, u: str, utes, hivott: str, van: list) -> tuple[Lap, str] | None:
         """KVAZI_NAGY_LAP, 2. lépés (a szerkesztő, 2026-12-10): a védők a kvázi nagy lap (KN)

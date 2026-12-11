@@ -62,11 +62,13 @@ def test_az_aduvesztok_osztalyai(allas):
 
 
 def test_a_jeloltek_osztalyonkent(jeloltek):
-    assert len(jeloltek) == 12
+    # (12 + a JELOLT_EGYSEG plusz jelöltjei: minden sémaegység legjobb terve)
+    assert 12 <= len(jeloltek) <= 12 + tk.JELOLT_EGYSEG_MAX
     for t in jeloltek:
         assert t.elozetes < 1.0                       # a kvázi nagy lap nem tesz biztossá
         assert t.osztaly_esely[1] == pytest.approx(1.0)    # 1 aduvesztőnél nem kell több
     # a sorrend az összesített esély szerint
-    assert [t.elozetes for t in jeloltek] == sorted((t.elozetes for t in jeloltek), reverse=True)
+    elso = jeloltek[:12]
+    assert [t.elozetes for t in elso] == sorted((t.elozetes for t in elso), reverse=True)
     # a 2 aduvesztős osztályban is van kiegészítés
     assert max(t.osztaly_esely[2] for t in jeloltek) > 0.5
