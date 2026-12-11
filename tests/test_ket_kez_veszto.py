@@ -41,3 +41,15 @@ def test_ket_kez_egy_veszto():
 def test_kikapcsolva_a_regi(monkeypatch):
     monkeypatch.setitem(tk.SZABALY, "KET_KEZ_VESZTO", False)
     assert _v()._egyeb_vesztok() == 2
+
+
+def test_adu_leallas_feltetel_bedobas(monkeypatch):
+    """ADU_LEALLAS_FELTETEL (a szerkesztő, 2026-12-11): a kint lévő ♠10 magasabb a ♠9-nél,
+    de nem minden ütésünk magas (8 ütésünk van, a mellékszínekben nincs felső lap) — az
+    adukör nem áll le: a ♠9-re Észak üt, és a ♥K B-ből kell hívnia a ♥D 9 felé (bedobás)."""
+    v = _v()
+    v.cel = 9
+    assert v._csak_magas_adu_kint()
+    assert not v._adu_leallas()
+    monkeypatch.setitem(tk.SZABALY, "ADU_LEALLAS_FELTETEL", False)
+    assert v._adu_leallas()

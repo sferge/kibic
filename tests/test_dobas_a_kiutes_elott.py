@@ -69,6 +69,17 @@ def test_kapcsolo_nelkul_a_regi_sorrend(monkeypatch):
 def test_adu_leallas_egyedul(monkeypatch):
     """ADU_LEALLAS (pontosítva 2026-12-04): kint csak magas adu (♠10), és nincs olyan
     kezünk, amelyet a védő rosszkor lopva elvághatna (nincs sok magas lap egy hosszú
-    színben kevés külső átmenettel): nem aduzunk tovább — a másik két szabály nélkül is."""
+    színben kevés külső átmenettel): nem aduzunk tovább — a másik két szabály nélkül is.
+    (Az ADU_LEALLAS_FELTETEL előtti változat.)"""
+    monkeypatch.setitem(tk.SZABALY, "ADU_LEALLAS_FELTETEL", False)
     for lap, utes in _vegig(monkeypatch, False, veszto=False, leallas=True):
         assert lap.szin != "S" and utes == 9
+
+
+def test_adu_leallas_feltetel_itt_nem_all_meg(monkeypatch):
+    """ADU_LEALLAS_FELTETEL (a szerkesztő, 2026-12-11): itt nem minden ütésünk magas (a
+    meglévő 4 és a mellékszínek felső lapjai nem adják ki a 9-et), és a terv nem lopásra
+    tartja az adukat — az ADU_LEALLAS nem állít meg. A ♥3-at a kiütés előtt a
+    VESZTO_A_KIUTES_ELOTT és a DOBAS_A_KIUTES_ELOTT viszi el (a fenti tesztek)."""
+    for lap, utes in _vegig(monkeypatch, False, veszto=False, leallas=True):
+        assert lap == Lap.parse("S9") and utes == 8
