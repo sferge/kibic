@@ -40,7 +40,7 @@ import os as _os
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
             "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL",
-                    "LOPHATO_NYERO", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "KVAZI_NAGY_LAP", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB",
+                    "LOPHATO_NYERO", "SEMA_LAP_VEDES", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "KVAZI_NAGY_LAP", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB",
                     "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG", "SEMA_MEGORZES")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
@@ -3389,6 +3389,15 @@ class Vegrehajto:
         koltseg = self._dobas_koltseg(u)
         # LOPHATO_NYERO (a 49. tábla): az ellopható nyerő vesztő — azt dobjuk el elsőként
         lophato = self._lophato_lapok() & set(j.kezek[u])
+        if lophato and SZABALY["SEMA_LAP_VEDES"]:
+            # SEMA_LAP_VEDES (a szerkesztő, 2026-12-11, a 112. tábla): a terv élő egységének
+            # lapja (a kimagasodott kvázi nagy lap, a dobóhely) védett marad, amíg elérhető,
+            # és van másik dobás, amely legfeljebb egy ütésbe kerül — a ruffolás veszélye nem
+            # teszi vesztővé: a dobás a lopás alatt is megtörténik
+            vedett = {l for l in lophato & fogl if self._elerheto(u, l)}
+            if vedett and any(self._dobas_ar(x, koltseg, lophato) <= 1
+                              for x in j.kezek[u] if x not in vedett):
+                lophato -= vedett
         if lophato:
             return min(lophato, key=lambda l: l.rang)
         # (a költség a foglalásnál is előbb: egy elemzős színkezelés a szín minden lapját
@@ -3559,6 +3568,30 @@ class Vegrehajto:
         hossz = {sz: len(j.szin(u, sz)) for sz in "SHDC"}
         return min(jelolt, key=lambda l: (self._nyero(l), l in kemeny, koltseg(l), l in fogl, -hossz[l.szin],
                                           l.rang))
+
+    def _dobas_ar(self, l: Lap, koltseg, lophato: set) -> float:
+        """SEMA_LAP_VEDES: hány ütésbe kerül `l` eldobása — az adu és a (nem ellopható) nyerő
+        egy ütés, a többi a színe várható vesztesége (DOBAS_POTENCIAL)."""
+        if l.szin == self.adu or (self._nyero(l) and l not in lophato):
+            return max(1.0, koltseg(l))
+        return koltseg(l)
+
+    def _elerheto(self, u: str, l: Lap) -> bool:
+        """SEMA_LAP_VEDES: `l` (az `u` kézben) lehívható-e még — a partner hívhatja a színét,
+        vagy `u`-nak van beütése: nyerő egy olyan színben, amelyben a partnernek van lapja,
+        vagy adu, és a partner olyan színt hívhat, amelyből `u` üres."""
+        j, adu = self.j, self.adu
+        P = j.partner(u)
+        if j.szin(P, l.szin):
+            return True
+        for sz in "SHDC":
+            if sz == l.szin or not j.szin(P, sz):
+                continue
+            if sz != adu and any(self._nyero(x) for x in j.szin(u, sz)):
+                return True
+            if adu and sz != adu and j.szin(u, adu) and not j.szin(u, sz):
+                return True
+        return False
 
     def _dobas_koltseg(self, u: str):
         """DOBAS_POTENCIAL: lapról lapra, hány ütést veszít a színe, ha eldobjuk
