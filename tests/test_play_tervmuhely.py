@@ -57,12 +57,16 @@ def test_surgetes_megallitja_a_tervezest(monkeypatch, tmp_path):
     monkeypatch.setenv("KIBIC_TERVEZO", "0")
     f = Feladat("teszt-play-terv:1", "play")
     f.siess.set()                                # a sürgetés már megjött
-    t = time.time()
+    t, c = time.time(), time.process_time()
     v = atjaro._play_dontes(dict(KERES), feladat=f)
     assert v["meta"]["pipeline"] == "kibic_tervmuhely", v
     assert v["meta"]["kibic"].get("stopped") == "SURGETES"
     assert v["action"]["card"] in ("DK", "D6")
-    assert time.time() - t < 20
+    # (2026-12-11) a mérce a CPU-idő: a sürgetéssel is lefut az első lépcső minimuma
+    # (min_vilag világ), egyedül kb. 4 s, sürgetés nélkül kb. 50 s; a teljes tesztsor
+    # párhuzamos terhelése alatt a falióra-idő ennek többszöröse is lehet (22 s mérve)
+    assert time.process_time() - c < 15
+    assert time.time() - t < 120
     assert tm._megallito() is None
 
 
