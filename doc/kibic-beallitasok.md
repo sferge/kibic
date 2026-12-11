@@ -273,3 +273,21 @@ függ, hány forrás kell még a mellékszínekből.
 | `KIBIC_K_SEMA_MEGORZES` | 1 | A szerkesztő: „olyan dobást választanék, amely nem jár séma-feladással; ha nincs ilyen, a legkisebb rosszat”. A JELOLT_VEDES („a legjobb megmaradó terv”) helyett: a dobás ára (1) a feladott sémák ára — egy séma elvész, ha a lap a szerepének lapja (a kvázi nagy lap és kísérője, a szöktetés figurája és kísérője), vagy ha a séma színében a kéz kevesebb lappal maradna, mint ahány köre van (a ♣ ejtés: ♣Á, D, K, 10 — a 4. treff is kell); ára a legjobb rá épülő jelölt terv esélye; (2) az elemzős színkezelés nem vész el, csak gyengül: a szín várható ütésvesztesége (DOBAS_POTENCIAL). Előbb a kisebb (1), aztán a kisebb (2), aztán a szokásos sorrend. A 110. táblán a ♥D-re: ♠4/♠5 (0; 0,26), ♦8 (a kvázi nagy lap: 0,70), ♣7 (a ♣ ejtés: 1,75) → ♠5 (eddig a ♦8). Elágazásnál (VEDOHIVAS_AGAK) a védőhívás-táblázat dönt. |
 | (pontosítás) SEMA_KISERO | – | 2026-12-11, a 111. tábla: a séma a kéz lapjaiból a színben annyit igényel, ahány szereplapja volt (a már lejátszottakat is), és ahány köre van; a kísérő kis lap pótolható (a ♦6 a ♦K alá ment — a ♦8 lett a kvázi nagy lap kísérője, eldobása a sémát adja fel; a szöktetés kísérője, a ♠4 helyett a ♠5 is jó), a pótolhatatlan szereplap (a kéz minden nem-szereplapjánál nagyobb: a figura, a kvázi nagy lap, az ejtés ♣10-e) nem dobható ingyen. |
 | `KIBIC_K_SEMA_LAP_VEDES` | 1 | A szerkesztő, 2026-12-11, a 112. tábla: a terv élő egységének lapja (a kimagasodott kvázi nagy lap, a dobóhely) nem dobható el elsőként azért, mert a LOPHATO_NYERO szerint ellopható: ha belelopnak, a dobás a lopás alatt is megtörténik. Védett, amíg (1) elérhető (a partner hívhatja a színét, vagy a kéznek van beütése: nyerő egy olyan színben, amelyből a partnernek van lapja, vagy adu, és a partner hívhat olyan színt, amelyből a kéz üres), és (2) van másik dobás, amely legfeljebb egy ütésbe kerül (az adu és a nyerő egy, a többi a színe várható vesztesége). A 112. táblán a terv „kiaduzás → ♦ vesztőcsere (dobás: ♠) → ♣ ejtés” volt, a ♦B a ♦ egység lapja; a ♥B-re eddig a ♦B ment, most egy kis treff (DD: 9 ütés; a ♦B dobásával 8). 0: a régi viselkedés. |
+
+### A dobás elvlistája (DOBAS_ELVLISTA, 2026-12-11)
+
+Az audit (2026-12-10) 4.2. pontja: mit dobunk — egy helyen, kimondott sorrendben (`tervkonyvelo.DOBAS_KIZAROLAGOS`, `DOBAS_SZEMPONTOK`). Eddig a sorrendet a kód ágainak sorrendje adta, és a kapcsolóktól függően három különböző kulcs volt (a 112. tábla hibája: az ellopható nyerő a terv saját lapját dobatta el).
+
+1. **Kizárólagos elvek** (az első, amelyik lapot ad, dönt): DEBLOKK → FIGURAPAR_FED → TERV_DOBASSZIN (vesztőcsere / bedobás) → LOPHATO_NYERO (a SEMA_LAP_VEDES kivétellel).
+2. **Pontozás** (kisebb = előbb dobjuk; a következő szempont csak egyenlőségnél számít): NYERO → ADU → SEMA_AR → JELOLT_ERTEK (ha nincs SEMA_AR) → KOLTSEG (színfelvételben) → KEMENY (színfelvételben) → FOGLALT → VESZTOK → HOSSZ → RANG.
+
+A lépés indoklása a döntő elvet mondja, a legjobb más színű lappal szemben („dobás: ♣7 — egyik sémát sem adja fel (a ♠9 helyett)”).
+
+A régitől eltérő pontok (az egységesítés miatt):
+- séma-ár nélkül (pl. a tervezés szimulációiban) a KOLTSEG a KEMENY előtt áll (eddig fordítva; a végrehajtásnál, séma-árral, eddig is így);
+- szanban a KOLTSEG nem számít akkor sem, ha van séma-ár (eddig a séma-áras ágban számított);
+- DOBAS_POTENCIAL nélkül az ADU a JELOLT_ERTEK és a FOGLALT előtt áll.
+
+| Változó | Alap | Mire |
+|---|---|---|
+| `KIBIC_K_DOBAS_ELVLISTA` | 0 | 1: a dobás az elvlistából. Alapból ki (árnyékmód): a szabálymérés `KIBIC_K_DOBAS_ELVLISTA=1`-gyel futtatva megmutatja, hol dönt másképp a régi kódnál, és DD szerint jobban vagy rosszabbul-e. Ha a mérés rendben, alapértelmezett lesz, és a régi ágak törlődnek. |
