@@ -50,3 +50,11 @@ def test_kikapcsolva_a_regi(monkeypatch, tmp_path):
     monkeypatch.setitem(tk.SZABALY, "SZINKEZELES_VEDOHIVASRA", False)
     v = _lep(monkeypatch, tmp_path)
     assert v["action"]["card"] == "HA"
+
+
+def test_ha_a_kiengedes_bukashoz_vezethet_ut_a_nyerovel(monkeypatch, tmp_path):
+    """A szerkesztő: „Akkor kell ütni a nyerővel, ha a kiengedés bukáshoz vezet (további
+    biztos ütéseket hívhat le az ellenvonal)” — a keret 0: nincs hely egy kiadott ütésnek."""
+    monkeypatch.setattr(tk.Vegrehajto, "_tartalek", lambda self: 0)
+    v = _lep(monkeypatch, tmp_path)
+    assert v["action"]["card"] == "HA"

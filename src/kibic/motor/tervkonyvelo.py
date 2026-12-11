@@ -2264,7 +2264,9 @@ class Vegrehajto:
         szerint súlyozva: a lapunk, amelyre a várható szín-ütésünk a legtöbb (egyenlőnél a
         kisebb). A 115. táblán: Észak ♠7-ére Kelet ♠Á32, Nyugat ♠D95 — a ♠2 (Nyugat
         negyedik kézen üt, vagy a ♠K leesik: két pikkütés), nem az ♠Á (a ♠D csak a ♠K
-        Délnél ér ütést)."""
+        Délnél ér ütést). Feltételei: a színkezelés lapja több szín-ütést hoz, és a kiengedés
+        nem kockáztatja a felvételt (különben „üt a nyerővel” — pl. ha egy vesztő már ment, és
+        a védők az ütés után lehívhatnák a bukó ütést)."""
         if not SZABALY["SZINKEZELES_VEDOHIVASRA"] or len(utes) != 1 or len(van) < 2 or hivott == self.adu:
             return None
         j = self.j
@@ -2314,11 +2316,24 @@ class Vegrehajto:
         if not W:
             return None
         legjobb = max(jeloltek, key=lambda c: (round(ertek[c] / W, 6), -c))
-        lap = next(l for l in van if l.rang == legjobb)
         mas = [c for c in jeloltek if c != legjobb]
+        # (a szerkesztő, 2026-12-11) mindkét szabály érvényes, a maga feltételei mellett:
+        # 1. csak ha a színkezelés lapja nyer (több szín-ütés: plusz ütés, vagy egy vesztőtől
+        #    szabadulunk) — egyenlőnél az általános szabályok döntenek;
+        if ertek[legjobb] <= max(ertek[c] for c in mas) + 1e-9:
+            return None
+        lap = next(l for l in van if l.rang == legjobb)
+        # 2. „üt a nyerővel”, ha a kiengedés bukáshoz vezethet: ha a védők elviszik ezt az
+        #    ütést, a lehívható biztos ütéseik (biztos kiadók, a kiadandó aduk) már nem
+        #    férnek a keretbe
+        nyero = [l for l in van if self._nyero(l)]
+        if nyero and lap not in nyero:
+            kell = 1 + self._biztos_kiadok() + self._kiadando_aduk()
+            if kell > self._tartalek():
+                return None
         tobbi = ", ".join(f"{next(l for l in van if l.rang == c)}: {ertek[c] / W:.2f}" for c in mas)
         return lap, (f"a színkezelés szerint (a védő hívására): {lap} — várható szín-ütés "
-                     f"{ertek[legjobb] / W:.2f} ({tobbi})")
+                     f"{ertek[legjobb] / W:.2f} ({tobbi}); a kiengedés belefér a keretbe")
 
     def _mutatott_hiany(self, u: str, sz: str) -> bool:
         """A védő `u` már nem adott színt `sz`-re (a lejátszott lapok szerint)."""
