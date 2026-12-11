@@ -650,8 +650,10 @@ def fogalmak(allas: Allas) -> dict:
                 if felett:
                     continue                              # D) csak vesztőcsere
             else:
-                # B) a partner a negyedik kéz: H után a másik védő, aztán P
-                if len(felett) != 1 or len(tett) != 1 or P in tett:
+                # B) a partner a negyedik kéz: H után a másik védő, aztán P. Csak ha P-nek
+                # van kísérője: a magányos M a harmadik kéz nagyobb lapja alá esik (a 108.
+                # tábla: ♦B egyedül, a ♦10-re pikk, Dél ♦D-je viszi a ♦B-t is)
+                if len(felett) != 1 or len(tett) != 1 or P in tett or len(a.szin(P, sz)) < 2:
                     continue
             if _valodi_vesztok(H, P, sz) < 2:
                 continue

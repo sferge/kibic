@@ -451,6 +451,19 @@ _ELEMZO_TAR: dict = {}
 ELEMZO_TAR_MAX = int(os.getenv("KIBIC_ELEMZO_TAR_MAX", "512"))
 
 
+def _fajl_fej(kulcs: tuple, h: "Helyzet") -> dict | None:
+    """A tervfájl adatai (a példányok újraszámolása nélkül), ha ehhez a partihoz (ugyanaz
+    a felvevő, ugyanazok a kezek) tartozik — olcsó: a zár alatt is mehet."""
+    try:
+        adat = json.loads((TAR / (_fajlnev(kulcs) + ".json")).read_text(encoding="utf-8"))
+        kezek = {u: {Lap.parse(x) for x in xs} for u, xs in adat["kezek"].items()}
+    except (OSError, ValueError, KeyError):
+        return None
+    if adat.get("felvevo") != h.felvevo or kezek != {u: h.kezek[u] for u in (h.felvevo, h.asztal)}:
+        return None
+    return adat
+
+
 def betolt(kulcs: tuple, h: "Helyzet") -> Rekord | None:
     """A fájlból a terv; a technikák példányait a tervezés pillanatának lapjain
     újra előállítja (a sémák adatok: a fájlban csak a nevük van)."""
@@ -1513,8 +1526,7 @@ def tervezes_folyik(keres: dict) -> threading.Thread | None:
 def _uj_terv_(keres: dict, h: Helyzet, kulcs: tuple, dd_zar, ok: str,
               elozo: Rekord | None = None) -> Rekord:
     regi_egysegek = [[p.sema.azon, p.szin] for p in elozo.terv.lepesek] if elozo is not None else None
-    with _ZAR:
-        elso = betolt(kulcs, h) is None          # ELSO_TERV: a parti első terve
+    elso = _fajl_fej(kulcs, h) is None           # ELSO_TERV: a parti első terve
     hosszu = elso and ELSO_MAX_S > 0 and getattr(_SZAL, "hosszu_elso", False)
     hat = max(_hatarido_s(keres, elso), ELSO_MAX_S) if hosszu else _hatarido_s(keres, elso)
     t_kezd = time.time()
@@ -1603,12 +1615,16 @@ def _uj_terv_(keres: dict, h: Helyzet, kulcs: tuple, dd_zar, ok: str,
                      f"{kul:+.1f} {n} világon{', kockázattal' if kock else ''})"
                 rek, lent = uj, lent - 1
     rek.felbe = SZABALY_FELBE and len(h.lejatszott) % 4 != 0 and ok.startswith(("kimutatás", "eltérés"))
+    # ZAR_ROVID (2026-12-11, a 108. tábla): a zár alatt csak a fájl írása — a nézet és a
+    # régi terv beolvasása (a színkezelések újraszámolása) nem: a háttérben végző tervezés
+    # különben percekig tartotta a zárat, és a lépéskérés válasza addig várt (244 s)
+    nezet = _terv_nezet(h, rek)["html"]
     with _ZAR:
-        regi = betolt(kulcs, h)
+        regi = _fajl_fej(kulcs, h)
         if regi is not None:
-            rek.revizio = regi.revizio + 1
-            rek.plan_id = regi.plan_id
-        ment(kulcs, rek, ok, _terv_nezet(h, rek)["html"], uj=True)
+            rek.revizio = int(regi.get("revizio") or 0) + 1
+            rek.plan_id = regi.get("plan_id") or rek.plan_id
+        ment(kulcs, rek, ok, nezet, uj=True)
     return rek
 
 
@@ -1812,17 +1828,24 @@ def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
     általános lejátszója (a /play döntése), ha a tervnek nincs lapja."""
     _meres_kezd()
     v = _step_valasz_or(keres, dd_zar, tartalek_fv)
+    # a napló külön szálon: a válasz nem várhat a zárra (a háttérben végző tervezés írhat)
+    b = {"ido": time.strftime("%H:%M:%S"), **_idok()}
+    threading.Thread(target=_lepes_naplo_csendes, args=(keres, v, b), daemon=True,
+                     name="kibic-lepes-naplo").start()
+    return v
+
+
+def _lepes_naplo_csendes(keres: dict, v: dict, b: dict) -> None:
     try:
-        _lepes_naplo(keres, v)
+        _lepes_naplo(keres, v, b)
     except Exception:                            # noqa: BLE001 — a napló nem akaszthat meg
         pass
-    return v
 
 
 LEPES_NAPLO_MAX = int(os.getenv("KIBIC_LEPES_NAPLO_MAX", "120"))
 
 
-def _lepes_naplo(keres: dict, v: dict) -> None:
+def _lepes_naplo(keres: dict, v: dict, ido: dict | None = None) -> None:
     """IDOMERES: a lépés a tervfájl `lepesek` naplójába (ha már van tervfájl)."""
     h = helyzet(keres)
     kulcs = _kulcs(keres, h.felvevo)
@@ -1836,7 +1859,8 @@ def _lepes_naplo(keres: dict, v: dict) -> None:
         b = {"ido": time.strftime("%H:%M:%S"), "lap": len(h.lejatszott) + 1,
              "utes": len(h.lejatszott) // 4 + 1, "soron": _jatek(h, h.lejatszott).soron(),
              "lapja": (v.get("action") or {}).get("card"), "forras": meta.get("source"),
-             "osszegzes": _szep(str(v.get("summary") or v.get("status") or ""))[:160], **_idok()}
+             "osszegzes": _szep(str(v.get("summary") or v.get("status") or ""))[:160],
+             **(ido if ido is not None else _idok())}
         if v.get("replan_reason"):
             b["ujraterv"] = _szep(str(v["replan_reason"]))[:160]
         adat["lepesek"] = (adat.get("lepesek") or [])[-(LEPES_NAPLO_MAX - 1):] + [b]
