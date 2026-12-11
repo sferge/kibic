@@ -41,7 +41,7 @@ SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
             "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL",
                     "LOPHATO_NYERO", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "KVAZI_NAGY_LAP", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB",
-                    "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG")}
+                    "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG", "SEMA_MEGORZES")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
 
@@ -3394,6 +3394,14 @@ class Vegrehajto:
         # (a költség a foglalásnál is előbb: egy elemzős színkezelés a szín minden lapját
         # foglalja — a 30. partin az asztal ♠Q954-éből a ♠4 szabad volt, a ♦B8 nem)
         jv = self._jelolt_ertek(u, koltseg)
+        if SZABALY["SEMA_MEGORZES"] and getattr(self, "semak_vedes", None):
+            # SEMA_MEGORZES (a JELOLT_VEDES helyett): a feladott sémák ára, aztán a szín
+            # várható vesztesége, aztán a szokásos sorrend
+            ar = self._sema_ar(u, koltseg)
+            kemeny = self._foglalt_kemeny() if SZABALY["DOBAS_POTENCIAL"] and self.adu else set()
+            return min(j.kezek[u], key=lambda l: (self._nyero(l), l.szin == self.adu, ar(l)[0], koltseg(l),
+                                                  l in kemeny, l in fogl, -vesztok[l.szin], -hossz[l.szin],
+                                                  l.rang))
         if SZABALY["DOBAS_POTENCIAL"] and self.adu:
             # (csak színfelvételben: szanban a hosszúsági ütéshez beütés is kell, ezt a
             # potenciál nem nézi — a cselek 6. példájában a ♦B109876 beütés nélkül halott)
@@ -3403,6 +3411,40 @@ class Vegrehajto:
                                                   l.rang))
         return min(j.kezek[u], key=lambda l: (self._nyero(l), -jv(l), l in fogl, l.szin == self.adu,
                                               -vesztok[l.szin], -hossz[l.szin], l.rang))
+
+    def _sema_ar(self, u: str, koltseg):
+        """SEMA_MEGORZES (a szerkesztő, 2026-12-11, a 110. tábla): a dobás ára az, amit
+        feladunk — előbb az a dobás, amely egyik sémát sem adja fel, közülük a legkisebb
+        színveszteségű; ha nincs ilyen, a legkisebb ár.
+        - Séma elvesztése: a lap a séma szerepének lapja (a kvázi nagy lap és kísérője, a
+          szöktetés figurája és kísérője), vagy a séma színében a kéz kevesebb lappal
+          maradna, mint ahány köre még van (pl. a ♣ ejtés: ♣Á, D, K, 10 — a 4. treff is kell).
+          Ára: a legjobb erre a sémára épülő jelölt terv esélye.
+        - Elemzős színkezelés: nem vész el, csak gyengül — ára a szín várható
+          ütésvesztesége (DOBAS_POTENCIAL); ez a második szempont.
+        Vissza: lap → (a feladott sémák ára, a szín várható vesztesége)."""
+        j = self.j
+        semak = self.semak_vedes
+        elemzo_szinek = {s["szin"] for s in semak if s["elemzo"]}
+        tar: dict = {}
+
+        def ar(l):
+            if l in tar:
+                return tar[l]
+            vesz = 0.0
+            for s in semak:
+                if s["elemzo"]:
+                    continue
+                if l in s["lapok"]:
+                    vesz += s["esely"]
+                    continue
+                if l.szin == s["szin"] and s["korok"]:
+                    van = len(j.szin(u, l.szin))
+                    if van - 1 < min(van, s["korok"]):
+                        vesz += s["esely"]
+            tar[l] = (round(vesz, 3), round(koltseg(l), 3) if l.szin in elemzo_szinek else 0.0)
+            return tar[l]
+        return ar
 
     def _jelolt_ertek(self, u: str, koltseg):
         """JELOLT_VEDES (a szerkesztő, 2026-12-11, a 107/108. tábla): a dobás értéke a

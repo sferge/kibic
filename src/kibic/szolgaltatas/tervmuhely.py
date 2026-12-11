@@ -1494,6 +1494,30 @@ def _jeloltek_vedes(rek: Rekord) -> list | None:
     return ki or None
 
 
+def _semak_vedes(rek: Rekord) -> list | None:
+    """SEMA_MEGORZES: a lejátszott jelöltek sémaegységei (séma + szín szerint egyszer): a
+    szerepeik lapjai, a színükben még hátralévő köreik száma, elemzős-e, és a legjobb
+    rájuk épülő jelölt terv esélye."""
+    ered = [r for r in rek.eredmenyek or [] if r.n]
+    if not ered:
+        return None
+    min_n = min(JELOLT_VEDES_MIN_N, max(r.n for r in ered))
+    semak: dict = {}
+    for r in ered:
+        if r.n < min_n:
+            continue
+        for p in r.terv.lepesek:
+            k = (p.sema.azon, p.szin)
+            s = semak.get(k)
+            if s is None:
+                semak[k] = s = {"szin": p.szin, "elemzo": p.sema.fajta == "elemzo", "esely": 0.0,
+                                "lapok": frozenset(p.hasznal) | frozenset(p.elfogyaszt),
+                                "korok": sum(1 for kk in p.korok
+                                             if kk.szin == p.szin and kk.fajta in ("lehiv", "impassz", "kiad"))}
+            s["esely"] = max(s["esely"], r.esely)
+    return list(semak.values()) or None
+
+
 def vegrehajto(rek: Rekord, h: Helyzet, begyujtott=frozenset()) -> tuple[Vegrehajto, tj.Jatek, list[str]]:
     """A terv végrehajtója a tervezés pillanatától a mostani állásig: a lement
     lapokon végigmegy (a saját döntéseit is meghozza, hogy az egységek állapota a
@@ -1506,6 +1530,7 @@ def vegrehajto(rek: Rekord, h: Helyzet, begyujtott=frozenset()) -> tuple[Vegreha
     v.kenyszer = _kenyszer(rek)
     v.megtart = {Lap.parse(x) for x in rek.utes_megtart or []}
     v.jeloltek_vedes = _jeloltek_vedes(rek)
+    v.semak_vedes = _semak_vedes(rek)
     elteresek = []
     for u, l in h.lejatszott[len(rek.lejatszott):]:
         if j.mi(u):
