@@ -44,6 +44,33 @@ SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
                     "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG", "SEMA_MEGORZES")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
+# DOBAS_ELVLISTA (az audit 4.2, 2026-12-11): a dobás egy elvlistából — alapból ki, amíg
+# a mérés (KIBIC_K_DOBAS_ELVLISTA=1 a szabálymérésben) a régivel össze nem veti
+SZABALY["DOBAS_ELVLISTA"] = _os.getenv("KIBIC_K_DOBAS_ELVLISTA", "0") != "0"
+
+# --- A dobás elvlistája (DOBAS_ELVLISTA) ----------------------------------------------
+# Mit dobunk, egy helyen, kimondott sorrendben. Előbb a kizárólagos elvek: az első, amelyik
+# lapot ad, dönt. Ha egyik sem, a pontozás: a szempontok ebben a sorrendben (kisebb érték =
+# előbb dobjuk; a következő szempont csak egyenlőségnél számít). Soronként: név, kapcsoló
+# (None: mindig él), az ok szövege (a lépés indoklásába).
+DOBAS_KIZAROLAGOS = (
+    ("DEBLOKK", "DEBLOKK_DOBAS", "deblokk (blokkoló lap: a hosszú kéz lapjai beragadnának)"),
+    ("FIGURAPAR_FED", None, "a figurapár-impassz „fed” ága: a szín maradéka a dobóhelyre"),
+    ("TERV_DOBASSZIN", None, "a terv dobásszíne (vesztőcsere / bedobás)"),
+    ("LOPHATO_NYERO", "LOPHATO_NYERO", "ellopható nyerő (a védő lophatja, nem tudjuk felüllopni)"),
+)
+DOBAS_SZEMPONTOK = (
+    ("NYERO", None, "a nyerőket megtartja"),
+    ("ADU", None, "az adut megtartja"),
+    ("SEMA_AR", "SEMA_MEGORZES", "egyik sémát sem adja fel"),
+    ("JELOLT_ERTEK", "JELOLT_VEDES", "a legjobb jelölt terv ép marad"),
+    ("KOLTSEG", "DOBAS_POTENCIAL", "a színe nem veszít ütést"),
+    ("KEMENY", "DOBAS_POTENCIAL", "a terv kemény foglalásait kíméli"),
+    ("FOGLALT", None, "a terv foglalt lapjait kíméli"),
+    ("VESZTOK", "DOBAS", "a több vesztős színből"),
+    ("HOSSZ", None, "a hosszabb színből"),
+    ("RANG", None, "a legkisebbet"),
+)
 
 
 # --- 1. A terv -----------------------------------------------------------------------
@@ -3034,6 +3061,8 @@ class Vegrehajto:
         l = self._dobas(u, fogl)
         if getattr(self, "_utolso_dobas_ok", None) == "deblokk":
             return l, f"dobás: {l} — deblokk (blokkoló lap: a hosszú kéz lapjai beragadnának)"
+        if getattr(self, "_utolso_dobas_szoveg", None):
+            return l, f"dobás: {l} — {self._utolso_dobas_szoveg}"
         return l, f"dobás: {l}" + (" (a foglalt és a nyerő lapokat megtartja)" if fogl & j.kezek[u] else "")
 
     def _hosszu_lop_veszto(self, u: str, fogl: set[Lap]) -> Lap | None:
@@ -3349,6 +3378,9 @@ class Vegrehajto:
     def _dobas(self, u: str, fogl: set[Lap]) -> Lap:
         """Dobás: nem foglalt lap, nem nyerő, nem adu; abból a színből, amelyre nincs
         élő egység (annak a vesztőit a terv máshogy kezeli), a hosszabból, kicsit."""
+        if SZABALY["DOBAS_ELVLISTA"]:
+            return self._dobas_elvlista(u, fogl)
+        self._utolso_dobas_szoveg = None
         j = self.j
         hossz = {sz: len(j.szin(u, sz)) for sz in "SHDC"}
         # a vesztők színenként ebben a kézben: a kéz lapjai, mínusz a két kezünk nyerői
@@ -3420,6 +3452,132 @@ class Vegrehajto:
                                                   l.rang))
         return min(j.kezek[u], key=lambda l: (self._nyero(l), -jv(l), l in fogl, l.szin == self.adu,
                                               -vesztok[l.szin], -hossz[l.szin], l.rang))
+
+    # --- DOBAS_ELVLISTA ---------------------------------------------------------------
+
+    def _dobas_elvlista(self, u: str, fogl: set[Lap]) -> Lap:
+        """DOBAS_ELVLISTA: a dobás a DOBAS_KIZAROLAGOS és a DOBAS_SZEMPONTOK sorrendjében.
+        Az ok (a döntő elv szövege) a `_utolso_dobas_szoveg`-be kerül."""
+        j = self.j
+        kez = list(j.kezek[u])
+        self._utolso_dobas_ok = None
+        self._utolso_dobas_szoveg = None
+        ctx = {"u": u, "fogl": fogl, "koltseg": self._dobas_koltseg(u)}
+        for nev, kapcsolo, szoveg in DOBAS_KIZAROLAGOS:
+            if kapcsolo and not SZABALY[kapcsolo]:
+                continue
+            l = getattr(self, "_dk_" + nev.lower())(ctx)
+            if l is not None:
+                self._utolso_dobas_ok = nev.lower() if nev == "DEBLOKK" else nev
+                self._utolso_dobas_szoveg = szoveg
+                return l
+        fvek = []
+        for nev, kapcsolo, szoveg in DOBAS_SZEMPONTOK:
+            if kapcsolo and not SZABALY[kapcsolo]:
+                continue
+            f = getattr(self, "_ds_" + nev.lower())(ctx)
+            if f is not None:
+                fvek.append((nev, szoveg, f))
+        kulcs = {l: tuple(f(l) for _, _, f in fvek) for l in kez}
+        rend = sorted(kez, key=lambda l: kulcs[l])
+        l = rend[0]
+        if len(rend) > 1:
+            # az ok a legjobb más színű lappal szemben (ha van): miért nem abból a színből
+            m = next((x for x in rend[1:] if x.szin != l.szin), rend[1])
+            k1, k2 = kulcs[l], kulcs[m]
+            i = next((i for i in range(len(k1)) if k1[i] != k2[i]), None)
+            if i is not None:
+                self._utolso_dobas_ok = fvek[i][0]
+                self._utolso_dobas_szoveg = f"{fvek[i][1]} (a {m} helyett)"
+        return l
+
+    # kizárólagos elvek: lap vagy None
+
+    def _dk_deblokk(self, ctx) -> Lap | None:
+        return self._blokkolo(ctx["u"])
+
+    def _dk_figurapar_fed(self, ctx) -> Lap | None:
+        j, u = self.j, ctx["u"]
+        fp = next((e for e in self.egysegek if e.el and e.p.sema.azon == "FIGURAPAR_IMPASSZ_LOPIMPASSZ"
+                   and e.ag == "fed" and e.p.szerepek.get("VK") == u and j.szin(u, e.p.szin)), None)
+        return min(j.szin(u, fp.p.szin), key=lambda l: l.rang) if fp is not None else None
+
+    def _dk_terv_dobasszin(self, ctx) -> Lap | None:
+        j, u, fogl = self.j, ctx["u"], ctx["fogl"]
+        cel = next((e.p.szerepek.get("CELSZIN") for e in self.egysegek
+                    if e.el and e.kor() is not None and e.p.szerepek.get("CELSZIN")
+                    and e.p.szerepek.get("DK") == u), None)
+        if not cel:
+            P_ = j.partner(u)
+            cel = next((e.p.szin for e in self.egysegek
+                        if e.el and e.p.sema.azon == "BEDOBAS"
+                        and len(j.szin(u, e.p.szin)) > len(j.szin(P_, e.p.szin))), None)
+        if not cel:
+            return None
+        return min(j.kezek[u], key=lambda l: (self._nyero(l), l in fogl, l.szin != cel,
+                                              l.szin == self.adu, l.rang))
+
+    def _dk_lophato_nyero(self, ctx) -> Lap | None:
+        j, u, fogl, koltseg = self.j, ctx["u"], ctx["fogl"], ctx["koltseg"]
+        lophato = self._lophato_lapok() & set(j.kezek[u])
+        if lophato and SZABALY["SEMA_LAP_VEDES"]:
+            vedett = {l for l in lophato & fogl if self._elerheto(u, l)}
+            if vedett and any(self._dobas_ar(x, koltseg, lophato) <= 1
+                              for x in j.kezek[u] if x not in vedett):
+                lophato -= vedett
+        return min(lophato, key=lambda l: l.rang) if lophato else None
+
+    # pontozó szempontok: lap → érték (kisebb = előbb dobjuk), vagy None (itt nem él)
+
+    def _ds_nyero(self, ctx):
+        return self._nyero
+
+    def _ds_adu(self, ctx):
+        return (lambda l: l.szin == self.adu) if self.adu else None
+
+    def _ds_sema_ar(self, ctx):
+        if not getattr(self, "semak_vedes", None):
+            return None
+        ar = self._sema_ar(ctx["u"], ctx["koltseg"])
+        return lambda l: ar(l)[0]
+
+    def _ds_jelolt_ertek(self, ctx):
+        if SZABALY["SEMA_MEGORZES"] and getattr(self, "semak_vedes", None):
+            return None                       # a SEMA_MEGORZES váltja fel
+        if not getattr(self, "jeloltek_vedes", None):
+            return None
+        jv = self._jelolt_ertek(ctx["u"], ctx["koltseg"])
+        return lambda l: -jv(l)
+
+    def _ds_koltseg(self, ctx):
+        # (csak színfelvételben: szanban a hosszúsági ütéshez beütés is kell)
+        return ctx["koltseg"] if self.adu else None
+
+    def _ds_kemeny(self, ctx):
+        if not self.adu:
+            return None
+        kemeny = self._foglalt_kemeny()
+        return lambda l: l in kemeny
+
+    def _ds_foglalt(self, ctx):
+        fogl = ctx["fogl"]
+        return lambda l: l in fogl
+
+    def _ds_vesztok(self, ctx):
+        j, u = self.j, ctx["u"]
+        v = {}
+        for sz in "SHDC":
+            ny = sum(1 for k_ in (j.felvevo, j.asztal) for l in j.szin(k_, sz) if self._nyero(l))
+            v[sz] = -max(0, len(j.szin(u, sz)) - ny)
+        return lambda l: v[l.szin]
+
+    def _ds_hossz(self, ctx):
+        j, u = self.j, ctx["u"]
+        h = {sz: -len(j.szin(u, sz)) for sz in "SHDC"}
+        return lambda l: h[l.szin]
+
+    def _ds_rang(self, ctx):
+        return lambda l: l.rang
 
     def _sema_ar(self, u: str, koltseg):
         """SEMA_MEGORZES (a szerkesztő, 2026-12-11, a 110. tábla): a dobás ára az, amit
