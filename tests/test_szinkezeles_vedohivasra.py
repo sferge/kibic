@@ -90,3 +90,47 @@ def test_a_116_tabla_a_dama(monkeypatch, tmp_path):
     (tmp_path / (tm._fajlnev(kulcs) + ".json")).write_text(ADAT_116.read_text(encoding="utf-8"), encoding="utf-8")
     v = tm.step_valasz(_keres_116())
     assert v["action"]["card"] == "HQ", v.get("summary")
+
+
+# VEDOHIVAS_ATMENET (a szerkesztő, 2026-12-12, a 3. tábla, színcserével; adu ♠): Észak a
+# felvevő ♦ÁD6, az asztal (Dél) ♦K1097, Délnek a ♦K-n kívül nincs átmenete. Nyugat ♦3-at
+# hív: a ♦6 után a ♦K üt, és a ♦ÁD elzárja az asztal ♦10-esét — „nem lehet leközlekedni”
+# (a ♣-kezeléshez az egyetlen híd is elfogyna). A ♦D-vel a ♦K az asztal átmenete marad.
+ADAT_B3 = Path(__file__).with_name("adat_b3_kozlekedes.json")
+
+
+def _keres_b3():
+    N = [_l(x) for x in "C6 CA CQ D5 H4 H6 H9 HA HJ HQ S3 S7 SA".split()]
+    S = [_l(x) for x in "C7 C9 CK CT D3 D6 D8 DJ H3 S4 S5 S9 SQ".split()]
+    seq = [(x[0], _l(x[1:])) for x in
+           "EDA SD3 WDT ND5 EDK SD6 WD4 NH4 NHA EH5 SH3 WH2 NHQ EH8 SS4 WHK WC3".split()]
+    jatszott = {c for _, c in seq}
+    return {"protocol": "mohabridzs-ai/1.0", "test_mode": True, "request_id": "teszt-b3",
+            "decision": "play", "deadline_ms": 60000,
+            "game": {"match_id": "teszt-b3", "table_index": 0, "board_number": 3, "vulnerability": "none"},
+            "actor": {"seat": "N", "acting_for_seat": "N"},
+            "state": {"phase": "play", "dealer": "N", "contract": {"level": 3, "strain": "S", "multiplier": 1},
+                      "declarer": "N", "dummy": "S",
+                      "visible_hands": {"N": [x for x in N if x not in jatszott], "S": [x for x in S if x not in jatszott]}},
+            "history": {"auction": [], "play": [{"seat": s, "card": c} for s, c in seq]},
+            "legal_actions": {"cards": [x for x in N if x[0] == "D" and x not in jatszott]}}
+
+
+def _lep_b3(monkeypatch, tmp_path):
+    monkeypatch.setattr(tm, "TAR", tmp_path)
+    monkeypatch.setattr(tm, "SZABALY_HATARIDO", False)
+    kulcs = ("teszt-b3", 0, 3, "N")
+    if ADAT_B3.exists():
+        (tmp_path / (tm._fajlnev(kulcs) + ".json")).write_text(ADAT_B3.read_text(encoding="utf-8"), encoding="utf-8")
+    return tm.step_valasz(_keres_b3())
+
+
+def test_a_kozlekedes_a_dama(monkeypatch, tmp_path):
+    v = _lep_b3(monkeypatch, tmp_path)
+    assert v["action"]["card"] == "DQ", v.get("summary")
+
+
+def test_a_kozlekedes_kikapcsolva_a_regi(monkeypatch, tmp_path):
+    monkeypatch.setitem(tk.SZABALY, "VEDOHIVAS_ATMENET", False)
+    v = _lep_b3(monkeypatch, tmp_path)
+    assert v["action"]["card"] == "D6", v.get("summary")

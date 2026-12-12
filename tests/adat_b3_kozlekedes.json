@@ -1,0 +1,763 @@
+{
+ "kulcs": [
+  "teszt-b3",
+  0,
+  3,
+  "N"
+ ],
+ "plan_id": "ee29dcdc74f7494fb1ac1d140c7c3095",
+ "revizio": 1,
+ "felvevo": "N",
+ "kontraktus": {
+  "szint": 3,
+  "szin": "S",
+  "kontra": ""
+ },
+ "kezek": {
+  "N": [
+   "C5",
+   "D6",
+   "DA",
+   "DQ",
+   "H3",
+   "H7",
+   "HA",
+   "S4",
+   "S6",
+   "S9",
+   "SA",
+   "SJ",
+   "SQ"
+  ],
+  "S": [
+   "C3",
+   "C6",
+   "C8",
+   "CJ",
+   "D7",
+   "D9",
+   "DK",
+   "DT",
+   "H4",
+   "H5",
+   "H9",
+   "HQ",
+   "S3"
+  ]
+ },
+ "lejatszott": [
+  [
+   "E",
+   "CA"
+  ],
+  [
+   "S",
+   "C3"
+  ],
+  [
+   "W",
+   "CT"
+  ],
+  [
+   "N",
+   "C5"
+  ],
+  [
+   "E",
+   "CK"
+  ],
+  [
+   "S",
+   "C6"
+  ],
+  [
+   "W",
+   "C4"
+  ],
+  [
+   "N",
+   "S4"
+  ],
+  [
+   "N",
+   "SA"
+  ],
+  [
+   "E",
+   "S5"
+  ],
+  [
+   "S",
+   "S3"
+  ],
+  [
+   "W",
+   "S2"
+  ],
+  [
+   "N",
+   "SQ"
+  ],
+  [
+   "E",
+   "S8"
+  ],
+  [
+   "S",
+   "H4"
+  ],
+  [
+   "W",
+   "SK"
+  ],
+  [
+   "W",
+   "D3"
+  ]
+ ],
+ "terv": {
+  "nev": "kiaduzás → ♦ ejtés → ♣ LOPIMPASSZ",
+  "egysegek": [
+   [
+    "EJTES",
+    "D",
+    "U",
+    null,
+    null,
+    null
+   ],
+   [
+    "LOPIMPASSZ",
+    "C",
+    "U",
+    null,
+    null,
+    null
+   ]
+  ],
+  "igeny": 1
+ },
+ "jeloltek": [
+  {
+   "nev": "kiaduzás → ♦ ejtés → ♣ LOPIMPASSZ",
+   "egysegek": [
+    [
+     "EJTES",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "LOPIMPASSZ",
+     "C",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.8667,
+   "n": 300,
+   "utesek": 2782
+  },
+  {
+   "nev": "kiaduzás → ♦ ejtés → ♥ színkezelés (2 ütés, ≤2 vesztés)",
+   "egysegek": [
+    [
+     "EJTES",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "SZINKEZELES",
+     "H",
+     "U",
+     null,
+     2,
+     2
+    ]
+   ],
+   "esely": 0.8633,
+   "n": 300,
+   "utesek": 2763
+  },
+  {
+   "nev": "♦ ejtés → kiaduzás → ♣ LOPIMPASSZ",
+   "egysegek": [
+    [
+     "EJTES",
+     "D",
+     "E",
+     null,
+     null,
+     null
+    ],
+    [
+     "LOPIMPASSZ",
+     "C",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.68,
+   "n": 300,
+   "utesek": 2598
+  },
+  {
+   "nev": "♦ ejtés → ♣ LOPIMPASSZ → kiaduzás",
+   "egysegek": [
+    [
+     "EJTES",
+     "D",
+     "E",
+     null,
+     null,
+     null
+    ],
+    [
+     "LOPIMPASSZ",
+     "C",
+     "E",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.6767,
+   "n": 300,
+   "utesek": 2597
+  },
+  {
+   "nev": "kiaduzás → ♥ színkezelés (2 ütés, ≤2 vesztés) → ♦ ejtés",
+   "egysegek": [
+    [
+     "SZINKEZELES",
+     "H",
+     "U",
+     null,
+     2,
+     2
+    ],
+    [
+     "EJTES",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.75,
+   "n": 20,
+   "utesek": 182
+  },
+  {
+   "nev": "kiaduzás → ♦ ejtés → ♥ szöktetés (felső előbb)",
+   "egysegek": [
+    [
+     "EJTES",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "SZOKTETES_FELSO_ELOBB",
+     "H",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.75,
+   "n": 20,
+   "utesek": 182
+  },
+  {
+   "nev": "kiaduzás → ♦ ejtés → ♥ szöktetés",
+   "egysegek": [
+    [
+     "EJTES",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "SZOKTETES",
+     "H",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.75,
+   "n": 20,
+   "utesek": 182
+  },
+  {
+   "nev": "kiaduzás → ♥ szöktetés → ♦ ejtés",
+   "egysegek": [
+    [
+     "SZOKTETES",
+     "H",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "EJTES",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.75,
+   "n": 20,
+   "utesek": 182
+  },
+  {
+   "nev": "kiaduzás → ♦ ejtés → ♣ kvázi nagy lap",
+   "egysegek": [
+    [
+     "EJTES",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "KVAZI_NAGY_LAP",
+     "C",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.75,
+   "n": 20,
+   "utesek": 182
+  },
+  {
+   "nev": "kiaduzás → ♣ kvázi nagy lap → ♦ ejtés",
+   "egysegek": [
+    [
+     "KVAZI_NAGY_LAP",
+     "C",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "EJTES",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.75,
+   "n": 20,
+   "utesek": 182
+  },
+  {
+   "nev": "kiaduzás → ♥ ejtés → ♦ ejtés",
+   "egysegek": [
+    [
+     "EJTES",
+     "H",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "EJTES",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.75,
+   "n": 20,
+   "utesek": 182
+  },
+  {
+   "nev": "♦ ejtés → kiaduzás → ♥ színkezelés (2 ütés, ≤2 vesztés)",
+   "egysegek": [
+    [
+     "EJTES",
+     "D",
+     "E",
+     null,
+     null,
+     null
+    ],
+    [
+     "SZINKEZELES",
+     "H",
+     "U",
+     null,
+     2,
+     2
+    ]
+   ],
+   "esely": 0.75,
+   "n": 20,
+   "utesek": 182
+  },
+  {
+   "nev": "♦ ejtés → ♥ színkezelés (2 ütés, ≤2 vesztés) → kiaduzás",
+   "egysegek": [
+    [
+     "EJTES",
+     "D",
+     "E",
+     null,
+     null,
+     null
+    ],
+    [
+     "SZINKEZELES",
+     "H",
+     "E",
+     null,
+     2,
+     2
+    ]
+   ],
+   "esely": 0.75,
+   "n": 20,
+   "utesek": 182
+  },
+  {
+   "nev": "♦ ejtés → kiaduzás → ♥ színkezelés (2 ütés, ≤2 vesztés)",
+   "egysegek": [
+    [
+     "SZINKEZELES",
+     "H",
+     "U",
+     null,
+     2,
+     2
+    ],
+    [
+     "EJTES",
+     "D",
+     "E",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.75,
+   "n": 20,
+   "utesek": 182
+  },
+  {
+   "nev": "kiaduzás → ♥ szöktetés (felső előbb) → ♦ ejtés",
+   "egysegek": [
+    [
+     "SZOKTETES_FELSO_ELOBB",
+     "H",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "EJTES",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.75,
+   "n": 20,
+   "utesek": 178
+  },
+  {
+   "nev": "♣ LOPIMPASSZ → kiaduzás → ♦ ejtés",
+   "egysegek": [
+    [
+     "EJTES",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "LOPIMPASSZ",
+     "C",
+     "E",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.65,
+   "n": 20,
+   "utesek": 175
+  },
+  {
+   "nev": "♥ színkezelés (2 ütés, ≤2 vesztés) → kiaduzás → ♦ ejtés",
+   "egysegek": [
+    [
+     "EJTES",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "SZINKEZELES",
+     "H",
+     "E",
+     null,
+     2,
+     2
+    ]
+   ],
+   "esely": 0.65,
+   "n": 20,
+   "utesek": 174
+  },
+  {
+   "nev": "♥ színkezelés (2 ütés, ≤2 vesztés) → kiaduzás → ♦ ejtés",
+   "egysegek": [
+    [
+     "SZINKEZELES",
+     "H",
+     "E",
+     null,
+     2,
+     2
+    ],
+    [
+     "EJTES",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.65,
+   "n": 20,
+   "utesek": 174
+  },
+  {
+   "nev": "♥ színkezelés (2 ütés, ≤2 vesztés) → ♦ ejtés → kiaduzás",
+   "egysegek": [
+    [
+     "SZINKEZELES",
+     "H",
+     "E",
+     null,
+     2,
+     2
+    ],
+    [
+     "EJTES",
+     "D",
+     "E",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.65,
+   "n": 20,
+   "utesek": 174
+  },
+  {
+   "nev": "kiaduzás → ♦ impassz → ♣ LOPIMPASSZ",
+   "egysegek": [
+    [
+     "IMPASSZ_VILLA",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "LOPIMPASSZ",
+     "C",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.6,
+   "n": 20,
+   "utesek": 173
+  },
+  {
+   "nev": "kiaduzás → ♦ impassz → ♥ színkezelés (2 ütés, ≤2 vesztés)",
+   "egysegek": [
+    [
+     "IMPASSZ_VILLA",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "SZINKEZELES",
+     "H",
+     "U",
+     null,
+     2,
+     2
+    ]
+   ],
+   "esely": 0.6,
+   "n": 20,
+   "utesek": 173
+  },
+  {
+   "nev": "kiaduzás → ♦ impassz ráhívással → ♣ LOPIMPASSZ",
+   "egysegek": [
+    [
+     "IMPASSZ_RAHIVAS",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "LOPIMPASSZ",
+     "C",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.6,
+   "n": 20,
+   "utesek": 173
+  },
+  {
+   "nev": "kiaduzás → ♥ színkezelés (2 ütés, ≤2 vesztés) → ♦ impassz",
+   "egysegek": [
+    [
+     "SZINKEZELES",
+     "H",
+     "U",
+     null,
+     2,
+     2
+    ],
+    [
+     "IMPASSZ_VILLA",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.55,
+   "n": 20,
+   "utesek": 172
+  },
+  {
+   "nev": "♣ lopásos kimagasítás → kiaduzás → ♦ ejtés",
+   "egysegek": [
+    [
+     "EJTES",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "LOPASOS_KIMAGASITAS",
+     "C",
+     "E",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.5,
+   "n": 20,
+   "utesek": 171
+  }
+ ],
+ "vilag": 300,
+ "ido_s": 32.88,
+ "dd_felso": 1.0,
+ "esely_most": null,
+ "ellenorzott": [],
+ "utes_dontes": [
+  [
+   17,
+   "N",
+   null,
+   null
+  ],
+  [
+   19,
+   "S",
+   null,
+   null
+  ]
+ ],
+ "utes_dontes_nev": null,
+ "utes_megtart": null,
+ "felbe": false,
+ "cel_lent": 0,
+ "tortenet": [
+  {
+   "revizio": 1,
+   "ok": "nincs terv ehhez a partihoz",
+   "ido": "2026-12-12 18:14:29",
+   "utes": 5,
+   "lap": 18,
+   "terv": "kiaduzás → ♦ ejtés → ♣ LOPIMPASSZ",
+   "esely": 0.867,
+   "dd_felso": 1.0,
+   "tervezes_s": 32.9,
+   "vilag": 300,
+   "lepes_s": 33.0,
+   "reszek": {
+    "jeloltek": 1.7,
+    "vilagok": 0.2,
+    "szimulacio": 30.4,
+    "tervezes": 32.9
+   }
+  }
+ ],
+ "lepesek": []
+}
