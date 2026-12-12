@@ -13,6 +13,8 @@ KERES = json.loads((pathlib.Path(__file__).parent / "adat_play_tervmuhely.json")
 
 
 def test_play_a_tervmuhelybol(monkeypatch, tmp_path):
+    # (2026-12-12) a lépésőr nélkül: itt a terv elkészültét nézzük, nem a határidőt
+    monkeypatch.setattr(atjaro, "PLAY_LEPESOR", False)
     monkeypatch.setattr(tm, "TAR", tmp_path)
     monkeypatch.setattr(tm, "SZABALY_HATARIDO", False)
     monkeypatch.setenv("KIBIC_PLAY_TERVMUHELY", "1")
@@ -88,3 +90,22 @@ def test_hosszu_elso_terv_tobb_vilagon(monkeypatch, tmp_path):
     v = atjaro._play_dontes(dict(KERES))
     assert v["meta"]["pipeline"] == "kibic_tervmuhely"
     assert hivasok[0] == (150.0, 30)
+
+
+def test_play_lepesor_a_hataridon_belul(monkeypatch, tmp_path):
+    """PLAY_LEPESOR (2026-12-12, a 2. tábla ♦K-ja): a /play útján is él a lépésőr — a
+    tervezés a határidő 80%-ánál a háttérbe megy, a régi lejátszó dönt, és a válasz a
+    határidőn belül megjön (eddig 184 s a 180 s-os határidőn túl: a platform a legkisebb
+    lapot tette le)."""
+    import time
+    monkeypatch.setattr(tm, "TAR", tmp_path)
+    monkeypatch.setattr(tm, "SZABALY_HATARIDO", False)
+    monkeypatch.setenv("KIBIC_PLAY_TERVMUHELY", "1")
+    monkeypatch.setenv("KIBIC_TERVEZO", "0")
+    k = json.loads(json.dumps(KERES))
+    k["request_id"] = "teszt-play-lepesor:1"
+    k["deadline_ms"] = 6000
+    t = time.time()
+    v = atjaro._play_dontes(k)
+    assert time.time() - t < 6.0, time.time() - t
+    assert v["action"]["card"] in k["legal_actions"]["cards"]

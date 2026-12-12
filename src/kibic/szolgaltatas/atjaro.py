@@ -785,7 +785,11 @@ def elovizsgalat_lap(allas) -> tuple[str, str] | None:
     return allas.legalis[lap], f"egyenértékű sorozat ({', '.join(str(l) for l in lapok)}): {mod}"
 
 
-def _muhely_play(keres: dict, allas, start: float, figyelem: list, feladat=None) -> dict | None:
+PLAY_LEPESOR = os.getenv("KIBIC_K_PLAY_LEPESOR", "1") != "0"
+
+
+def _muhely_play(keres: dict, allas, start: float, figyelem: list, feladat=None,
+                 tartalek=None, dd_zar=None) -> dict | None:
     """A felvevő (és az asztal) lapja a tervműhely tervéből — ugyanaz, mint a /step: ha
     nincs terv a partihoz, most készül (a tervfájl a tervműhely tárába kerül), ha van,
     a végrehajtó folytatja, és csak akkor tervez újra, ha a terv borult. Ha a tervnek
@@ -816,7 +820,11 @@ def _muhely_play(keres: dict, allas, start: float, figyelem: list, feladat=None)
     # sürgetésre (/urge expedite) a tervezés a következő világ előtt megáll
     tm.megallitoval(feladat.megallito if feladat is not None else None, hosszu_elso=True)
     try:
-        v = tm.step_valasz(keres, None, None)
+        # PLAY_LEPESOR (2026-12-12, a 2. tábla ♦K-ja): a /play útján is él a lépésőr (a
+        # határidő 80%-ánál a régi lejátszó dönt, a tervezés a háttérben folytatja) és a DDS
+        # közös zára — eddig itt nem volt: a terv lépése 184 s-ig futott a 180 s-os
+        # határidőn túl, és a platform a legkisebb lapot (♠3) tette le a lopás helyett
+        v = tm.step_valasz(keres, dd_zar, tartalek)
     except Exception as e:                       # noqa: BLE001 — a régi lejátszó a tartalék
         figyelem.append(f"tervműhely: {type(e).__name__}: {e}"[:200])
         return None
@@ -931,7 +939,11 @@ def _play_dontes(keres: dict, betolto=None, jelzes_fv=None, dd_zar=None,
         figyelem.append(f"nem látható kezek figyelmen kívül: {','.join(eldobott)}")
 
     # PLAY_TERVMUHELY: a felvevő lapja a tervműhely terve szerint (mint a /step)
-    muhely_valasz = _muhely_play(keres, allas, start, figyelem, feladat)
+    def _regi(k):
+        # a lépésőr tartaléka: a régi lejátszó (a tervműhely útja a futó tervezés miatt kimarad)
+        return _play_dontes(k, betolto, jelzes_fv, dd_zar)
+    muhely_valasz = _muhely_play(keres, allas, start, figyelem, feladat,
+                                 tartalek=_regi if PLAY_LEPESOR else None, dd_zar=dd_zar)
     if muhely_valasz is not None:
         if feladat is not None and feladat.dontes == "play":
             # (a /step tartalékaként futva a /step maga teszi le a saját válaszát)
