@@ -1,0 +1,536 @@
+{
+ "plan_id": "de0bf6dedf49401796f77a64cf2d4a20",
+ "revizio": 4,
+ "felvevo": "E",
+ "vilag": 300,
+ "ido_s": 7.26,
+ "dd_felso": 1.0,
+ "esely_most": 1.0,
+ "ellenorzott": [
+  [
+   "S",
+   "S"
+  ]
+ ],
+ "utes_dontes": [
+  [
+   33,
+   "E",
+   null,
+   null
+  ],
+  [
+   35,
+   "W",
+   null,
+   null
+  ]
+ ],
+ "utes_dontes_nev": null,
+ "utes_megtart": null,
+ "felbe": true,
+ "cel_lent": 0,
+ "kulcs": [
+  "teszt-117",
+  0,
+  117,
+  "E"
+ ],
+ "kontraktus": {
+  "szint": 3,
+  "szin": "S",
+  "kontra": ""
+ },
+ "kezek": {
+  "E": [
+   "C5",
+   "D6",
+   "DA",
+   "DQ",
+   "H2",
+   "H3",
+   "HA",
+   "S4",
+   "S6",
+   "S9",
+   "SA",
+   "SJ",
+   "SQ"
+  ],
+  "W": [
+   "C3",
+   "C6",
+   "C8",
+   "CJ",
+   "D7",
+   "D9",
+   "DK",
+   "DT",
+   "H4",
+   "H5",
+   "H9",
+   "HQ",
+   "S3"
+  ]
+ },
+ "lejatszott": [
+  [
+   "S",
+   "CA"
+  ],
+  [
+   "W",
+   "C3"
+  ],
+  [
+   "N",
+   "C2"
+  ],
+  [
+   "E",
+   "C5"
+  ],
+  [
+   "S",
+   "CK"
+  ],
+  [
+   "W",
+   "C6"
+  ],
+  [
+   "N",
+   "C4"
+  ],
+  [
+   "E",
+   "S4"
+  ],
+  [
+   "E",
+   "SA"
+  ],
+  [
+   "S",
+   "S5"
+  ],
+  [
+   "W",
+   "S3"
+  ],
+  [
+   "N",
+   "S2"
+  ],
+  [
+   "E",
+   "SQ"
+  ],
+  [
+   "S",
+   "S8"
+  ],
+  [
+   "W",
+   "H4"
+  ],
+  [
+   "N",
+   "S7"
+  ],
+  [
+   "E",
+   "SJ"
+  ],
+  [
+   "S",
+   "H6"
+  ],
+  [
+   "W",
+   "H5"
+  ],
+  [
+   "N",
+   "SK"
+  ],
+  [
+   "N",
+   "H7"
+  ],
+  [
+   "E",
+   "H2"
+  ],
+  [
+   "S",
+   "HT"
+  ],
+  [
+   "W",
+   "HQ"
+  ],
+  [
+   "W",
+   "D7"
+  ],
+  [
+   "N",
+   "D3"
+  ],
+  [
+   "E",
+   "DA"
+  ],
+  [
+   "S",
+   "D2"
+  ],
+  [
+   "E",
+   "S9"
+  ],
+  [
+   "S",
+   "H8"
+  ],
+  [
+   "W",
+   "H9"
+  ],
+  [
+   "N",
+   "ST"
+  ],
+  [
+   "N",
+   "HK"
+  ]
+ ],
+ "terv": {
+  "nev": "csak begyűjtés",
+  "egysegek": [],
+  "igeny": 0
+ },
+ "jeloltek": [
+  {
+   "nev": "csak begyűjtés",
+   "egysegek": [],
+   "esely": 1.0,
+   "n": 300,
+   "utesek": 2999
+  },
+  {
+   "nev": "kiaduzás → ♥ vesztőcsere (dobás: ♣)",
+   "egysegek": [
+    [
+     "VESZTOCSERE",
+     "H",
+     "U",
+     "D",
+     null,
+     null
+    ]
+   ],
+   "esely": 1.0,
+   "n": 300,
+   "utesek": 2999
+  },
+  {
+   "nev": "kiaduzás → ♥ ejtés",
+   "egysegek": [
+    [
+     "EJTES",
+     "H",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 1.0,
+   "n": 300,
+   "utesek": 2999
+  },
+  {
+   "nev": "kiaduzás → ♣ BESZORITAS",
+   "egysegek": [
+    [
+     "BESZORITAS",
+     "C",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 1.0,
+   "n": 300,
+   "utesek": 2993
+  },
+  {
+   "nev": "♥ vesztőcsere (dobás: ♣) → kiaduzás",
+   "egysegek": [
+    [
+     "VESZTOCSERE",
+     "H",
+     "E",
+     "D",
+     null,
+     null
+    ]
+   ],
+   "esely": 1.0,
+   "n": 20,
+   "utesek": 200
+  },
+  {
+   "nev": "♥ ejtés → kiaduzás",
+   "egysegek": [
+    [
+     "EJTES",
+     "H",
+     "E",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 1.0,
+   "n": 20,
+   "utesek": 200
+  },
+  {
+   "nev": "kiaduzás → ♦ ejtés",
+   "egysegek": [
+    [
+     "EJTES",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 1.0,
+   "n": 20,
+   "utesek": 197
+  },
+  {
+   "nev": "kiaduzás → ♥ vesztőcsere (dobás: ♣) → ♦ ejtés",
+   "egysegek": [
+    [
+     "VESZTOCSERE",
+     "H",
+     "U",
+     "D",
+     null,
+     null
+    ],
+    [
+     "EJTES",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 1.0,
+   "n": 20,
+   "utesek": 197
+  },
+  {
+   "nev": "kiaduzás → ♥ ejtés → ♦ ejtés",
+   "egysegek": [
+    [
+     "EJTES",
+     "H",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "EJTES",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 1.0,
+   "n": 20,
+   "utesek": 197
+  },
+  {
+   "nev": "kiaduzás → ♦ impassz ráhívással",
+   "egysegek": [
+    [
+     "IMPASSZ_RAHIVAS",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 1.0,
+   "n": 20,
+   "utesek": 187
+  },
+  {
+   "nev": "kiaduzás → ♦ BESZORITAS",
+   "egysegek": [
+    [
+     "BESZORITAS",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 1.0,
+   "n": 20,
+   "utesek": 187
+  },
+  {
+   "nev": "kiaduzás → ♥ vesztőcsere (dobás: ♣) → ♦ impassz ráhívással",
+   "egysegek": [
+    [
+     "VESZTOCSERE",
+     "H",
+     "U",
+     "D",
+     null,
+     null
+    ],
+    [
+     "IMPASSZ_RAHIVAS",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 1.0,
+   "n": 20,
+   "utesek": 187
+  },
+  {
+   "nev": "♣ lopásos kimagasítás → kiaduzás",
+   "egysegek": [
+    [
+     "LOPASOS_KIMAGASITAS",
+     "C",
+     "E",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 1.0,
+   "n": 20,
+   "utesek": 180
+  },
+  {
+   "nev": "kiaduzás → ♥ ejtés → ♦ impassz",
+   "egysegek": [
+    [
+     "EJTES",
+     "H",
+     "U",
+     null,
+     null,
+     null
+    ],
+    [
+     "IMPASSZ_VILLA",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.8,
+   "n": 20,
+   "utesek": 192
+  },
+  {
+   "nev": "kiaduzás → ♦ impassz",
+   "egysegek": [
+    [
+     "IMPASSZ_VILLA",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.8,
+   "n": 20,
+   "utesek": 189
+  },
+  {
+   "nev": "kiaduzás → ♥ vesztőcsere (dobás: ♣) → ♦ impassz",
+   "egysegek": [
+    [
+     "VESZTOCSERE",
+     "H",
+     "U",
+     "D",
+     null,
+     null
+    ],
+    [
+     "IMPASSZ_VILLA",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.8,
+   "n": 20,
+   "utesek": 189
+  },
+  {
+   "nev": "kiaduzás → ♣ LOPIMPASSZ",
+   "egysegek": [
+    [
+     "LOPIMPASSZ",
+     "C",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.7,
+   "n": 20,
+   "utesek": 174
+  },
+  {
+   "nev": "kiaduzás → ♦ BESZORITAS_KIADASSAL",
+   "egysegek": [
+    [
+     "BESZORITAS_KIADASSAL",
+     "D",
+     "U",
+     null,
+     null,
+     null
+    ]
+   ],
+   "esely": 0.65,
+   "n": 20,
+   "utesek": 173
+  }
+ ]
+}

@@ -128,7 +128,10 @@ def test_nincs_megoldas_tartalek(monkeypatch, tmp_path):
 
 def test_szaz_szazalekos_terv_terit(monkeypatch, tmp_path):
     """1♣: a terv minden világban teljesít; amikor a mi oldalunk hív, és a biztos
-    terítés is megvan, a válasz terítést ajánl (meta.kibic.claim, mint a /play)."""
+    terítés is megvan, a válasz terítést ajánl (meta.kibic.claim, mint a /play).
+    (2026-12-12: a TERITES_TOBB nélkül — itt a sorsolt világokban a továbbjátszás végig
+    többet hozhat, ezért a szabállyal nem terít; azt a test_terites_tobb nézi.)"""
+    monkeypatch.setattr(tm, "SZABALY_TERITES_TOBB", False)
     monkeypatch.setattr(tm, "VILAG", 4)
     monkeypatch.setattr(tm, "TAR", tmp_path)
     j = tj.Jatek({u: set(KEZEK[u]) for u in "NESW"}, "N", "C", [], tj.Terv(()))
