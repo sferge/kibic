@@ -955,6 +955,35 @@ HALASZT = "HALASZT"    # KIUTES_DONTES: a kiaduzás vár
 DOB = "DOB"          # VESZTORE_ADU: lopás helyett egy valódi vesztő dobása
 
 
+_VEDOHIVAS_TAR: dict = {}
+
+
+def _vedohivas_ertekek(X, Y, kint, ures1, ures2, lx, ly, adu, hivo, lead, celok) -> list:
+    """SZINKEZELES_VEDOHIVASRA: célonként a második kezünk lapjainak esélye (a hívott
+    lappal összeférő tartásokon). A szimulációk ugyanazt a helyzetet sokszor kérdezik
+    (a kint lévő lapok a mi szemünkből egyformák): gyorsítótárban."""
+    from . import tervszinkezeles as ts
+    kulcs = (X, Y, kint, ures1, ures2, lx, ly, adu, hivo, lead, celok)
+    if kulcs in _VEDOHIVAS_TAR:
+        return _VEDOHIVAS_TAR[kulcs]
+    el = ts.Elemzo(ts.Feladat(X, Y, kint, ures1, ures2, lx, ly, adu=adu))
+    ki = []
+    for k, m in celok:
+        try:
+            ert, W = el.vedo_hivas(hivo, lead, k, m)
+        except Exception:                        # noqa: BLE001
+            ki = []
+            break
+        if not W:
+            ki = []
+            break
+        ki.append(((k, m), {c: v[0] / W for c, v in ert.items()}))
+    if len(_VEDOHIVAS_TAR) > 20000:
+        _VEDOHIVAS_TAR.clear()
+    _VEDOHIVAS_TAR[kulcs] = ki
+    return ki
+
+
 class Vegrehajto:
     """A felvevő oldal politikája egy világon: a terv egységei körökre bontva."""
 
@@ -2323,83 +2352,93 @@ class Vegrehajto:
         return True
 
     def _szinkezeles_vedohivasra(self, u: str, hivott: str, van: list, utes) -> tuple[Lap, str] | None:
-        """SZINKEZELES_VEDOHIVASRA (a szerkesztő, 2026-12-11, a 115. tábla): ha a védő olyan
-        színt hív, amelyet a terv élő színkezelése (elemző egység) kezel, a második kéz lapját
-        a színkezelés dönti el, nem az általános szabályok („üt a nyerővel”). A szín mindent
-        látó lejátszása (tervszinkezeles) a még lehetséges elosztásokon, a szabad helyek
-        szerint súlyozva: a lapunk, amelyre a várható szín-ütésünk a legtöbb (egyenlőnél a
-        kisebb). A 115. táblán: Észak ♠7-ére Kelet ♠Á32, Nyugat ♠D95 — a ♠2 (Nyugat
-        negyedik kézen üt, vagy a ♠K leesik: két pikkütés), nem az ♠Á (a ♠D csak a ♠K
-        Délnél ér ütést). Feltételei: a színkezelés lapja több szín-ütést hoz, és a kiengedés
-        nem kockáztatja a felvételt (különben „üt a nyerővel” — pl. ha egy vesztő már ment, és
-        a védők az ütés után lehívhatnák a bukó ütést)."""
-        if not SZABALY["SZINKEZELES_VEDOHIVASRA"] or len(utes) != 1 or len(van) < 2 or hivott == self.adu:
+        """SZINKEZELES_VEDOHIVASRA (a szerkesztő, 2026-12-11/12, a 115. és a 116. tábla): a
+        színkezelés nem függ attól, ki hívott — ha a védő hív, a második kezünk lapját a
+        színelemző dönti el (tervszinkezeles.Elemzo.vedo_hivas: a védő lapja megfigyelés, a mi
+        lapjaink a látott lapokon választott döntések, a védők mindent látnak), a cél szerint:
+        „k ütés legfeljebb m vesztéssel”. A cél: a terv élő színkezelésének célja, ha van; aztán
+        sorban (k, 0), (k, korlátlan) a legtöbb ütéstől lefelé — az első, amelyben a lapok
+        különböznek (2%-nál többel; az 5% alatti cél nem számít), dönt. Ha minden célban
+        egyformák, az általános szabályok döntenek.
+        A 115. táblán Észak ♠7-ére Kelet ♠Á32, Nyugat ♠D95: 2 ütés vesztés nélkül a ♠2-vel
+        49%, az ♠Á-val 1% (a ♠D csak a ♠K Délnél ér ütést). A 116. táblán Dél kis pikkjére
+        Nyugat ♠D95, Kelet ♠Á2: 2 ütés vesztés nélkül a ♠D-vel 49%, a ♠9-cel 23%, a ♠5-tel 1%
+        (a kicsi után a ♠K mindig üt, a kimagasodó ♠D-re nincs vesztőnk).
+        Feltételek: a színt a terv egy élő egysége kezeli (bármilyen sémával; a terven kívüli
+        színben az általános szabályok döntenek), és a kiengedés nem kockáztatja a felvételt
+        (különben „üt a nyerővel” — ha a védők az ütés után lehívhatnák a bukó ütést)."""
+        if not SZABALY["SZINKEZELES_VEDOHIVASRA"] or len(utes) != 1 or len(van) < 2:
             return None
         j = self.j
-        if j.mi(utes[0][0]) or not any(e.el and e.p.szin == hivott and e.p.sema.fajta == "elemzo"
-                                       for e in self.egysegek):
+        if j.mi(utes[0][0]):
             return None
-        from math import comb
+        # csak a terv színeiben (a terv élő egysége kezeli a színt — bármilyen sémával); a
+        # terven kívüli színben az általános szabályok (pl. „üt a nyerővel: a terv innen
+        # folytatódik” — MB 4♠, BM A-2 #5)
+        if not any(e.el and e.p.szin == hivott for e in self.egysegek):
+            return None
         from . import tervszinkezeles as ts
         F, A = j.felvevo, j.asztal
-        szerep = {u_: self._szerep(u_) for u_ in "NESW"}
         vedo = {"V1": kovetkezo_ules(F, 1), "V2": kovetkezo_ules(F, 3)}
-        hivo = szerep[utes[0][0]]
-        en = szerep[u]
+        hivo = self._szerep(utes[0][0])
         X = frozenset(l.rang for l in j.szin(F, hivott))
         Y = frozenset(l.rang for l in j.szin(A, hivott))
-        kint = sorted(l.rang for l in j.kint(hivott))
-        jatszott = {v: sum(1 for uu, _ in j.lapok if uu == vedo[v]) for v in ("V1", "V2")}
-        hely = {v: 13 - jatszott[v] for v in ("V1", "V2")}       # a kezükben lévő lapok száma
-        ures = {v: self._mutatott_hiany(vedo[v], hivott) for v in ("V1", "V2")}
-        egyeb = hely["V1"] + hely["V2"] - len(kint)
-        if egyeb < 0 or len(kint) > 12:
-            return None
-        lop = {"X": len(j.szin(F, self.adu)) if self.adu and not X else 0,
-               "Y": len(j.szin(A, self.adu)) if self.adu and not Y else 0}
-        sorrend = (hivo,) + tuple(x for x in (("X", "V1", "Y", "V2") * 2)[("X", "V1", "Y", "V2").index(hivo) + 1:][:3])
         lead = utes[0][1].rang
-        jeloltek = ts._kepviselok(sorted(l.rang for l in van), set(kint) | {lead})
-        if len(jeloltek) < 2:
+        kint = frozenset(l.rang for l in j.kint(hivott)) | {lead}
+        if len(kint) > 10:
             return None
-        ertek = {c: 0.0 for c in jeloltek}
-        W = 0
-        from itertools import combinations
-        for k in range(len(kint) + 1):
-            for v1 in combinations(kint, k):
-                v1 = frozenset(v1)
-                v2 = frozenset(kint) - v1
-                if (ures["V1"] and v1) or (ures["V2"] and v2):
-                    continue
-                w = comb(egyeb, hely["V1"] - k) if 0 <= hely["V1"] - k <= egyeb else 0
-                if not w:
-                    continue
-                V1 = v1 | ({lead} if hivo == "V1" else frozenset())
-                V2 = v2 | ({lead} if hivo == "V2" else frozenset())
-                W += w
-                for c in jeloltek:
-                    ertek[c] += w * ts._dd_rek(X, Y, V1, V2, lop["X"], lop["Y"], sorrend, ((hivo, lead), (en, c)))
-        if not W:
+        ures = {}
+        for v in ("V1", "V2"):
+            n = 13 - sum(1 for uu, _ in j.lapok if uu == vedo[v]) + (1 if v == hivo else 0)
+            ures[v] = 0 if (v != hivo and self._mutatott_hiany(vedo[v], hivott)) else n
+        adu = self.adu
+        lx = len(j.szin(F, adu)) if adu and hivott != adu and not X else 0
+        ly = len(j.szin(A, adu)) if adu and hivott != adu and not Y else 0
+        celok = []
+        for ei, e in enumerate(self.egysegek):
+            if e.el and e.p.szin == hivott and e.p.sema.fajta == "elemzo":
+                pol = self._politika(ei, osztas=False)
+                if pol is not None and pol.k > 0:
+                    celok.append((pol.k, pol.keret))
+                break
+        kmax = max(len(X), len(Y))
+        for k in range(kmax, 0, -1):
+            celok += [(k, 0), (k, 99)]
+        ertekek = _vedohivas_ertekek(X, Y, kint, ures["V1"], ures["V2"], lx, ly, hivott == adu,
+                                     hivo, lead, tuple(celok))
+        if not ertekek:
             return None
-        legjobb = max(jeloltek, key=lambda c: (round(ertek[c] / W, 6), -c))
-        mas = [c for c in jeloltek if c != legjobb]
-        # (a szerkesztő, 2026-12-11) mindkét szabály érvényes, a maga feltételei mellett:
-        # 1. csak ha a színkezelés lapja nyer (több szín-ütés: plusz ütés, vagy egy vesztőtől
-        #    szabadulunk) — egyenlőnél az általános szabályok döntenek;
-        if ertek[legjobb] <= max(ertek[c] for c in mas) + 1e-9:
+        jelolt = {c: next((l for l in van if l.rang == c), None) for c in ertekek[0][1]}
+        jelolt = {c: l for c, l in jelolt.items() if l is not None}
+        maradt = set(jelolt)
+        dont = None
+        for (k, m), p in ertekek:
+            # a szinte elérhetetlen cél (5% alatt) nem dönt, és a 2%-on belüli lapok egyformák
+            legj = max(p[c] for c in maradt)
+            if legj < 0.05:
+                continue
+            jok = {c for c in maradt if p[c] >= legj - 0.02}
+            if jok != maradt:
+                maradt, dont = jok, ((k, m), p)
+            if len(maradt) == 1:
+                break
+        if dont is None or len(maradt) != 1:
             return None
-        lap = next(l for l in van if l.rang == legjobb)
-        # 2. „üt a nyerővel”, ha a kiengedés bukáshoz vezethet: ha a védők elviszik ezt az
-        #    ütést, a lehívható biztos ütéseik (biztos kiadók, a kiadandó aduk) már nem
-        #    férnek a keretbe
+        c = next(iter(maradt))
+        lap = jelolt[c]
+        # „üt a nyerővel”, ha a kiengedés bukáshoz vezethet: ha a védők elviszik ezt az
+        # ütést, a lehívható biztos ütéseik (biztos kiadók, a kiadandó aduk) már nem
+        # férnek a keretbe
         nyero = [l for l in van if self._nyero(l)]
-        if nyero and lap not in nyero:
-            kell = 1 + self._biztos_kiadok() + self._kiadando_aduk()
-            if kell > self._tartalek():
+        if nyero and lap not in nyero and self.cel is not None:
+            if 1 + self._biztos_kiadok() + self._kiadando_aduk() > self._tartalek():
                 return None
-        tobbi = ", ".join(f"{next(l for l in van if l.rang == c)}: {ertek[c] / W:.2f}" for c in mas)
-        return lap, (f"a színkezelés szerint (a védő hívására): {lap} — várható szín-ütés "
-                     f"{ertek[legjobb] / W:.2f} ({tobbi}); a kiengedés belefér a keretbe")
+        (k, m), p = dont
+        mjel = "vesztés nélkül" if not ts.keret_ossz(m) else ("" if ts.keret_ossz(m) >= 99 else
+                                                              f"legfeljebb {ts.keret_ossz(m)} vesztéssel")
+        tobbi = ", ".join(f"{jelolt[x]}: {p[x]:.0%}" for x in jelolt if x != c)
+        return lap, (f"a színkezelés szerint (a védő hívására): {lap} — {k} ütés {mjel}".rstrip()
+                     + f": {p[c]:.0%} ({tobbi}); a kiengedés belefér a keretbe")
 
     def _mutatott_hiany(self, u: str, sz: str) -> bool:
         """A védő `u` már nem adott színt `sz`-re (a lejátszott lapok szerint)."""
