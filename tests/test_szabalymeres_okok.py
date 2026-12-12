@@ -1,0 +1,38 @@
+"""MERES_OKOK: a mérés DD-vesztőinek csoportosítása (az ok, a hely, az idő)."""
+from kibic.cli import szabalymeres as sm
+
+
+def _d(ok, forras="model", n=4):
+    return {"ok": ok, "forras": forras, "n": n}
+
+
+def test_kategoria():
+    assert sm._kategoria(_d("♠3 — ♠ színkezelés (4 ütés, ≤1 vesztés): hívás ♠3")) == "színkezelés"
+    assert sm._kategoria(_d("♣5 — begyűjtés a terítés sora szerint (1/4)")) == "begyűjtés a terítés sora szerint"
+    assert sm._kategoria(_d("♥A — ♥ vesztőcsere (dobás: ♦): lehiv ♥A")) == "vesztőcsere"
+    assert sm._kategoria(_d("♥3 — ♥3: előkészíthető tervek: ♥3 → ♠ vesztőcsere")) == "előkészíthető tervek"
+    assert sm._kategoria(_d("♦J — a színkezelés szerint (a védő hívására): ♦J — 4 ütés")) == \
+        "a színkezelés szerint (a védő hívására)"
+    assert sm._kategoria(_d("SEMAHIANY: egyik terv sem teljesít")) == "SEMAHIANY"
+    assert sm._kategoria(_d("x", forras="fallback")) == "tartalék lejátszó (fallback)"
+    assert sm._kategoria(_d("NINCS LAP (unsupported_continuation): …")) == "nincs lap"
+
+
+def test_mod():
+    assert sm._mod([], "SA", "H") == "hív"
+    assert sm._mod([("N", "S2")], "SA", "H") == "követ"
+    assert sm._mod([("N", "S2")], "H2", "H") == "lop"
+    assert sm._mod([("N", "S2")], "D2", "H") == "dob"
+    assert sm._mod([("N", "S2")], "D2", None) == "dob"
+
+
+def test_osszesites_fut(capsys):
+    e = [{"parti": "x#1", "utes": 9, "cel": 10, "dd_inditas_utan": 10, "hatarido_s": 180, "dontesek": [
+        {"n": 4, "u": "S", "lap": "S3", "ido": 170.0, "forras": "model", "dd": 9, "dd_max": 10,
+         "ok": "♠3 — ♠ színkezelés (4 ütés, ≤1 vesztés): hívás ♠3", "hely": 0, "mod": "hív",
+         "erintett": ["ELEMZO_ATM"], "dontok": {"ELEMZO_ATM": {"lap": "SA", "dd": 10}}},
+        {"n": 5, "u": "N", "lap": "S2", "ido": 200.0, "forras": "fallback", "dd": 10, "dd_max": 10, "ok": "x"}]}]
+    sm._osszesit(e)
+    ki = capsys.readouterr().out
+    assert "színkezelés" in ki and "ELEMZO_ATM" in ki
+    assert "a határidő 80%-a fölött: 1, a határidő fölött: 1" in ki
