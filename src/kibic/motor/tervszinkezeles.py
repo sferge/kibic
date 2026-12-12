@@ -846,6 +846,85 @@ class Elemzo:
                 halott |= _halottak(idx, agak[-1:])
         return self._metszet(idx, agak)
 
+    # -- a védő hívása (VEDOHIVAS, a szerkesztő, 2026-12-12, a 116. tábla) --
+    def vedo_hivas(self, hivo: str, l1: int, k: int, m=99, node=None) -> tuple[dict, float]:
+        """A színkezelés akkor is él, ha a védő hív: a kör a védő lapjával indul (`hivo`:
+        "V1"/"V2", `l1` a hívott lap — megfigyelés, mint a mi hívásunknál a második kéz
+        lapja), a második kezünk lapja a még lehetséges tartásokon választott döntés, a
+        harmadik kéz a mindent látó védő (minden lapjával számolunk: MINDEN_VEDOLAP), a
+        negyedik kezünk lapja a látott lapok szerint választott döntés, a folytatás a
+        szokásos fa (a következő kört mi hívjuk). Visszaadja: {a második kezünk lapja:
+        (súly, sikeres tartások)}, és a hívott lappal összeférő tartások súlya.
+        A 116. táblán: Dél kicsit hív, Nyugat ♠D95, Kelet ♠Á2 — 2 ütés vesztés nélkül: a
+        ♠D-vel, ha a ♠K Délnél van; kicsivel soha (a ♠K később üt)."""
+        if node is None:
+            idx, ures, bx, by, h0 = self._kezdo()
+            node = ((self.f.X, self.f.Y, self.f.lop_x, self.f.lop_y, bx, by, h0), idx, ures, ures, k, m)
+        allapot, idx, lej1, lej2, k, m = node
+        X, Y, rx, ry, bx, by, hol = allapot
+        sorrend = (hivo,) + {"V1": ("Y", "V2", "X"), "V2": ("X", "V1", "Y")}[hivo]
+        masodik, harmadik, negyedik = sorrend[1:]
+        lop = {"X": rx, "Y": ry}
+        mi = X | Y
+        h = 0 if hivo == "V1" else 1
+        maradek = [(self.tart[i][0] - lej1[j], self.tart[i][1] - lej2[j]) for j, i in enumerate(idx)]
+        q1 = osztaly(l1, mi)
+        l1map: dict = {}
+        for j, mr in enumerate(maradek):
+            if l1 in mr[h]:
+                l1map[j] = l1
+            else:
+                tars = sorted(l for l in mr[h] if osztaly(l, mi) == q1)
+                if tars:
+                    l1map[j] = tars[0]
+        js = list(l1map)
+        W = float(sum(self.tart[idx[j]][2] for j in js))
+        if not js:
+            return {}, 0.0
+        kint_most = frozenset().union(*[a | b for a, b in maradek])
+
+        def opciok(u):
+            lapok = X if u == "X" else Y
+            if lapok:
+                return _kepviselok(lapok, kint_most)
+            return [None, LOP] if lop.get(u, 0) > 0 else [None]
+
+        ki = {}
+        for c2 in opciok(masodik):
+            csop3: dict = {}
+            for j in js:
+                kez3 = maradek[j][1 - h]
+                for q3, l3 in _agak(kez3, mi).items():
+                    csop3.setdefault(q3, []).append((j, l3))
+            agak = []
+            for q3, jl in csop3.items():
+                js3 = [j for j, _ in jl]
+                l3map = dict(jl)
+                legjobb = None
+                for c4 in opciok(negyedik):
+                    if c2 == LOP and c4 == LOP:
+                        continue
+                    j0 = js3[0]
+                    utes = ((hivo, l1map[j0]), (masodik, c2), (harmadik, l3map[j0]), (negyedik, c4))
+                    uj, ul, mienk, szin = _utes_vege({"X": X, "Y": Y, "V1": frozenset(), "V2": frozenset()},
+                                                     lop, utes)
+                    gy = _gyoztes(utes)
+                    idx2 = tuple(idx[j] for j in js3)
+                    v1 = {j: {l for u, l in ((hivo, l1map[j]), (harmadik, l3map[j])) if u == "V1" and l is not None}
+                          for j in js3}
+                    v2 = {j: {l for u, l in ((hivo, l1map[j]), (harmadik, l3map[j])) if u == "V2" and l is not None}
+                          for j in js3}
+                    l1n = tuple(lej1[j] | v1[j] for j in js3)
+                    l2n = tuple(lej2[j] | v2[j] for j in js3)
+                    k2, m2 = k - (1 if szin else 0), (m if mienk else keret_vesztes(m, gy))
+                    hol2 = None if hol is None else (gy if mienk else "-")
+                    v = self._ertek((uj["X"], uj["Y"], ul["X"], ul["Y"], bx, by, hol2), idx2, l1n, l2n, k2, m2)
+                    if legjobb is None or v[0] > legjobb[0] + 1e-9:
+                        legjobb = v
+                agak.append((js3, legjobb[1] if legjobb else frozenset()))
+            ki[c2] = self._metszet(idx, agak)
+        return ki, W
+
     # -- a választott kezelés tartásonként (a szín végéig) --
     def kimenetek(self, k: int, m: int = 99) -> dict[int, Kimenet]:
         """Minden tartásra: a (k, m) célra választott kezelés eredménye. A cél

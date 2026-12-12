@@ -50,5 +50,9 @@ def test_a_magas_adu_a_lehivas_elott(monkeypatch, tmp_path):
 
 def test_kikapcsolva_a_regi(monkeypatch, tmp_path):
     monkeypatch.setitem(tk.SZABALY, "MAGAS_ADU_ELOBB", False)
+    # (2026-12-12) a rögzített lejátszásban a 22. lapon Nyugat a ♥9-et tette Dél kis kőrjére;
+    # a színkezelés a védő hívására most a ♥D-t tenné (a 116. tábla) — az eltérés
+    # újratervezést indítana, ezért itt a régi viselkedéssel
+    monkeypatch.setitem(tk.SZABALY, "SZINKEZELES_VEDOHIVASRA", False)
     v = _lep(monkeypatch, tmp_path)
     assert v["action"]["card"] == "D6"
