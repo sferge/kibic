@@ -42,7 +42,7 @@ SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
             "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL",
                     "LOPHATO_NYERO", "SEMA_LAP_VEDES", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "KVAZI_NAGY_LAP", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB",
                     "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG", "SEMA_MEGORZES", "MAGAS_ADU_ELOBB",
-                "SZINKEZELES_VEDOHIVASRA", "KET_KEZ_VESZTO", "ADU_LEALLAS_FELTETEL")}
+                "SZINKEZELES_VEDOHIVASRA", "KET_KEZ_VESZTO", "ADU_LEALLAS_FELTETEL", "VEDOHIVAS_ATMENET")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
 
@@ -958,15 +958,19 @@ DOB = "DOB"          # VESZTORE_ADU: lopás helyett egy valódi vesztő dobása
 _VEDOHIVAS_TAR: dict = {}
 
 
-def _vedohivas_ertekek(X, Y, kint, ures1, ures2, lx, ly, adu, hivo, lead, celok) -> list:
+def _vedohivas_ertekek(X, Y, kint, ures1, ures2, lx, ly, adu, hivo, lead, celok,
+                       ax=None, ay=None) -> list:
     """SZINKEZELES_VEDOHIVASRA: célonként a második kezünk lapjainak esélye (a hívott
     lappal összeférő tartásokon). A szimulációk ugyanazt a helyzetet sokszor kérdezik
-    (a kint lévő lapok a mi szemünkből egyformák): gyorsítótárban."""
+    (a kint lévő lapok a mi szemünkből egyformák): gyorsítótárban.
+    VEDOHIVAS_ATMENET: `ax`/`ay` a kezek átmenetei a színen kívül (None: korlátlan); a
+    kört a védő hívja, utána az üt tovább, aki a kört vitte."""
     from . import tervszinkezeles as ts
-    kulcs = (X, Y, kint, ures1, ures2, lx, ly, adu, hivo, lead, celok)
+    kulcs = (X, Y, kint, ures1, ures2, lx, ly, adu, hivo, lead, celok, ax, ay)
     if kulcs in _VEDOHIVAS_TAR:
         return _VEDOHIVAS_TAR[kulcs]
-    el = ts.Elemzo(ts.Feladat(X, Y, kint, ures1, ures2, lx, ly, adu=adu))
+    el = ts.Elemzo(ts.Feladat(X, Y, kint, ures1, ures2, lx, ly, ax, ay,
+                              None if ax is None and ay is None else "-", adu=adu))
     ki = []
     for k, m in celok:
         try:
@@ -2404,8 +2408,13 @@ class Vegrehajto:
         kmax = max(len(X), len(Y))
         for k in range(kmax, 0, -1):
             celok += [(k, 0), (k, 99)]
+        # VEDOHIVAS_ATMENET (a szerkesztő, 2026-12-12, a 3. tábla): a színkezelés a
+        # közlekedéssel együtt — Észak ♣ÁD6, Dél ♣K1097, Délnek a ♣K-n kívül nincs
+        # átmenete: a ♣6 után a ♣K üt, a ♣ÁD az asztal ♣10-esét elzárja („nem lehet
+        # leközlekedni”), a 4 ütés ♣-ból nem vihető haza
+        ax, ay = self._atm_nyers(hivott) if SZABALY["VEDOHIVAS_ATMENET"] else (None, None)
         ertekek = _vedohivas_ertekek(X, Y, kint, ures["V1"], ures["V2"], lx, ly, hivott == adu,
-                                     hivo, lead, tuple(celok))
+                                     hivo, lead, tuple(celok), ax, ay)
         if not ertekek:
             return None
         jelolt = {c: next((l for l in van if l.rang == c), None) for c in ertekek[0][1]}
