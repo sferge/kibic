@@ -2243,7 +2243,7 @@ def _step_valasz(keres: dict, dd_zar, tartalek_fv, t0: float) -> dict:
         return _alap_valasz(keres, "step", e.status, str(e))
     kulcs = _kulcs(keres, h.felvevo)
     rek = betolt(kulcs, h)
-    bk = _begyujtes_valasz(keres, h, kulcs, rek, t0)
+    bk = _begyujtes_valasz(keres, h, kulcs, rek, t0, dd_zar)
     if bk is not None:
         return bk
     # (a tárolt terv egy korábbi lejátszásé is lehet — az újrajátszott partinál a lapok nem
@@ -2460,7 +2460,7 @@ def _step_valasz(keres: dict, dd_zar, tartalek_fv, t0: float) -> dict:
                              if rek.cel_lent else ""))
         ki["action"] = {"type": "play", "card": legalis[lap]}
         if esely >= 1.0 and not j.aktualis():
-            claim = _terites(h)
+            claim = _terites(h, dd_zar)
             if claim is not None:
                 ki.setdefault("meta", {}).setdefault("kibic", {})["claim"] = claim
                 ki["summary"] += f" — terítés: {claim['statement']}"
@@ -2566,7 +2566,43 @@ _ATADVA: dict = {}             # kulcs -> a lapszám, amikortól átadjuk (újra
 ATADAS = ("ATADAS",)
 
 
-def _begyujtes_lap(kulcs, h: Helyzet) -> tuple | None:
+# TERITES_TOBB (a szerkesztő, 2026-12-12, a 117. tábla): terítés (és a terítés sorának
+# begyűjtése, utána a maradék átadása) csak akkor, ha a továbbjátszás nem hozhat többet: a
+# sorsolt világokon (a látott lapokkal összeférően) a mindent látó lejátszás sehol sem ad
+# több ütést, mint a terítés. Különben játszunk tovább (a terv szerint) — a 117. tábla 37.
+# lapján a terítés 9-et mondott, a ♥6 beszorította volna Délt (♦D és ♣B-xx): 10.
+SZABALY_TERITES_TOBB = os.getenv("KIBIC_K_TERITES_TOBB", "1") != "0"
+TERITES_TOBB_VILAG = int(os.getenv("KIBIC_TERITES_TOBB_VILAG", "40"))
+_TOBB_TAR: dict = {}
+
+
+def _tobb_lehet(h: Helyzet, osszes: int, dd_zar=None) -> bool:
+    """TERITES_TOBB: van-e olyan sorsolt világ, amelyben a mindent látó lejátszás a mostani
+    állásból több ütést ad, mint `osszes` (a terítés ütésszáma)."""
+    if not SZABALY_TERITES_TOBB:
+        return False
+    kulcs = (tuple((u, str(l)) for u, l in h.lejatszott), h.felvevo, osszes)
+    if kulcs in _TOBB_TAR:
+        return _TOBB_TAR[kulcs]
+    ki = False
+    try:
+        vilagok = _vilag_fv(h)(len(h.lejatszott))[:TERITES_TOBB_VILAG]
+        dd = _dd_fv(dd_zar)
+        jatszott = [str(l) for _, l in h.lejatszott]
+        for w in vilagok:
+            r = dd(w, jatszott, h.kontraktus)
+            if r and max(x.felvevo_osszesen for x in r) > osszes:
+                ki = True
+                break
+    except Exception:                           # noqa: BLE001
+        ki = False
+    if len(_TOBB_TAR) > 2000:
+        _TOBB_TAR.clear()
+    _TOBB_TAR[kulcs] = ki
+    return ki
+
+
+def _begyujtes_lap(kulcs, h: Helyzet, dd_zar=None) -> tuple | None:
     """(lap, leírás), ha a terítés sora szerint most a mi lapunk jön."""
     if not SZABALY_BEGYUJTES:
         return None
@@ -2579,7 +2615,8 @@ def _begyujtes_lap(kulcs, h: Helyzet) -> tuple | None:
             t = terites(h.allas_mb)
         except Exception:                           # noqa: BLE001
             t = None
-        if t is not None and t.terv and t.eddig + t.utesek >= 6 + h.kontraktus.szint:
+        if t is not None and t.terv and t.eddig + t.utesek >= 6 + h.kontraktus.szint \
+                and not _tobb_lehet(h, t.osszes, dd_zar):
             _BEGYUJTES_UT[kulcs] = (n, list(t.terv))
         else:
             _BEGYUJTES_UT.pop(kulcs, None)
@@ -2659,8 +2696,8 @@ def kenyszer_lap(h: Helyzet) -> tuple[Lap, str] | None:
     return lap, "kényszer: nem ütünk, kicsi"
 
 
-def _begyujtes_valasz(keres: dict, h: Helyzet, kulcs, rek, t0) -> dict | None:
-    b = _begyujtes_lap(kulcs, h)
+def _begyujtes_valasz(keres: dict, h: Helyzet, kulcs, rek, t0, dd_zar=None) -> dict | None:
+    b = _begyujtes_lap(kulcs, h, dd_zar)
     if b is None:
         return None
     atad = b is ATADAS
@@ -2679,7 +2716,7 @@ def _begyujtes_valasz(keres: dict, h: Helyzet, kulcs, rek, t0) -> dict | None:
     ki = _alap_valasz(keres, "step", "action_available", f"{_lap(lap)} — {leiras}")
     ki["action"] = {"type": "play", "card": h.allas_mb.legalis[lap]}
     if not atad and not h.lejatszott[len(h.lejatszott) - len(h.lejatszott) % 4:]:
-        claim = _terites(h)
+        claim = _terites(h, dd_zar)
         if claim is not None:
             # a /play terítésének alakja (doc/MohaBridzs-kibic-interfesz.md): rule, claim, confidence 1,0
             ki.setdefault("meta", {}).setdefault("kibic", {}).update(rule="TERITES", claim=claim)
@@ -2692,14 +2729,17 @@ def _begyujtes_valasz(keres: dict, h: Helyzet, kulcs, rek, t0) -> dict | None:
     return ki
 
 
-def _terites(h: Helyzet) -> dict | None:
-    """Terítés, ha a biztos terv (motor/terites.py) a felvételt teljesíti."""
+def _terites(h: Helyzet, dd_zar=None) -> dict | None:
+    """Terítés, ha a biztos terv (motor/terites.py) a felvételt teljesíti, és a
+    továbbjátszás nem hozhat többet (TERITES_TOBB)."""
     from ..motor.terites import szoveg, terites
     try:
         t = terites(h.allas_mb)
     except Exception:                           # noqa: BLE001
         return None
     if t is None or t.osszes < 6 + h.kontraktus.szint:
+        return None
+    if _tobb_lehet(h, t.osszes, dd_zar):
         return None
     return {"tricks": t.utesek, "remaining": t.hatralevo, "total_tricks": t.osszes,
             "statement": szoveg(t)}
