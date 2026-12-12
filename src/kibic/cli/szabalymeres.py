@@ -267,6 +267,8 @@ def _kategoria(d) -> str:
     # „♠3 — ok…”: az első rész a lap; ha nem lap („SEMAHIANY: …”, „a terv lépése … nem végzett”), az az ok
     x = reszek[1] if len(reszek) > 1 and re.fullmatch(r"[♠♥♦♣](10|[2-9TJQKABDÁ])", reszek[0].strip()) else reszek[0]
     x = re.sub(r"\(dobás[^)]*\)", "", x)
+    x = re.sub(r"\[[^\]]*\]?", "", x)                         # [cél: 11 ütés, 1 szűrrel]
+    x = re.sub(r"\((kényszer|együtt)[^)]*\)?", "", x)          # (kényszer: ♥♣), (együtt 36%, …)
     x = re.sub(r"\d+(\.\d+)? s alatt", "N s alatt", x)
     x = re.sub(r"\(új terv[^)]*\)?", "", x)
     x = re.sub(r"[♠♥♦♣](10|[2-9TJQKABDÁ])", "", x)

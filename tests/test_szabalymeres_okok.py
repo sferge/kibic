@@ -13,6 +13,8 @@ def test_kategoria():
     assert sm._kategoria(_d("♥3 — ♥3: előkészíthető tervek: ♥3 → ♠ vesztőcsere")) == "előkészíthető tervek"
     assert sm._kategoria(_d("♦J — a színkezelés szerint (a védő hívására): ♦J — 4 ütés")) == \
         "a színkezelés szerint (a védő hívására)"
+    assert sm._kategoria(_d("♦A — begyűjtés ♦A [cél: 11 ütés, 1 szűrrel]")) == "begyűjtés"
+    assert sm._kategoria(_d("♦A — ♦ bedobás (kényszer: ♥♣): lehiv ♦A")) == "bedobás"
     assert sm._kategoria(_d("SEMAHIANY: egyik terv sem teljesít")) == "SEMAHIANY"
     assert sm._kategoria(_d("x", forras="fallback")) == "tartalék lejátszó (fallback)"
     assert sm._kategoria(_d("NINCS LAP (unsupported_continuation): …")) == "nincs lap"
