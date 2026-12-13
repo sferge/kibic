@@ -14,7 +14,11 @@ egy fájl, benne minden többlapos saját döntés
 A hatásjelentés a bank minden állásában a MOSTANI kóddal kérdezi újra a végrehajtót, ugyanazzal
 a tervvel (tervezés nincs, DD nincs — a DD-értékek a bankban vannak):
 
-    PYTHONPATH=src python -m kibic.cli.allasbank ellenoriz MAPPA [--kimenet jelentes.json]
+    PYTHONPATH=src python -m kibic.cli.allasbank ellenoriz MAPPA [--szal 10] [--kimenet jelentes.json]
+
+Partinként külön folyamat fut (`--szal` egyszerre): a színelemző gyorsítótárai partinként több
+GB-ot is elérhetnek. A 40 partis bank egy szálon kb. egy óra (a 4R01 #1 egymaga 4 perc), mert a
+terv visszatöltése a színelemzőt is újraszámolja.
 
 Kiírja, mely döntések változtak, a régi és az új lapot, ki döntött előtte és utána (a döntő
 szabályok: amelyek egyenkénti kikapcsolásával más lap menne — ezt csak a változott döntésekre
@@ -120,6 +124,41 @@ def ellenoriz(mappa, csak: str | None = None) -> dict:
     return ki
 
 
+def ellenoriz_partinkent(mappa, szal: int = 1) -> dict:
+    """Mint az `ellenoriz`, de partinként külön folyamatban (`szal` egyszerre): a színelemző
+    gyorsítótárai partinként több GB-ot is elérhetnek (a 4R01 #1: 5 GB), egy folyamatban a 40
+    parti nem fér el."""
+    import os
+    import subprocess
+    from concurrent.futures import ThreadPoolExecutor
+    fajlok = sorted(pathlib.Path(mappa).glob("*.json"))
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="allasbank-reszek-"))
+
+    def egy(i_f):
+        i, f = i_f
+        azon = json.load(open(f, encoding="utf-8")).get("parti")
+        ki = tmp / f"{i:03}.json"
+        r = subprocess.run([sys.executable, "-m", "kibic.cli.allasbank", "ellenoriz", str(mappa),
+                            "--csak", azon, "--kimenet", str(ki), "--csendes"],
+                           env=dict(os.environ, KIBIC_SZALAK="1"), capture_output=True, text=True)
+        if not ki.exists():
+            hiba = (r.stderr.strip().splitlines() or ["?"])[-1][:200]
+            print(f"{azon}: HIBA {hiba}", flush=True)
+            return {"allas": 0, "parti": 1, "hiba": [{"parti": azon, "n": None, "hiba": hiba}], "valtozott": []}
+        d = json.load(open(ki, encoding="utf-8"))
+        print(f"{azon}: {d['allas']} állás, {len(d['valtozott'])} változott", flush=True)
+        return d
+
+    ossz = {"allas": 0, "parti": 0, "hiba": [], "valtozott": []}
+    with ThreadPoolExecutor(max(1, szal)) as pool:
+        for d in pool.map(egy, enumerate(fajlok)):
+            for k in ("allas", "parti"):
+                ossz[k] += d[k]
+            ossz["hiba"] += d["hiba"]
+            ossz["valtozott"] += d["valtozott"]
+    return ossz
+
+
 def _cimke(dontok: list) -> str:
     return ", ".join(dontok) if dontok else "(a terv lapja)"
 
@@ -166,9 +205,13 @@ def main(argv=None) -> int:
     e.add_argument("mappa")
     e.add_argument("--kimenet", help="a változott döntések JSON-ban is")
     e.add_argument("--csak", help="csak ez a parti (azonosító, pl. FAJL.pbn#1)")
+    e.add_argument("--szal", type=int, default=1,
+                   help="partinként külön folyamat, ennyi egyszerre (a memória miatt; alapból 1)")
+    e.add_argument("--csendes", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
-    ki = ellenoriz(a.mappa, a.csak)
-    jelentes(a.mappa, ki)
+    ki = ellenoriz(a.mappa, a.csak) if a.csak else ellenoriz_partinkent(a.mappa, a.szal)
+    if not a.csendes:
+        jelentes(a.mappa, ki)
     if a.kimenet:
         json.dump(ki, open(a.kimenet, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     return 0

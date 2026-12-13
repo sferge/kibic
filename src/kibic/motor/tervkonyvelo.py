@@ -3673,7 +3673,10 @@ class Vegrehajto:
             if f is not None:
                 fvek.append((nev, szoveg, f))
         kulcs = {l: tuple(f(l) for _, _, f in fvek) for l in kez}
-        rend = sorted(kez, key=lambda l: kulcs[l])
+        # (ÁLLÁSBANK, 2026-12-13, a 4V01 #1 23. lapja) teljes egyenlőségnél (♦3 / ♣3) a döntés
+        # eddig a halmaz bejárási sorrendjén múlt, az pedig folyamatonként más (PYTHONHASHSEED):
+        # rögzített színsorrend dönt
+        rend = sorted(kez, key=lambda l: kulcs[l] + ("SHDC".index(l.szin),))
         l = rend[0]
         if len(rend) > 1:
             # az ok a legjobb más színű lappal szemben (ha van): miért nem abból a színből
