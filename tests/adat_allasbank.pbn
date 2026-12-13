@@ -1,0 +1,20 @@
+% ÁLLÁSBANK tesztparti: a szerkesztő 117. táblája (2026-12-12), színcserével (♠↔♥, ♦↔♣)
+[Event "kibic teszt"]
+[Board "1"]
+[West ""]
+[North ""]
+[East ""]
+[South ""]
+[Dealer "S"]
+[Vulnerable "None"]
+[Deal "N:KT72.KJ7.43.T942 AQJ964.A32.AQ6.5 85.T86.J852.AKQ7 3.Q954.KT97.J863"]
+[Scoring "IMP"]
+[Declarer "E"]
+[Contract "3S"]
+[Result ""]
+[Auction "S"]
+Pass Pass Pass 1S
+Pass 2S Pass 3S
+Pass Pass Pass
+[Play "S"]
+CA - - -
