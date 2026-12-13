@@ -23,6 +23,15 @@ Partinként a felvevő oldalát a tervműhely játssza (ugyanaz a lépéskérés
 A végén szabályonként: érintett, döntő, és a döntő esetekből DD-ben jobb / egyenlő /
 rosszabb. A tervműhely szintű szabályok (újratervezés, időkeret…) a summary-ból
 látszanak (a kimenetben döntésenként).
+
+MERES_OKOK (a szerkesztő, 2026-12-12: „kezdjük a méréssel”): a DD-vesztő lapok
+csoportosítva is — az ok szerint (a summary első indoklása: „dobás”, „a színkezelés szerint
+(a védő hívására)”, „begyűjtés”, egy séma neve…; a tartalék lejátszó és a „nincs lap” külön),
+a hely szerint (hívás / 2. / 3. / 4. kéz; követ / dob / lop), és hogy az ok új tervből jött-e;
+melyik szabály kikapcsolása adna DD-ben jobb lapot; és az idő: hány döntés lépte túl a
+határidő 80%-át, illetve a határidőt. Egy meglévő kimenet újra összesíthető:
+
+    PYTHONPATH=src python -m kibic.cli.szabalymeres --osszesit szabalymeres.json
 """
 from __future__ import annotations
 
@@ -133,7 +142,8 @@ def _abl(tm, tk, keres, u):
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="A végrehajtó szabályainak mérése")
-    ap.add_argument("--pbn", required=True)
+    ap.add_argument("--pbn")
+    ap.add_argument("--osszesit", metavar="JSON", help="csak egy meglévő kimenet összesítése (nem játszik)")
     ap.add_argument("--tablak", help="pl. 1-40 vagy 1,2,5 (alapból mind)")
     ap.add_argument("--kimenet", default="szabalymeres.json")
     ap.add_argument("--hatarido", type=int, default=180000)
@@ -144,6 +154,11 @@ def main(argv=None) -> int:
                     help="a tartalék lejátszó döntései az átjáró naplójába is (alapból nem: a mérés "
                          "ne keveredjen a játék naplójába)")
     a = ap.parse_args(argv)
+    if a.osszesit:
+        _osszesit(json.load(open(a.osszesit, encoding="utf-8")))
+        return 0
+    if not a.pbn:
+        ap.error("--pbn kell (vagy --osszesit)")
     if not a.atjaro_naplo:
         os.environ.pop("KIBIC_ATJARO_NAPLO", None)          # a párhuzamos folyamatok is öröklik
         from ..szolgaltatas import atjaro as _aj
@@ -197,7 +212,8 @@ def main(argv=None) -> int:
                     c = keres["legal_actions"]["cards"][0]
                 rec = {"n": len(lapok), "u": u, "lap": c, "ido": round(time.time() - t0, 1),
                        "forras": (v.get("meta") or {}).get("source"),
-                       "ok": v.get("summary", ""), "dd": ertek.get(c), "dd_max": max(ertek.values())}
+                       "ok": v.get("summary", ""), "dd": ertek.get(c), "dd_max": max(ertek.values()),
+                       "hely": len(akt), "mod": _mod(akt, c, adu)}
                 if len(keres["legal_actions"]["cards"]) > 1:
                     try:
                         ab = _abl(tm, tk, keres, u)
@@ -219,10 +235,87 @@ def main(argv=None) -> int:
         utesek = sum(_nyero(list(zip(seats[i:i + 4], lapok[i:i + 4])), adu) in mi for i in range(0, 52, 4))
         eredmeny.append({"parti": p.azonosito, "kontraktus": f"{k.szint}{k.szin} {F}",
                          "utes": utesek, "cel": 6 + k.szint, "dd_inditas_utan": dontesek[0]["dd_max"] if dontesek else None,
-                         "ido": round(time.time() - t_parti), "dontesek": dontesek})
+                         "ido": round(time.time() - t_parti), "hatarido_s": a.hatarido / 1000,
+                         "dontesek": dontesek})
         json.dump(eredmeny, open(a.kimenet, "w"), ensure_ascii=False, indent=1)
     _osszesit(eredmeny)
     return 0
+
+
+def _mod(akt, c, adu) -> str:
+    """A lap módja: hív / követ / dob / lop."""
+    if not akt:
+        return "hív"
+    hiv = akt[0][1][0]
+    if c[0] == hiv:
+        return "követ"
+    return "lop" if adu and c[0] == adu else "dob"
+
+
+HELY = {0: "hívás", 1: "2. kéz", 2: "3. kéz", 3: "4. kéz"}
+
+
+def _kategoria(d) -> str:
+    """A döntés oka röviden: a summary első indoklása, a lapok nélkül."""
+    import re
+    ok = d.get("ok") or ""
+    if ok.startswith("NINCS LAP"):
+        return "nincs lap"
+    if d.get("forras") not in (None, "model"):
+        return f"tartalék lejátszó ({d.get('forras')})"
+    reszek = ok.split(" — ")
+    # „♠3 — ok…”: az első rész a lap; ha nem lap („SEMAHIANY: …”, „a terv lépése … nem végzett”), az az ok
+    x = reszek[1] if len(reszek) > 1 and re.fullmatch(r"[♠♥♦♣](10|[2-9TJQKABDÁ])", reszek[0].strip()) else reszek[0]
+    x = re.sub(r"\(dobás[^)]*\)", "", x)
+    x = re.sub(r"\[[^\]]*\]?", "", x)                         # [cél: 11 ütés, 1 szűrrel]
+    x = re.sub(r"\((kényszer|együtt)[^)]*\)?", "", x)          # (kényszer: ♥♣), (együtt 36%, …)
+    x = re.sub(r"\d+(\.\d+)? s alatt", "N s alatt", x)
+    x = re.sub(r"\(új terv[^)]*\)?", "", x)
+    x = re.sub(r"[♠♥♦♣](10|[2-9TJQKABDÁ])", "", x)
+    x = re.sub(r"\((\d+/\d+|\d+ ütés[^)]*|)\)", "", x)      # (1/4), (3 ütés, ≤1 vesztés), ()
+    x = re.sub(r"^[♠♥♦♣]\s*", "", x.strip()).lstrip(": ")
+    x = re.split(r"[:;]", x)[0]
+    x = re.sub(r"\s+", " ", x).strip(" ,.-—")
+    return (x or "?")[:50]
+
+
+def _osszesit_okok(eredmeny) -> None:
+    """MERES_OKOK: a DD-vesztők csoportjai és az idő."""
+    veszt = [(e, d) for e in eredmeny for d in e["dontesek"]
+             if d.get("dd") is not None and d["dd"] < d["dd_max"]]
+    print(f"\nDD-vesztők az ok szerint (döntés / DD-vesztő / elveszett ütés):")
+    kat_mind = collections.Counter(_kategoria(d) for e in eredmeny for d in e["dontesek"])
+    kat_v = collections.Counter()
+    kat_u = collections.Counter()
+    for _, d in veszt:
+        kat_v[_kategoria(d)] += 1
+        kat_u[_kategoria(d)] += d["dd_max"] - d["dd"]
+    for k, n in kat_v.most_common():
+        print(f"  {k:52} {kat_mind[k]:5} {n:4} {kat_u[k]:4}")
+    print("\nDD-vesztők a hely szerint:")
+    hely = collections.Counter((HELY.get(d.get("hely", d["n"] % 4), "?"), d.get("mod", "")) for _, d in veszt)
+    for (h, m), n in sorted(hely.items(), key=lambda t: -t[1]):
+        print(f"  {h:7} {m:6} {n:4}")
+    uj = sum("új terv" in (d.get("ok") or "") for _, d in veszt)
+    print(f"\nDD-vesztők új tervből: {uj}/{len(veszt)}")
+    javit = collections.Counter()
+    for _, d in veszt:
+        for r, x in d.get("dontok", {}).items():
+            if x.get("dd") is not None and x["dd"] > d["dd"]:
+                javit[r] += 1
+    if javit:
+        print("a szabály kikapcsolása DD-ben jobb lapot adna (DD-vesztők közül):")
+        for r, n in javit.most_common():
+            print(f"  {r:30} {n:4}")
+    hat = [(e["parti"], d["n"], d["ido"], e.get("hatarido_s") or 180) for e in eredmeny for d in e["dontesek"]]
+    tul = [x for x in hat if x[2] > x[3]]
+    kozel = [x for x in hat if 0.8 * x[3] < x[2] <= x[3]]
+    ido = sorted(x[2] for x in hat)
+    if ido:
+        print(f"\nidő: {len(ido)} döntés, medián {ido[len(ido) // 2]} s, max {ido[-1]} s; "
+              f"a határidő 80%-a fölött: {len(kozel)}, a határidő fölött: {len(tul)}")
+        for p, n, t, h in tul + kozel:
+            print(f"   {p} {n:2} {t} s (határidő {h:.0f} s)")
 
 
 def _partik(a):
@@ -288,6 +381,7 @@ def _osszesit(eredmeny) -> None:
     print(f"DD-vesztő lapok: {len(veszt)}")
     for v in veszt:
         print("  ", *v)
+    _osszesit_okok(eredmeny)
 
 
 if __name__ == "__main__":
