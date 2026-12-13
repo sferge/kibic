@@ -32,6 +32,11 @@ melyik szabály kikapcsolása adna DD-ben jobb lapot; és az idő: hány dönté
 határidő 80%-át, illetve a határidőt. Egy meglévő kimenet újra összesíthető:
 
     PYTHONPATH=src python -m kibic.cli.szabalymeres --osszesit szabalymeres.json
+
+ÁLLÁSBANK (a szerkesztő, 2026-12-13): `--bank MAPPA` a többlapos döntések állását, a tervet,
+amellyel a döntés született, és minden szabályos lap DD-értékét is elmenti; a
+`kibic.cli.allasbank ellenoriz MAPPA` ezekben az állásokban a mostani kóddal kérdezi újra a
+végrehajtót (hatásjelentés).
 """
 from __future__ import annotations
 
@@ -113,8 +118,9 @@ def _kovetkezo(kesz, akt, F, adu):
     return kovetkezo_ules(F)
 
 
-def _abl(tm, tk, keres, u):
-    """A végrehajtó lapja a mostani tervvel, az érintett és a döntő szabályok."""
+def _abl(tm, tk, keres, u, dontok_is=True):
+    """A végrehajtó lapja a mostani tervvel, az érintett és a döntő szabályok, és a
+    végrehajtó indoklása (a naplójába írt sorok)."""
     h = tm.helyzet(keres)
     rek = tm.betolt(tm._kulcs(keres, h.felvevo), h)
     if rek is None or h.lejatszott[:len(rek.lejatszott)] != rek.lejatszott:
@@ -122,11 +128,13 @@ def _abl(tm, tk, keres, u):
     _Kovetett.naplo = set()
     try:
         v, j, _ = tm.vegrehajto(rek, h)
+        elotte = len(v.naplo)
         lap0 = v.lap(u)
+        indok = "; ".join(tm._szep(x) for x in v.naplo[elotte:])
     finally:
         erintett, _Kovetett.naplo = _Kovetett.naplo, None
     dontok = {}
-    for r in sorted(erintett):
+    for r in (sorted(erintett) if dontok_is else ()):
         tk.SZABALY[r] = False
         try:
             v, j, _ = tm.vegrehajto(rek, h)
@@ -137,7 +145,7 @@ def _abl(tm, tk, keres, u):
             dict.__setitem__(tk.SZABALY, r, True)
         if lr != lap0:
             dontok[r] = str(lr)
-    return str(lap0), sorted(erintett), dontok
+    return str(lap0), sorted(erintett), dontok, indok
 
 
 def main(argv=None) -> int:
@@ -150,6 +158,9 @@ def main(argv=None) -> int:
     ap.add_argument("--fajlonkent", type=int, help="fájlonként legfeljebb ennyi parti (a 40 partis mérés: 2)")
     ap.add_argument("--szal", type=int, default=1, help="ennyi parti fut egyszerre (külön folyamatokban)")
     ap.add_argument("--csak", help="csak ez a parti (FAJL.pbn#N)")
+    ap.add_argument("--bank", metavar="MAPPA",
+                    help="ÁLLÁSBANK: a többlapos döntések állása, terve és DD-értékei ide (partinként egy "
+                         "fájl); a hatásjelentés: python -m kibic.cli.allasbank ellenoriz MAPPA")
     ap.add_argument("--atjaro-naplo", action="store_true",
                     help="a tartalék lejátszó döntései az átjáró naplójába is (alapból nem: a mérés "
                          "ne keveredjen a játék naplójába)")
@@ -171,6 +182,7 @@ def main(argv=None) -> int:
     from ..szolgaltatas import tervmuhely as tm
     from .tervjatszo import tabla_szam
     from .tervmeres import _tablak
+    from .allasbank import BankParti
 
     tk.SZABALY = _Kovetett(tk.SZABALY)
     # a tartalék lejátszó, mint az MB /step-jénél: ha a tervnek nincs lapja (SEMAHIANY), vagy
@@ -196,6 +208,7 @@ def main(argv=None) -> int:
         seats = [kovetkezo_ules(F)]
         dontesek = []
         t_parti = time.time()
+        bank = BankParti(p.azonosito, f"{k.szint}{k.szin} {F}") if a.bank else None
         while len(lapok) < 52:
             kesz = [list(zip(seats[i:i + 4], lapok[i:i + 4])) for i in range(0, len(lapok) - len(lapok) % 4, 4)]
             akt = list(zip(seats[len(kesz) * 4:], lapok[len(kesz) * 4:]))
@@ -221,9 +234,11 @@ def main(argv=None) -> int:
                         ab = None
                         rec["abl_hiba"] = str(e)
                     if ab is not None:
-                        lap0, erintett, dontok = ab
+                        lap0, erintett, dontok, indok = ab
                         rec.update(vegrehajto=lap0, erintett=erintett,
                                    dontok={r: {"lap": lr, "dd": ertek.get(lr)} for r, lr in dontok.items()})
+                        if bank is not None:
+                            bank.allas(rec, keres, ertek, indok, tm.TAR / (tm._fajlnev(tm._kulcs(keres, F)) + ".json"))
                 dontesek.append(rec)
                 print(f"{p.azonosito} {rec['n']:2} {u} {c} {rec['dd']}/{rec['dd_max']} {rec['ido']}s "
                       f"{sorted(rec.get('dontok', {}))} | {rec['ok'][:90]}", flush=True)
@@ -238,6 +253,8 @@ def main(argv=None) -> int:
                          "ido": round(time.time() - t_parti), "hatarido_s": a.hatarido / 1000,
                          "dontesek": dontesek})
         json.dump(eredmeny, open(a.kimenet, "w"), ensure_ascii=False, indent=1)
+        if bank is not None:
+            bank.ment(a.bank)
     _osszesit(eredmeny)
     return 0
 
@@ -345,7 +362,8 @@ def _parhuzamos(a) -> int:
         r = subprocess.run([sys.executable, "-m", "kibic.cli.szabalymeres", "--pbn", a.pbn, "--csak", azon,
                             "--kimenet", str(ki), "--hatarido", str(a.hatarido)]
                            + (["--fajlonkent", str(a.fajlonkent)] if a.fajlonkent else [])
-                           + (["--atjaro-naplo"] if a.atjaro_naplo else []),
+                           + (["--atjaro-naplo"] if a.atjaro_naplo else [])
+                           + (["--bank", a.bank] if a.bank else []),
                            env=dict(os.environ, KIBIC_SZALAK="1"), capture_output=True, text=True)
         print(f"{azon}: {'kész' if ki.exists() else 'HIBA ' + (r.stderr.strip().splitlines() or ['?'])[-1][:150]}"
               f" ({time.time() - t0:.0f} s)", flush=True)
