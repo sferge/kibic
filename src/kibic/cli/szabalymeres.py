@@ -33,6 +33,13 @@ határidő 80%-át, illetve a határidőt. Egy meglévő kimenet újra összesí
 
     PYTHONPATH=src python -m kibic.cli.szabalymeres --osszesit szabalymeres.json
 
+MERES_KORLATLAN (a szerkesztő, 2026-12-13): `--korlatlan` — a tervezés nem kap időkorlátot (a
+lépéskérés határideje gyakorlatilag végtelen, a lépésőr nem lép közbe), a tartalék lejátszó
+rögzített mintaszámmal dolgozik (KIBIC_MERES_TARTALEK_MINTA, alapból 300). Így ugyanaz a kód
+ugyanazt a partit játssza le, a gép terhelésétől függetlenül: két mérés különbsége csak a
+kódból jöhet. A sebesség a mérés eredménye: döntésenként az idő, és hogy hány döntés lépte
+volna túl a valódi határidőt (`--hatarido`, alapból 180 s) vagy annak 80%-át.
+
 ÁLLÁSBANK (a szerkesztő, 2026-12-13): `--bank MAPPA` a többlapos döntések állását, a tervet,
 amellyel a döntés született, és minden szabályos lap DD-értékét is elmenti; a
 `kibic.cli.allasbank ellenoriz MAPPA` ezekben az állásokban a mostani kóddal kérdezi újra a
@@ -101,6 +108,7 @@ def _keres(p, lapok, seats, hatarido):
 
 
 RANG = "23456789TJQKA"
+KORLATLAN_MS = 10 ** 9          # MERES_KORLATLAN: a lépéskérés határideje (kb. 11 nap)
 
 
 def _nyero(t, adu):
@@ -158,6 +166,9 @@ def main(argv=None) -> int:
     ap.add_argument("--fajlonkent", type=int, help="fájlonként legfeljebb ennyi parti (a 40 partis mérés: 2)")
     ap.add_argument("--szal", type=int, default=1, help="ennyi parti fut egyszerre (külön folyamatokban)")
     ap.add_argument("--csak", help="csak ez a parti (FAJL.pbn#N)")
+    ap.add_argument("--korlatlan", action="store_true",
+                    help="MERES_KORLATLAN: a tervezés időkorlát nélkül, a tartalék lejátszó rögzített "
+                         "mintaszámmal — determinisztikus mérés; a --hatarido csak a sebesség értékeléséhez")
     ap.add_argument("--bank", metavar="MAPPA",
                     help="ÁLLÁSBANK: a többlapos döntések állása, terve és DD-értékei ide (partinként egy "
                          "fájl); a hatásjelentés: python -m kibic.cli.allasbank ellenoriz MAPPA")
@@ -165,6 +176,10 @@ def main(argv=None) -> int:
                     help="a tartalék lejátszó döntései az átjáró naplójába is (alapból nem: a mérés "
                          "ne keveredjen a játék naplójába)")
     a = ap.parse_args(argv)
+    if a.korlatlan:
+        # a modulok betöltése előtt (a konstansaik importkor olvassák), és a párhuzamos
+        # folyamatok is öröklik
+        os.environ["KIBIC_MERES_KORLATLAN"] = "1"
     if a.osszesit:
         _osszesit(json.load(open(a.osszesit, encoding="utf-8")))
         return 0
@@ -216,7 +231,7 @@ def main(argv=None) -> int:
             res = dd(p.leosztas, lapok, k)
             ertek = {str(e.lap): e.felvevo_osszesen for e in res}
             if u in mi:
-                _, keres = _keres(p, lapok, seats, a.hatarido)
+                _, keres = _keres(p, lapok, seats, KORLATLAN_MS if a.korlatlan else a.hatarido)
                 t0 = time.time()
                 v = tm.step_valasz(keres, api._DDS_ZAR, tartalek)
                 c = (v.get("action") or {}).get("card")
@@ -251,6 +266,7 @@ def main(argv=None) -> int:
         eredmeny.append({"parti": p.azonosito, "kontraktus": f"{k.szint}{k.szin} {F}",
                          "utes": utesek, "cel": 6 + k.szint, "dd_inditas_utan": dontesek[0]["dd_max"] if dontesek else None,
                          "ido": round(time.time() - t_parti), "hatarido_s": a.hatarido / 1000,
+                         "korlatlan": bool(a.korlatlan),
                          "dontesek": dontesek})
         json.dump(eredmeny, open(a.kimenet, "w"), ensure_ascii=False, indent=1)
         if bank is not None:
@@ -329,7 +345,10 @@ def _osszesit_okok(eredmeny) -> None:
     kozel = [x for x in hat if 0.8 * x[3] < x[2] <= x[3]]
     ido = sorted(x[2] for x in hat)
     if ido:
-        print(f"\nidő: {len(ido)} döntés, medián {ido[len(ido) // 2]} s, max {ido[-1]} s; "
+        korl = any(e.get("korlatlan") for e in eredmeny)
+        print(f"\nidő{' (korlátlan tervezés; a határidő a valódi játéké)' if korl else ''}: "
+              f"{len(ido)} döntés, összesen {sum(ido) / 60:.0f} perc, medián {ido[len(ido) // 2]} s, "
+              f"90%: {ido[int(len(ido) * 0.9)]} s, max {ido[-1]} s; "
               f"a határidő 80%-a fölött: {len(kozel)}, a határidő fölött: {len(tul)}")
         for p, n, t, h in tul + kozel:
             print(f"   {p} {n:2} {t} s (határidő {h:.0f} s)")
@@ -361,6 +380,7 @@ def _parhuzamos(a) -> int:
         t0 = time.time()
         r = subprocess.run([sys.executable, "-m", "kibic.cli.szabalymeres", "--pbn", a.pbn, "--csak", azon,
                             "--kimenet", str(ki), "--hatarido", str(a.hatarido)]
+                           + (["--korlatlan"] if a.korlatlan else [])
                            + (["--fajlonkent", str(a.fajlonkent)] if a.fajlonkent else [])
                            + (["--atjaro-naplo"] if a.atjaro_naplo else [])
                            + (["--bank", a.bank] if a.bank else []),

@@ -588,6 +588,15 @@ LEJATSZAS_MINTA = int(os.getenv("KIBIC_LEJATSZAS_MINTA", "3000"))
 # a licit kizárásos következtetésének időkerete a lejátszásban (a határidő 30%-áig);
 # leosztásonként egyszer fizetjük meg, utána gyorsítótárból jön
 LEJATSZAS_KOVETKEZTETES_MS = int(os.getenv("KIBIC_LEJATSZAS_KOVETKEZTETES_MS", "15000"))
+# MERES_KORLATLAN (a szerkesztő, 2026-12-13): a mérésben a lejátszó réteg (a tervműhely
+# tartalék lejátszója is) ne időre, hanem rögzített mintaszámra dolgozzon — így ugyanaz a kód
+# ugyanazt a lapot adja, a gép terhelésétől függetlenül. A szabálymérés --korlatlan kapcsolója
+# állítja be; a valódi játékot nem érinti.
+MERES_KORLATLAN = os.getenv("KIBIC_MERES_KORLATLAN", "") in ("1", "igen", "true")
+if MERES_KORLATLAN:
+    LEJATSZAS_MS = 10 ** 9
+    LEJATSZAS_KOVETKEZTETES_MS = 10 ** 9
+    LEJATSZAS_MINTA = int(os.getenv("KIBIC_MERES_TARTALEK_MINTA", "300"))
 
 
 def licit_tudas(k: dict, betolto, kovetkeztetes_ms: int = 0) -> tuple[dict, dict]:
