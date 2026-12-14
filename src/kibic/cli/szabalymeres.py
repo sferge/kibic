@@ -40,7 +40,8 @@ a `--fajlonkent`-et kiváltja (a kettő együtt nem kell).
 
 MERES_KORLATLAN (a szerkesztő, 2026-12-13): `--korlatlan` — a tervezés nem kap időkorlátot (a
 lépéskérés határideje gyakorlatilag végtelen, a lépésőr nem lép közbe), a tartalék lejátszó
-rögzített mintaszámmal dolgozik (KIBIC_MERES_TARTALEK_MINTA, alapból 300). Így ugyanaz a kód
+rögzített mintaszámmal dolgozik (KIBIC_MERES_TARTALEK_MINTA, alapból 300), és a
+folyamat rögzített hash-maggal fut (PYTHONHASHSEED=0, MERES_HASH). Így ugyanaz a kód
 ugyanazt a partit játssza le, a gép terhelésétől függetlenül: két mérés különbsége csak a
 kódból jöhet. A sebesség a mérés eredménye: döntésenként az idő, és hogy hány döntés lépte
 volna túl a valódi határidőt (`--hatarido`, alapból 180 s) vagy annak 80%-át.
@@ -187,6 +188,14 @@ def main(argv=None) -> int:
         # a modulok betöltése előtt (a konstansaik importkor olvassák), és a párhuzamos
         # folyamatok is öröklik
         os.environ["KIBIC_MERES_KORLATLAN"] = "1"
+        if not a.osszesit and os.environ.get("PYTHONHASHSEED") != "0":
+            # MERES_HASH (2026-12-15): a tartalék lejátszó mintái a halmazok bejárási
+            # sorrendjétől (a hash-magtól) függtek — két futás ugyanarra a kódra két partin
+            # mást adott (6B01 #1, 4T01 #1). Rögzített hash-maggal indulunk újra; a
+            # párhuzamos folyamatok öröklik.
+            os.execve(sys.executable, [sys.executable, "-m", "kibic.cli.szabalymeres",
+                                       *(sys.argv[1:] if argv is None else argv)],
+                      dict(os.environ, PYTHONHASHSEED="0"))
     if a.osszesit:
         _osszesit(json.load(open(a.osszesit, encoding="utf-8")))
         return 0

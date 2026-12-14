@@ -51,3 +51,23 @@ def test_lista_es_csoportok(tmp_path, capsys):
     sm._osszesit(e)
     ki = capsys.readouterr().out
     assert "fo         1/2" in ki and "kontroll   1/1" in ki
+
+
+def test_korlatlan_rogzitett_hash_maggal_indul_ujra(monkeypatch):
+    """MERES_HASH: a --korlatlan mérés PYTHONHASHSEED=0-val indul újra (a tartalék lejátszó
+    mintái a halmazok bejárási sorrendjétől függtek)."""
+    import os
+    hivas = {}
+
+    def execve(prog, args, env):
+        hivas.update(args=args, env=env)
+        raise SystemExit(0)
+    monkeypatch.setattr(os, "execve", execve)
+    monkeypatch.delenv("PYTHONHASHSEED", raising=False)
+    monkeypatch.delenv("KIBIC_MERES_KORLATLAN", raising=False)
+    try:
+        sm.main(["--korlatlan", "--pbn", "x"])
+    except SystemExit:
+        pass
+    assert hivas["env"]["PYTHONHASHSEED"] == "0" and "--korlatlan" in hivas["args"]
+    os.environ.pop("KIBIC_MERES_KORLATLAN", None)
