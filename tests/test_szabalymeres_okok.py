@@ -38,3 +38,16 @@ def test_osszesites_fut(capsys):
     ki = capsys.readouterr().out
     assert "színkezelés" in ki and "ELEMZO_ATM" in ki
     assert "a határidő 80%-a fölött: 1, a határidő fölött: 1" in ki
+
+
+def test_lista_es_csoportok(tmp_path, capsys):
+    """MERES_LISTA: a lista soronként egy parti és a csoportja; a jelentés csoportonként."""
+    from types import SimpleNamespace as NS
+    f = tmp_path / "lista.txt"
+    f.write_text("% megjegyzés\n4D01.pbn#7 fo\n\n6B01.pbn#1 kontroll\n4A01.pbn#2\n", encoding="utf-8")
+    assert sm._lista(NS(lista=str(f))) == {"4D01.pbn#7": "fo", "6B01.pbn#1": "kontroll", "4A01.pbn#2": "-"}
+    e = [{"parti": p, "utes": u, "cel": 10, "dd_inditas_utan": 10, "hatarido_s": 180, "csoport": c, "dontesek": []}
+         for p, u, c in (("a#1", 10, "fo"), ("b#1", 9, "fo"), ("c#1", 10, "kontroll"))]
+    sm._osszesit(e)
+    ki = capsys.readouterr().out
+    assert "fo         1/2" in ki and "kontroll   1/1" in ki

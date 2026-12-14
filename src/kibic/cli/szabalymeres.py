@@ -33,6 +33,11 @@ határidő 80%-át, illetve a határidőt. Egy meglévő kimenet újra összesí
 
     PYTHONPATH=src python -m kibic.cli.szabalymeres --osszesit szabalymeres.json
 
+MERES_LISTA (2026-12-14): `--lista FAJL` — csak a felsorolt partik, soronként egy
+(`4D01.pbn#7`), utána szóközzel a csoport neve (`fo`, `kontroll`…; alapból „-”); az üres és a
+`%`-kal kezdődő sorok kimaradnak. A jelentés a teljesítést csoportonként is mutatja. A lista
+a `--fajlonkent`-et kiváltja (a kettő együtt nem kell).
+
 MERES_KORLATLAN (a szerkesztő, 2026-12-13): `--korlatlan` — a tervezés nem kap időkorlátot (a
 lépéskérés határideje gyakorlatilag végtelen, a lépésőr nem lép közbe), a tartalék lejátszó
 rögzített mintaszámmal dolgozik (KIBIC_MERES_TARTALEK_MINTA, alapból 300). Így ugyanaz a kód
@@ -166,6 +171,8 @@ def main(argv=None) -> int:
     ap.add_argument("--fajlonkent", type=int, help="fájlonként legfeljebb ennyi parti (a 40 partis mérés: 2)")
     ap.add_argument("--szal", type=int, default=1, help="ennyi parti fut egyszerre (külön folyamatokban)")
     ap.add_argument("--csak", help="csak ez a parti (FAJL.pbn#N)")
+    ap.add_argument("--lista", metavar="FAJL",
+                    help="csak a felsorolt partik: soronként „FAJL.pbn#N [csoport]” (MERES_LISTA)")
     ap.add_argument("--korlatlan", action="store_true",
                     help="MERES_KORLATLAN: a tervezés időkorlát nélkül, a tartalék lejátszó rögzített "
                          "mintaszámmal — determinisztikus mérés; a --hatarido csak a sebesség értékeléséhez")
@@ -267,6 +274,7 @@ def main(argv=None) -> int:
                          "utes": utesek, "cel": 6 + k.szint, "dd_inditas_utan": dontesek[0]["dd_max"] if dontesek else None,
                          "ido": round(time.time() - t_parti), "hatarido_s": a.hatarido / 1000,
                          "korlatlan": bool(a.korlatlan),
+                         "csoport": _lista(a).get(p.azonosito, "-") if a.lista else None,
                          "dontesek": dontesek})
         json.dump(eredmeny, open(a.kimenet, "w"), ensure_ascii=False, indent=1)
         if bank is not None:
@@ -354,12 +362,28 @@ def _osszesit_okok(eredmeny) -> None:
             print(f"   {p} {n:2} {t} s (határidő {h:.0f} s)")
 
 
+def _lista(a) -> dict:
+    """MERES_LISTA: {parti: csoport} a `--lista` fájlból (a sorrend a fájlé)."""
+    ki: dict = {}
+    for sor in open(a.lista, encoding="utf-8"):
+        sor = sor.strip()
+        if not sor or sor.startswith("%"):
+            continue
+        r = sor.split()
+        ki[r[0]] = r[1] if len(r) > 1 else "-"
+    return ki
+
+
 def _partik(a):
     from .jatekmeres import fajlok_kibontasa, partik_fajlbol
     db: dict = collections.Counter()
+    lista = _lista(a) if a.lista else None
     for p in partik_fajlbol(fajlok_kibontasa([a.pbn], ".pbn"), "IMP", 1):
         fajl = p.azonosito.split("#")[0]
-        if a.fajlonkent and db[fajl] >= a.fajlonkent:
+        if lista is not None:
+            if p.azonosito not in lista:
+                continue
+        elif a.fajlonkent and db[fajl] >= a.fajlonkent:
             continue
         db[fajl] += 1
         if a.csak and p.azonosito != a.csak:
@@ -382,6 +406,7 @@ def _parhuzamos(a) -> int:
                             "--kimenet", str(ki), "--hatarido", str(a.hatarido)]
                            + (["--korlatlan"] if a.korlatlan else [])
                            + (["--fajlonkent", str(a.fajlonkent)] if a.fajlonkent else [])
+                           + (["--lista", a.lista] if a.lista else [])
                            + (["--atjaro-naplo"] if a.atjaro_naplo else [])
                            + (["--bank", a.bank] if a.bank else []),
                            env=dict(os.environ, KIBIC_SZALAK="1"), capture_output=True, text=True)
@@ -414,6 +439,11 @@ def _osszesit(eredmeny) -> None:
     telj = sum(e["utes"] >= e["cel"] for e in eredmeny)
     dd = sum((e["dd_inditas_utan"] or 0) >= e["cel"] for e in eredmeny)
     print(f"teljesít: {telj}/{len(eredmeny)} (a DD az indulás után: {dd}/{len(eredmeny)})")
+    csop = sorted({e.get("csoport") for e in eredmeny if e.get("csoport")})
+    for c in csop:
+        es = [e for e in eredmeny if e.get("csoport") == c]
+        print(f"   {c:10} {sum(e['utes'] >= e['cel'] for e in es)}/{len(es)}"
+              f"  (a DD az indulás után: {sum((e['dd_inditas_utan'] or 0) >= e['cel'] for e in es)}/{len(es)})")
     veszt = [(e["parti"], d["n"], d["lap"], d["dd"], d["dd_max"], d["ok"][:70])
              for e in eredmeny for d in e["dontesek"] if d["dd"] is not None and d["dd"] < d["dd_max"]]
     print(f"DD-vesztő lapok: {len(veszt)}")
