@@ -6,13 +6,13 @@ egységekből álló tervek is csak 56%-ban teljesítenek. Ez az eszköz az áll
 a terveket újra végigjátssza a tervező világain (ugyanazokkal a sorsolt világokkal, DD-védők
 ellen), és minden bukott világban megállapítja a kudarc okát:
 
-- **feltétel**: egy esélyes egység (impassz, ejtés…) rejtett feltétele nem teljesült;
-- **elakadt**: egy biztos egység nem jutott a végére, és közben
-  - **ellopták**: egy védő ellopta egy nyerőnket,
-  - **adukihívás**: a védők adut hívtak, és a lopó kéz adui elfogytak,
-  - **nem jutott el**: egyik sem — időzítés, átmenet, tempó;
-- **kevés**: minden egység sikerült (vagy elmaradt, mert már nem kellett), mégis kevés az
-  ütés — az igény becslése, vagy a védők ütései (ellopással vagy anélkül).
+- **lehetetlen**: a DD szerint sem teljesíthető (a mindent látó felvevő sem éri el a célt);
+- **egység kudarc**: egy egység kudarcba futott — az ok a végrehajtó naplójából: a védők lapjai
+  (a séma rejtett feltétele), vagy a végrehajtás (nincs átmenet, a lap nem lett nyerő, a
+  színben már nem érhető el, a bedobás borult);
+- **elakadt**: egy biztos egység nem jutott a végére (nem került rá sor);
+- **kevés**: minden egység sikerült, mégis kevés az ütés — az igény becslése, vagy a védők
+  ütései (lopással vagy anélkül).
 
     PYTHONPATH=src python -m kibic.cli.kudarc MAPPA [--vilag 60] [--mind] [--sema AZON] [--szal N]
 
@@ -36,37 +36,57 @@ import tempfile
 from .kalibracio import _tervezesek
 
 
-def _ok(v, j, cel: int, adu) -> str:
-    """A bukott világ kudarcának oka (az első, amelyik illik)."""
+# a végrehajtó naplójának mondatai, amelyekkel egy egység kudarcba fut → a kudarc fajtája
+NAPLO_OK = (
+    ("nincs átmenet", "nincs átmenet"),
+    ("nem nyerő", "a lap nem lett nyerő"),
+    ("már nem érhető el", "a színben a látott lapokkal már nem érhető el"),
+    ("marad kijátszója", "a bedobás borult (a védőnek marad kijátszója)"),
+    ("nincs több kint lap", "a színben nincs több kint lap"),
+    ("nem ütött", "a védők lapjai (nem ütött)"),
+    ("nem sikerült", "a védők lapjai (nem sikerült)"),
+)
+
+
+def _ok(v, j, cel: int, adu, naplo: list | None = None, dd_max: int | None = None) -> str:
+    """A bukott világ kudarcának oka (az első, amelyik illik).
+
+    0. **lehetetlen** — a DD szerint sem teljesíthető (a mindent látó felvevő sem éri el a
+       célt): ez nem a terv hibája.
+    1. **egység kudarc** — egy egység kudarcba futott; az ok a végrehajtó naplójából (a védők
+       lapjai, nincs átmenet, a lap nem lett nyerő…). A „védők lapjai” az egyetlen, amelyik a
+       séma rejtett feltétele; a többi a végrehajtásé.
+    2. **elakadt** — egy biztos egység nem jutott a végére (nem futott kudarcba, csak nem
+       került rá sor).
+    3. **kevés** — minden egység sikerült, mégis kevés az ütés."""
+    if dd_max is not None and dd_max < cel:
+        return "lehetetlen: a DD szerint sem teljesíthető"
     E = list(v.egysegek)
+    sorok = [x for x in (naplo or []) if isinstance(x, str)]
     for e in E:
-        if not e.biztos and e.allapot == "kudarc":
-            return f"feltétel: {e.p.sema.azon}"
+        if e.allapot == "kudarc":
+            nev = e.p.rovid if hasattr(e.p, "rovid") else e.p.sema.azon
+            mondat = next((x for x in reversed(sorok) if nev in x), "")
+            fajta = next((f for kulcs, f in NAPLO_OK if kulcs in mondat), "ismeretlen")
+            return f"egység kudarc: {e.p.sema.azon} — {fajta}"
     utesek = [j.lapok[i:i + 4] for i in range(0, len(j.lapok) - len(j.lapok) % 4, 4)]
-    ellopas = adukihivas = 0
+    ellopas = 0
     for u in utesek:
         nyu, nyl = j.nyertes(u)
         if adu and not j.mi(nyu) and nyl.szin == adu and u[0][1].szin != adu:
             ellopas += 1
-        if adu and not j.mi(u[0][0]) and u[0][1].szin == adu:
-            adukihivas += 1
     for e in E:
         if e.biztos and e.allapot in ("var", "kudarc"):
-            lopo = any(k.fajta == "lop" for k in e.p.korok)
-            if ellopas:
-                return f"elakadt: {e.p.sema.azon} — ellopták"
-            if lopo and adukihivas:
-                return f"elakadt: {e.p.sema.azon} — adukihívás"
-            return f"elakadt: {e.p.sema.azon} — nem jutott el"
-    return "kevés: ellopással" if ellopas else "kevés: igény / védői ütések"
+            return f"elakadt: {e.p.sema.azon}" + (" (a védők közben lopták)" if ellopas else "")
+    return "kevés: a védők lopásával" if ellopas else "kevés: igény / védői ütések"
 
 
-def _jatszik(terv, vilag, h, cel, dd_vedo, kenyszer=None, megtart=None):
+def _jatszik(terv, vilag, h, cel, dd_vedo, kenyszer=None, megtart=None, naplo=None):
     from ..motor import tervjatszo as tj
     from ..motor.tervkonyvelo import Vegrehajto
     j = tj.Jatek({u: set(vilag.kezek[u].lapok) for u in "NESW"}, h.felvevo, h.adu, list(h.lejatszott),
                  tj.Terv(()))
-    v = Vegrehajto(terv, j, None)
+    v = Vegrehajto(terv, j, naplo)
     v.cel = cel
     if kenyszer:
         v.kenyszer = dict(kenyszer)
@@ -89,6 +109,7 @@ def _jatszik(terv, vilag, h, cel, dd_vedo, kenyszer=None, megtart=None):
 def parti(f, vilag_db: int, mind: bool, sema: str | None) -> list:
     from ..motor import tervjatszo as tj
     from ..motor import tervkonyvelo as tk
+    from ..solver.dds import lap_elemzes
     from ..szolgaltatas import api  # noqa: F401 — beállítja a licit kényszertárát (LICIT_FV)
     from ..szolgaltatas import tervmuhely as tm
     b = json.load(open(f, encoding="utf-8"))
@@ -114,17 +135,22 @@ def parti(f, vilag_db: int, mind: bool, sema: str | None) -> list:
                                if r.terv is not rek.terv and sema and any(p.sema.azon == sema for p in r.terv.lepesek)]
         kenyszer = tm._kenyszer(rek)
         megtart = set(rek.utes_megtart) if getattr(rek, "utes_megtart", None) else None
+        dd_max: dict = {}
         vl, tar = tm._vilag_keszlet(h, kint, min(vilag_db, t.get("vilag") or vilag_db), tm._dd_fv(None))
         for terv in tervek:
             okok = collections.Counter()
             jo = 0
             for i, w in enumerate(vl):
+                naplo: list = []
                 v, j = _jatszik(terv, w, h, cel, lambda jj, i=i, w=w: tj._vedo_lap(tar(i, w, jj.lapok)),
-                                kenyszer, megtart)
+                                kenyszer, megtart, naplo)
                 if j.felvevo_utesek() >= cel:
                     jo += 1
                 else:
-                    okok[_ok(v, j, cel, h.adu)] += 1
+                    if i not in dd_max:
+                        r = lap_elemzes(w, [str(l) for _, l in h.lejatszott], h.kontraktus)
+                        dd_max[i] = max(x.felvevo_osszesen for x in r) if r else None
+                    okok[_ok(v, j, cel, h.adu, naplo, dd_max[i])] += 1
             ki.append({"parti": b["parti"], "n": a["n"], "nev": terv.nev, "valasztott": terv is rek.terv,
                        "egysegek": [[p.sema.azon, tk.biztos_egyseg(p)] for p in terv.lepesek],
                        "vilag": len(vl), "teljesit": jo, "okok": dict(okok)})
