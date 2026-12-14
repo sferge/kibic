@@ -142,8 +142,9 @@ def test_lopasos_kimagasitas_hosszu_lap():
     minden = {Lap.parse(s + r) for s in "SHDC" for r in "23456789TJQKA"}
     a = Allas(felvevo="S", adu="D", kezek={"S": S, "N": N}, kint=minden - latott, cel=11, hatra=11, soron="S")
     h = helyzetelemzes(a)
-    p = next(q for q in peldanyok(a, technikak_betoltese()) if q.sema.azon == "LOPASOS_KIMAGASITAS_HOSSZ")
-    assert (p.szin, p.szerepek["R"], p.hozam) == ("H", 2, 1)
+    p = next(q for q in peldanyok(a, technikak_betoltese())
+             if q.sema.azon == "LOPASOS_KIMAGASITAS_HOSSZ" and q.szerepek["N"] == 1)
+    assert (p.szin, p.szerepek["A"], p.szerepek["LMIN"], p.hozam) == ("H", 2, 2, 1)
     assert [k.fajta for k in p.korok] == ["lop", "lop", "lehiv", "lehiv", "lehiv"]
     oszt = osztalyok(a.kint, {"E": 11, "W": 11}, p.relevans)
     W = sum(o.suly for o in oszt)

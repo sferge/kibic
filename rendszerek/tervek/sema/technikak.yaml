@@ -148,32 +148,46 @@
   elfogyaszt: [FELSO, "[M]"]
 
 - technika: LOPASOS_KIMAGASITAS_HOSSZ
-  nev: "Lopásos kimagasítás a hosszú lapokra: előbb a kis lapokat lopjuk, a felső és a hosszú lapok a kiaduzás után"
+  nev: "Lopásos kimagasítás a hosszú lapokra: a rövid kéz kiürítése, a kis lapok lopása, a felső és a hosszú lapok a kiaduzás után"
   # A szerkesztő (2026-11-03, MB 6♦): „Csak annyit KELL lehívni, ami után a szín már
-  # lopható” — a színhiányos kéz rögtön lophat: a kis lapokat lopjuk (a felüllopás csak
-  # nagyon rossz elosztásnál fenyeget: a lopó mögött ülő védő már az első körökben
-  # színhiányos), és a felső lapokat a hosszú lappal együtt a kiaduzás után hívjuk le
-  # (BEGYUJTES: nincs ellopási kockázat). A lopások száma a legegyenletesebb elosztáshoz
-  # kell (a kint lévők fele felfelé, a felső lapjaink nélkül); ha a védők hosszabb fele
-  # ennél hosszabb, a hosszú lap nem magas — nem hívjuk le (kudarc, vesztés nélkül).
+  # lopható” — a felső lapokból annyit hívunk, amennyi a rövid kezet kiüríti, utána a kis
+  # lapokat lopjuk, a felső és a hosszú lapok a kiaduzás után jönnek (BEGYUJTES).
+  # A szerkesztő (2026-12-14, 4U01 #2, 6♦: ♠ÁK7643 / ♠2, a ♥K indulás után):
+  # - elkezdhető, ha a magas lapjaink (MAG) legalább annyian vannak, ahány lapja a rövid
+  #   kéznek van a színben (ÁKxxxx–x, Áxxx–Kx);
+  # - a lopások száma a megfigyeléstől függ: addig lopunk, amíg a védőknél több lap van a
+  #   színben, mint ahány nyerőnk még van benne (3-3: egy lopás és egy biztonsági, 4-2: kettő,
+  #   5-1: három); a 6-0 bukik (már az ászt ellopják);
+  # - a legkevesebb lopás (szerencsés elosztásnál): felkerekítve(kint/2) - MAG; ehhez
+  #   lopások + 1 átmenet kell a hosszú kézbe (a lopásokhoz és a végén a lapokért) — ezt a
+  #   terv és a végrehajtás kezeli (ATM_IGENY / ATM_VAN);
+  # - N: a kimagasítandó lapok száma a tervből jön (a dobások száma - a magas lapokra
+  #   eső dobások): a példányok N = 1..KIS értékkel készülnek.
+  parameter:
+    N: "kezhossz(partner(rovidebb_adus_kez(SZ)), SZ) - hossz(felettunk(SZ, legnagyobb_kint(SZ)))"
   szerepek:
     F: "legnagyobb_kint(SZ)"
     L: "rovidebb_adus_kez(SZ)"
     MK: "partner(L)"
     FELSO: "felettunk(SZ, F)"
-    R: "fele_felfele(kint_db(SZ)) - hossz(FELSO)"
-    KICSI: "kicsik_kezben(MK, SZ, F)"
-    HOZAM: "kezhossz(MK, SZ) - R - hossz(FELSO)"
-    HOSSZU: "elejen(KICSI, HOZAM)"
-  alkalmazhato: ["nem_adu(SZ)", "van(L)", "kezhossz(L, SZ) == 0", "R >= 1", "HOZAM >= 1",
-                 "adu_szabad(L) >= R", "hossz(felettunk_kezben(MK, SZ, F)) == hossz(FELSO)"]
+    MAG: "hossz(FELSO)"
+    RH: "kezhossz(L, SZ)"
+    KIS: "kezhossz(MK, SZ) - MAG"
+    A: "min(adu_szabad(L), KIS - N)"
+    LMIN: "fele_felfele(kint_db(SZ)) - MAG"
+    ATM_IGENY: "max(LMIN, 1) + 1"
+    ATM_VAN: "atmenetek(MK, SZ)"
+    HOSSZU: "elejen(kicsik_kezben(MK, SZ, F), N)"
+  alkalmazhato: ["nem_adu(SZ)", "van(L)", "van(F)", "RH <= MAG", "kint_db(SZ) - MAG >= 1",
+                 "A >= 1", "LMIN <= A"]
   korok:
-    - {ismetles: "R", fajta: lop, hivo: MK, lopo: L}
-    - {ismetles: "hossz(FELSO)", fajta: lehiv, lap: FELSO, begyujtes: igen}
-    - {ismetles: "HOZAM", fajta: lehiv, lap: HOSSZU, csak_ha: siker, begyujtes: igen}
-  siker: "max_vedo_hossz(SZ) <= R + hossz(FELSO)"
+    - {ismetles: "RH", fajta: lehiv, lap: FELSO}
+    - {ismetles: "A", fajta: lop, hivo: MK, lopo: L, amig: kint_tobb}
+    - {ismetles: "MAG", fajta: lehiv, lap: FELSO, begyujtes: igen}
+    - {ismetles: "N", fajta: lehiv, lap: HOSSZU, csak_ha: siker, begyujtes: igen}
+  siker: "max_vedo_hossz(SZ) <= MAG + A and min_vedo_hossz(SZ) >= RH"
   kudarc_koltseg: 0
-  hozam: "HOZAM"
+  hozam: "N"
   hasznal: [FELSO, HOSSZU]
   elfogyaszt: [FELSO, HOSSZU]
 
