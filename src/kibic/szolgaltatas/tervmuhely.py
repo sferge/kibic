@@ -50,7 +50,7 @@ from ..motor import lejatszas as lj
 from ..motor import tervjatszo as tj
 from ..motor.tervellenorzo import vilagok
 from ..motor.tervkonyvelo import Eredmeny, KTerv, Vegrehajto, ertekel_lepcsos, lejatszik, szabad_helyek, tervjeloltek
-from ..motor.tervsema import Allas, technikak_betoltese
+from ..motor.tervsema import Allas, parameter_ertek, technikak_betoltese
 from ..motor.tervszamolo import Korlat
 from .surgetes import jelez as _eletjel
 
@@ -410,7 +410,7 @@ def _egysegek_lista(t: KTerv) -> list:
     """Egységenként: technika, szín, szakasz, a dobás színe; az elemzős színkezelésnél a
     cél (k ütés, legfeljebb m vesztés) is — ebből építjük újra a fájlból."""
     return [[p.sema.azon, p.szin, t.fazis[i] if t.fazis else None, p.szerepek.get("CELSZIN"),
-             p.szerepek.get("k") if p.sema.fajta == "elemzo" else None,
+             p.szerepek.get("k") if p.sema.fajta == "elemzo" else parameter_ertek(p),
              p.szerepek.get("m") if p.sema.fajta == "elemzo" else None]
             for i, p in enumerate(t.lepesek)]
 
@@ -489,7 +489,7 @@ def betolt(kulcs: tuple, h: "Helyzet") -> Rekord | None:
         return None
     if adat.get("felvevo") != h.felvevo or kezek != {u: h.kezek[u] for u in (h.felvevo, h.asztal)}:
         return None
-    pld = {(p.sema.azon, p.szin): p for p in _peldanyok(h, lejatszott)}
+    pld = {(p.sema.azon, p.szin, parameter_ertek(p)): p for p in _peldanyok(h, lejatszott)}
     from ..motor.tervkonyvelo import szinkezeles_peldany
     allas0, _ = _allas(h, lejatszott)
     b1, b2 = kovetkezo_ules(h.felvevo, 1), kovetkezo_ules(h.felvevo, 3)
@@ -521,7 +521,7 @@ def betolt(kulcs: tuple, h: "Helyzet") -> Rekord | None:
             if x[0] == "SZINKEZELES" and len(x) > 5:
                 p = elemzo_egyseg(x[1], x[4], x[5])
             else:
-                p = pld.get((x[0], x[1]))
+                p = pld.get((x[0], x[1], x[4] if len(x) > 4 else None))
             if p is None:
                 return None
             lep.append(p)

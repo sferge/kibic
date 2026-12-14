@@ -39,7 +39,7 @@ import os as _os
 # a mérésekhez: a 2026-11-18-i szabályok ki-be kapcsolhatók (1: be)
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
-            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL",
+            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL", "FELTETELES_LOPAS", "ADU_ATMENET",
                     "LOPHATO_NYERO", "SEMA_LAP_VEDES", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "KVAZI_NAGY_LAP", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB",
                     "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG", "SEMA_MEGORZES", "MAGAS_ADU_ELOBB",
                 "SZINKEZELES_VEDOHIVASRA", "KET_KEZ_VESZTO", "ADU_LEALLAS_FELTETEL", "VEDOHIVAS_ATMENET")}
@@ -1250,6 +1250,37 @@ class Vegrehajto:
             self.naplo.append(f"{len(self.j.lapok) // 4 + 1}. ütés: {s}")
 
     # -- foglalások --
+    def _adu_parok(self):
+        """ADU_ATMENET (a szerkesztő, 2026-12-14, 4U01 #2, 6♦): ha egy élő egység még a
+        hosszabb adus kézben lop (a lopó kéz H, a hívó — a lopáshoz átmenet kell bele — P), a P-be vezető
+        aduátmenetek: P aduit alulról párosítjuk H nála kisebb aduival, alulról.
+        W ♦KJ3 / E ♦AQ1076 52: ♦3–♦2, ♦J–♦5, ♦K–♦6 — három átmenet; a ♦3-as csak akkor
+        üt, ha a védők nagyobb adui elfogytak.
+        Visszaad: (H, P, a párok [(P lapja, H lapja)], a hátralévő lopások) vagy None."""
+        if not SZABALY["ADU_ATMENET"] or not self.adu:
+            return None
+        j = self.j
+        for e in self._aktiv():
+            lop = [k for k in e.p.korok[e.i:] if k.fajta == "lop" and k.hivo and k.lopo]
+            if not lop:
+                continue
+            H, P = lop[0].lopo, lop[0].hivo
+            if H not in (j.felvevo, j.asztal) or P not in (j.felvevo, j.asztal):
+                continue
+            if len(j.szin(H, self.adu)) <= len(j.szin(P, self.adu)):
+                # a rövidebb adus kéz minden adója lopás (BridgeMasters #1): ott nem
+                # cserélhetjük átmenetre
+                continue
+            hh = list(j.szin(H, self.adu))
+            parok = []
+            for p in j.szin(P, self.adu):
+                h = next((x for x in hh if x.rang < p.rang), None)
+                if h is not None:
+                    hh.remove(h)
+                    parok.append((p, h))
+            return H, P, parok, len(lop)
+        return None
+
     def _aktiv(self) -> list[Egyseg]:
         return [e for e in self.egysegek if e.el]
 
@@ -1284,6 +1315,11 @@ class Vegrehajto:
         aktiv = self._aktiv()
         for e in aktiv:
             f |= (e.p.hasznal | e.p.elfogyaszt) & mieink
+        pr = self._adu_parok()
+        if pr is not None:
+            # ADU_ATMENET: a párok lapjai az átmenetekhez kellenek (a partner a páron
+            # kívüli aduját teszi a lopó kéz magas adujára)
+            f |= {l for par in pr[2] for l in par}
 
         def kicsit(kez, sz):
             kicsi = [l for l in self.j.szin(kez, sz) if l not in f]
@@ -1793,6 +1829,13 @@ class Vegrehajto:
                     e.allapot = "kesz"
                     break
                 if k.fajta == "lehiv" and k.lap is not None and k.lap not in mieink:
+                    e.i += 1
+                    continue
+                if k.fajta == "lop" and k.amig == "kint_tobb" and SZABALY["FELTETELES_LOPAS"] \
+                        and len(j.kint(k.szin)) <= sum(1 for l in mieink
+                                                       if l.szin == k.szin and self._nyero(l)):
+                    # FELTETELES_LOPAS: a védők maradék lapjait a nyerőink elviszik — nem lopunk
+                    self._jegyez(f"{e.p.rovid}: nem kell több lopás (kint {len(j.kint(k.szin))} lap)")
                     e.i += 1
                     continue
                 if k.fajta == "kiad" and self._bedobas_folosleges(e, k):
@@ -2766,7 +2809,18 @@ class Vegrehajto:
             hivo_ar = 0 if any(l not in fogl for l in hl) else 3
             rl = j.szin(R, sz)
             nyerok = [l for l in rl if self._nyero(l)]
-            if nyerok and any(l.rang < nyerok[0].rang for l in hl):
+            par = None
+            if sz == adu and nyerok:
+                pr = self._adu_parok()
+                if pr is not None and pr[0] == H and pr[1] == R:
+                    # ADU_ATMENET: a lopáshoz az aduátmenet megy (a külső átmenetek előtt),
+                    # a legkisebb most nyerő partnerlappal, és a hozzá rendelt lappal hívunk
+                    par = next(((p, h) for p, h in pr[2] if p in nyerok), None)
+            if par is not None:
+                w, h = par
+                ki.append(Jelolt(h, ar0 + 0.05, f"átmenet {w} (aduátmenet, a pár: {h})", {R: ("lap", w)}))
+                adu_atmenet = (h, w)
+            elif nyerok and any(l.rang < nyerok[0].rang for l in hl):
                 w = nyerok[0]
                 hivo = [l for l in hl if l.rang < w.rang and l not in fogl] or [l for l in hl if l.rang < w.rang]
                 if sz == adu:
@@ -2815,6 +2869,14 @@ class Vegrehajto:
             tartalek = self._lopas_igeny(H) + (1 if any(
                 e.el and e.p.sema.azon in ("BEDOBAS", "BEDOBAS_IMPASSZ") for e in self.egysegek) else 0)
             ny_h = [l for l in hl if self._nyero(l) and l != adu_atmenet[0]]
+            pr = self._adu_parok()
+            if pr is not None and pr[0] == H and pr[1] == R:
+                # ADU_ATMENET (a szerkesztő, 2026-12-14): magas adut a lopó kézből csak
+                # akkor és annyit, amennyi az aduátmenetek számát nem csökkenti — a
+                # partnernek kell egy páron kívüli adu, amelyet rátehet
+                parban = {l for par in pr[2] for l in par}
+                tartalek_p = [l for l in j.szin(R, adu) if l not in parban]
+                ny_h = [l for l in ny_h if l not in parban] if tartalek_p else []
             if ny_h and len(hl) - 1 - 1 >= tartalek:
                 elso = min((x.ar for x in ki if x.lap.szin == adu), default=ar0)
                 ki.append(Jelolt(ny_h[-1], elso - 0.005,
@@ -3442,6 +3504,11 @@ class Vegrehajto:
         felül — azok úgyis ütnek (BM A-2 #5: ♥QJ98-ból a ♥8-cal lopva Nyugat a ♥10-zel
         felüllopott; a ♥J-vel csak az ász üthetett volna, az pedig amúgy is ütés)."""
         adu_l = sorted(adu_l, key=lambda l: l.rang)
+        pr = self._adu_parok()
+        if pr is not None and pr[0] == self.j.soron():
+            l = self._adu_atmenet_lopo(adu_l, utes, pr)
+            if l is not None:
+                return l
         if len(utes) >= 3 or not SZABALY["MAGAS_LOPAS"]:
             return adu_l[0]
         j = self.j
@@ -3474,6 +3541,30 @@ class Vegrehajto:
             if biztos:
                 return biztos[-1]
         return jo[0] if jo else adu_l[0]
+
+    def _adu_atmenet_lopo(self, adu_l: list[Lap], utes: list, pr) -> Lap | None:
+        """ADU_ATMENET, a lopó adu (a szerkesztő, 2026-12-14): a párokon kívüli aduval
+        lopunk. „Elég nagy” az az adu, amely minden kint lévő adunál nagyobb (nem lopható
+        felül). Ha az elég nagyokból legalább annyi van, ahány lopás még hátravan, a
+        legkisebb elég naggyal; ha nincs elég, előbb a legnagyobb nem elég naggyal — a
+        későbbi lopásnál nagyobb a felüllopás kockázata, a kicsivel mielőbb lopjunk.
+        Ha utánunk már nem jön védő, a legkisebb páron kívüli aduval."""
+        parban = {l for par in pr[2] for l in par}
+        jelolt = [l for l in adu_l if l not in parban]
+        if not jelolt:
+            return None
+        if len(utes) >= 3:
+            return jelolt[0]
+        kint = max((l.rang for l in self.j.kint(self.adu)), default=0)
+        eleg = [l for l in jelolt if l.rang > kint]
+        kevés = [l for l in jelolt if l.rang <= kint]
+        hivott = utes[0][1].szin
+        hatra = [x for x in self._hatra(utes) if not self.j.mi(x) and not self._mutatott_hiany(x, self.adu)]
+        veszely = any(self._mutatott_hiany(x, hivott) for x in hatra) or \
+            max((self._ures_esely(x, hivott) for x in hatra), default=0.0) >= FELULLOPAS_KUSZOB
+        if eleg and (veszely or len(eleg) >= pr[3] or not kevés):
+            return eleg[0]
+        return kevés[-1] if kevés else None
 
     def _ures_esely(self, v: str, sz: str) -> float:
         """Annak esélye, hogy a `v` védő most üres a `sz` színben. A lépéskérésnél a licit

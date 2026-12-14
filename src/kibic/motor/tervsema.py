@@ -372,6 +372,15 @@ def _vetkozteto(a: Allas, sz: str) -> dict | None:
     return None
 
 
+def _atmenetek(a: Allas, k: str | None, sz: str) -> int:
+    if not k or k not in a.kezek:
+        return 0
+    from .tervkonyvelo import atmenet_szam
+    F, A = a.felvevo, a.asztal
+    ax, ay = atmenet_szam(a.kezek, F, A, list(a.kint), sz)
+    return ax if k == F else ay
+
+
 def fogalmak(allas: Allas) -> dict:
     """A látott lapokból számolt fogalmak (a szerepek és az alkalmazhatóság nyelve)."""
     a = allas
@@ -848,6 +857,8 @@ def fogalmak(allas: Allas) -> dict:
         "hossz": lambda x: len(x) if x is not None else 0,
         "kezhossz": lambda k, sz: len(a.szin(k, sz)) if k else 0,
         "adu_kezben": lambda k: len(a.szin(k, a.adu)) if (k and a.adu) else 0,
+        # a kéz átmenetei a színen kívül (durva becslés, lásd tervkonyvelo.atmenet_szam)
+        "atmenetek": lambda k, sz: _atmenetek(a, k, sz),
         # a kéz lopásra használható aduja: ha a folyó ütés aduhívás, és a kéz még nem
         # tett, egy aduja a követésre megy (BM A-2 #3: ♥9 indul, az asztal ♥432-jéből
         # egy már nem lop)
@@ -922,6 +933,10 @@ class TechnikaSema:
     # a terv előzetes esélyében (a végrehajtásban a `siker` marad) — pl. a kvázi nagy lap
     # csak akkor üt, ha a védők hívják a színt, és a nagy lap helyét eltaláljuk
     elozetes: float | None = None
+    # PARAMETERES_SEMA (a szerkesztő, 2026-12-14, 4U01 #2): a séma egy paramétere a tervből jön
+    # (pl. N: a kimagasítandó lapok száma) — a példányok 1..max értékkel készülnek; a max
+    # kifejezés a fogalmak nyelvén (a szerepek előtt számoljuk)
+    parameter: dict = field(default_factory=dict)
 
 
 ELOZETES = __import__("os").getenv("KIBIC_K_ELOZETES", "1") != "0"
@@ -961,7 +976,8 @@ def technikak_betoltese(konyvtar: Path = SEMA_KONYVTAR) -> dict[str, TechnikaSem
                                 d.get("elfogyaszt") or [], d.get("fajta", "kotta"),
                                 d.get("celok") or {}, d.get("felismeres") or [],
                                 d.get("hozzatetel"), d.get("rovid"), d.get("megtart") or [],
-                                None if d.get("elozetes") is None or not ELOZETES else float(d["elozetes"]))
+                                None if d.get("elozetes") is None or not ELOZETES else float(d["elozetes"]),
+                                d.get("parameter") or {})
     return ki
 
 
@@ -1019,6 +1035,10 @@ class Kor:
     # (az egység létrehozásakor a hosszú kéz hossza: `ag_n`)
     fole: "Lap | None" = None
     ag_n: int | None = None
+    # FELTETELES_LOPAS (a szerkesztő, 2026-12-14): „kint_tobb” — a lopás köre csak akkor fut,
+    # ha a védőknél a színben több lap maradt, mint ahány nyerőnk még van benne (a
+    # megfigyelés dönti el, hány lopás kell: 3-3-nál egy és egy biztonsági, 4-2-nél kettő)
+    amig: str | None = None
 
 
 @dataclass
@@ -1069,6 +1089,9 @@ class Peldany:
                    ([f"kényszer: {''.join('♠♥♦♣'['SHDC'.index(x)] for x in k)}"] if k else [])
             if resz:
                 r += f" ({'; '.join(resz)})"
+        if self.sema.parameter:
+            (pn, _), = self.sema.parameter.items()
+            r = r[:-1] + f", {pn}={self.szerepek.get(pn)})" if r.endswith(")") else r + f" ({pn}={self.szerepek.get(pn)})"
         cel = self.szerepek.get("CELSZIN")
         if cel:
             r = r.replace("(dobás)", f"(dobás: {'♠♥♦♣'['SHDC'.index(cel)]})")
@@ -1086,6 +1109,29 @@ def _lapok(ertek) -> list[Lap]:
     return [l for l in ertek if isinstance(l, Lap)]
 
 
+def _parameteres(sema: TechnikaSema, fog: dict):
+    """A színek, és a paraméteres sémánál a paraméter értékei (1..max): (szín, környezet)."""
+    for sz in SZINEK:
+        if not sema.parameter:
+            yield sz, dict(fog, SZ=sz)
+            continue
+        (nev, kif), = sema.parameter.items()
+        try:
+            felso = int(kifejezes(str(kif), dict(fog, SZ=sz)))
+        except (TypeError, AttributeError, ValueError):
+            continue
+        for n in range(1, felso + 1):
+            yield sz, dict(fog, SZ=sz, **{nev: n})
+
+
+def parameter_ertek(p: "Peldany"):
+    """A paraméteres séma példányának paramétere (más sémánál None)."""
+    if not getattr(p.sema, "parameter", None):
+        return None
+    (nev, _), = p.sema.parameter.items()
+    return p.szerepek.get(nev)
+
+
 def peldanyok(allas: Allas, technikak: dict[str, TechnikaSema]) -> list[Peldany]:
     """Minden technika minden színre, ahol az alkalmazhatósága igaz."""
     fog = fogalmak(allas)
@@ -1093,8 +1139,7 @@ def peldanyok(allas: Allas, technikak: dict[str, TechnikaSema]) -> list[Peldany]
     for sema in technikak.values():
         if sema.fajta != "kotta":
             continue                           # az elemzős technikák példányait a tervező állítja
-        for sz in SZINEK:
-            kor = dict(fog, SZ=sz)
+        for sz, kor in _parameteres(sema, fog):
             try:
                 for nev, kif in sema.szerepek.items():
                     kor[nev] = kifejezes(kif, kor)
@@ -1127,14 +1172,15 @@ def peldanyok(allas: Allas, technikak: dict[str, TechnikaSema]) -> list[Peldany]
                                          ag_lap=kifejezes(k.get("ag_lap"), kor) if k.get("ag_lap") else None,
                                          fole=(_lapok(kifejezes(k.get("fole"), kor)) or [None])[0]
                                          if k.get("fole") else None,
-                                         ag_n=int(kifejezes(str(k.get("ag_n")), kor)) if k.get("ag_n") else None))
+                                         ag_n=int(kifejezes(str(k.get("ag_n")), kor)) if k.get("ag_n") else None,
+                                         amig=k.get("amig")))
                 hasznal = {l for x in sema.hasznal for l in _lapok(kifejezes(x, kor))}
                 elfogy = {l for x in sema.elfogyaszt for l in _lapok(kifejezes(x, kor))}
             except KifejezesHiba:
                 raise
             except (TypeError, AttributeError):
                 continue                       # a szerep nem értelmezhető ebben a színben
-            szerepek = {n: kor[n] for n in sema.szerepek}
+            szerepek = {n: kor[n] for n in (*sema.parameter, *sema.szerepek)}
             relevans = {l for v in szerepek.values() for l in _lapok(v if isinstance(v, list) else [v])
                         if l in allas.kint}
             hozam = int(kifejezes(str(sema.hozam), kor))
@@ -1173,8 +1219,7 @@ def hozzatetelek(allas: Allas, technikak: dict[str, TechnikaSema]) -> list[Hozza
     for sema in technikak.values():
         if sema.fajta != "hozzatevesi":
             continue
-        for sz in SZINEK:
-            kor = dict(fog, SZ=sz)
+        for sz, kor in _parameteres(sema, fog):
             try:
                 for nev, kif in sema.szerepek.items():
                     kor[nev] = kifejezes(kif, kor)
