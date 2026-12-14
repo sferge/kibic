@@ -27,17 +27,23 @@ class _J:
         return best
 
 
-def test_feltetel():
+def test_lehetetlen():
     v = NS(egysegek=[_e("EJTES", False, "kudarc")])
-    assert kudarc._ok(v, _J([]), 10, "S") == "feltétel: EJTES"
+    assert kudarc._ok(v, _J([]), 10, "S", [], dd_max=9) == "lehetetlen: a DD szerint sem teljesíthető"
 
 
-def test_ellopas_es_adukihivas():
+def test_egyseg_kudarc_a_naplobol():
+    v = NS(egysegek=[_e("EJTES", False, "kudarc")])
+    assert kudarc._ok(v, _J([]), 10, "S", ["5. ütés: EJTES: nem sikerült (DQ nem ütött)"], 10) \
+        == "egység kudarc: EJTES — a védők lapjai (nem ütött)"
+    assert kudarc._ok(v, _J([]), 10, "S", ["10. ütés: EJTES: nem játszható (nincs átmenet)"], 10) \
+        == "egység kudarc: EJTES — nincs átmenet"
+
+
+def test_elakadt():
     lop = _J([("N", "HA"), ("E", "S2"), ("S", "H3"), ("W", "H4")])            # Kelet ellopja a ♥Á-t
     v = NS(egysegek=[_e("LOPAS_ROVID_KIADASSAL", True, "var", lop=True)])
-    assert kudarc._ok(v, lop, 10, "S") == "elakadt: LOPAS_ROVID_KIADASSAL — ellopták"
-    aduk = _J([("E", "S2"), ("S", "S3"), ("W", "S4"), ("N", "S5")])           # Kelet adut hív
-    assert kudarc._ok(v, aduk, 10, "S") == "elakadt: LOPAS_ROVID_KIADASSAL — adukihívás"
+    assert kudarc._ok(v, lop, 10, "S") == "elakadt: LOPAS_ROVID_KIADASSAL (a védők közben lopták)"
 
 
 def test_keves():
