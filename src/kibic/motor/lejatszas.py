@@ -2006,7 +2006,10 @@ def _dontes(allas: JatekAllas, jelzesek=None, stat: dict[Lap, LapStat] | None = 
 
     # FELVEVŐ (vagy az asztal): a DD legjobbja, azonos értékből a legkisebb
     if not allas.vedo:
-        lap = max(jo, key=lambda l: (utes_kulcs(l), -l.rang))
+        # (azonos érték — kerekítve, mert az összegzés sorrendje a halmazé — és rang: a
+        # színsorrend dönt, nem a halmaz sorrendje — a mérésben
+        # a ♣4 / ♠4 a hash-sorrend szerint váltakozott, 6B01 #1, 4T01 #1)
+        lap = max(jo, key=lambda l: (round(utes_kulcs(l), 6), -l.rang, -"SHDC".index(l.szin)))
         return Dontes(lap, "a legtöbb ütést hozó lap", helyzet="FELVEVO", jo=jo)
 
     akt = allas.aktualis
