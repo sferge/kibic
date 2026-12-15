@@ -219,6 +219,49 @@
   hasznal: [NYERO]
   elfogyaszt: [NYERO]
 
+- technika: LOPAS_ROVID_ELELOPASSAL
+  nev: "Lopás a rövid adus kézben elé-lopással: egy adukör, kontroll a védők átmeneti színében, a vesztő a védő elé-lopására megy, a második adukör után a rövid kéz lop"
+  rovid: "lopás a rövid kézben (elé-lopással)"
+  # A szerkesztő (2026-12-15, 4T01 #1, 4♠: ♠AKQ72 ♥AK64 ♦Q73 ♣4 / ♠543 ♥87 ♦A6542 ♣765):
+  # - a teljes kiaduzás elfogyasztaná a rövid kéz aduit, ezért csak egy adukör a lopás
+  #   előtt; a lopásra maradó adu nem elég nagy (a kint lévő nagyobb adu felüllophatná);
+  # - ezért „hagyjuk lopni” azt a védőt, akinél a nagyobb adu van: a hosszú kéz a tervezett
+  #   vesztőjét hívja (a 3. kőr), a védő elé-lop (vesztőcsere: egy aduja, amely amúgy is
+  #   üthetett volna), a rövid kéz vesztőt dob; a második adukör után a 4. kőrt a rövid kéz
+  #   lopja;
+  # - az elé-lopás előtt kontrollt szerzünk abban a színben, amelyben a védők átmehetnének
+  #   egymáshoz (♣4: utána a kéz lopja; ♣Kx a ♣DBx ellen: addig treff, amíg az ász ki nem
+  #   jön) — különben a második elé-lopás bukást jelentene; és az elé-lopás után a védők
+  #   hívására azonnal ütünk, bármelyik kezünkkel (AZONNAL_UT);
+  # - két adukör után a kontrollszerzés már késő: a védők adut hívnának (nyerőcsere).
+  szerepek:
+    L: "rovid_adu_lopo(SZ)"
+    H: "partner(L)"
+    F: "legnagyobb_kint(SZ)"
+    NYERO: "felettunk(SZ, F)"
+    N: "kezhossz(L, SZ)"
+    ADU: "adu()"
+    FA: "legnagyobb_kint(ADU)"
+    ADUNY: "felettunk_kezben(H, ADU, FA)"
+    K: "kontroll_hiany(SZ, ADU)"
+    KDB: "ha(van(K), 2, 0)"
+  alkalmazhato: ["nem_adu(SZ)", "van(ADU)", "van(L)", "van(FA)", "hossz(NYERO) >= N",
+                 "kezhossz(H, SZ) - hossz(NYERO) >= 2", "adu_kezben(L) >= 3",
+                 "fele_felfele(kint_db(ADU)) >= adu_kezben(L)",
+                 "hossz(felettunk_kezben(L, ADU, FA)) == 0", "hossz(ADUNY) >= 2"]
+  korok:
+    - {ismetles: 1, fajta: lehiv, lap: "elejen(ADUNY, 1)"}
+    - {ismetles: "KDB", fajta: kiad, szin: K, amig: nincs_kontroll}
+    - {ismetles: "hossz(NYERO)", fajta: lehiv, lap: NYERO}
+    - {ismetles: 1, fajta: kiad, szin: SZ, hivo: H}
+    - {ismetles: 1, fajta: lehiv, lap: "elejen(kihagy(ADUNY, 1), 1)"}
+    - {ismetles: 1, fajta: lop, hivo: H, lopo: L}
+  siker: "max_vedo_hossz(ADU) <= 3"
+  kudarc_koltseg: 0
+  hozam: 1
+  hasznal: [NYERO, ADUNY]
+  elfogyaszt: [NYERO]
+
 - technika: KERESZTLOPAS
   nev: "Keresztlopás: mindkét kéz lop — A az SZ színt, B az Y színt, felváltva"
   # A szerkesztő (2026-12-07, a 46–56. tábla): az ♦Á kiütése után Dél (♠KD ♥B1093, kárója

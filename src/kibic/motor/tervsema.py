@@ -372,6 +372,19 @@ def _vetkozteto(a: Allas, sz: str) -> dict | None:
     return None
 
 
+def _kontroll_hiany(a: Allas, sz: str, adu: str | None) -> str | None:
+    for x in SZINEK:
+        if x in (sz, adu) or not a.kint_szin(x):
+            continue
+        felso = max(l.rang for l in a.kint_szin(x))
+        if any(l.rang > felso for k in a.kezek for l in a.szin(k, x)):
+            continue
+        if adu and any(not a.szin(k, x) and a.szin(k, adu) for k in a.kezek):
+            continue
+        return x
+    return None
+
+
 def _atmenetek(a: Allas, k: str | None, sz: str) -> int:
     if not k or k not in a.kezek:
         return 0
@@ -835,6 +848,10 @@ def fogalmak(allas: Allas) -> dict:
         "kereszt_szin": lambda sz: _kereszt(sz)[1],
         "kint_db": lambda sz: len(a.kint_szin(sz)) if sz else 0,
         "adu": lambda: a.adu,
+        # LOPAS_ROVID_ELELOPASSAL (a szerkesztő, 2026-12-15): az első mellékszín (nem SZ és
+        # nem adu), amelyben nincs kontrollunk — sem a legnagyobb kint lévő lap fölötti
+        # lapunk, sem adus kezünk, amely üres a színben —, vagy None
+        "kontroll_hiany": lambda sz, adu: _kontroll_hiany(a, sz, adu),
         "min_adu": lambda: min(len(a.szin(k, a.adu)) for k in a.kezek) if a.adu else 0,
         "fele_felfele": lambda n: -(-n // 2),
         # a kéz lapjai a színben F alatt, felülről
@@ -1081,7 +1098,7 @@ class Peldany:
              "KVAZI_NAGY_LAP": "kvázi nagy lap",
              "LOPAS_ROVID_KIADASSAL": "lopás a rövid kézben (kiadás után)",
              "LOPAS_ROVID_KIENGEDESSEL": "lopás a rövid kézben (kiengedéssel, a felső lap a végén)",
-             "BEDOBAS": "bedobás", "BEDOBAS_IMPASSZ": "impassz bedobással", "ASZTALFORDITAS": "asztalfordítás (lopás a hosszú adus kézben)"}.get(self.sema.azon, self.sema.azon)
+             "BEDOBAS": "bedobás", "BEDOBAS_IMPASSZ": "impassz bedobással", "ASZTALFORDITAS": "asztalfordítás (lopás a hosszú adus kézben)"}.get(self.sema.azon, self.sema.rovid or self.sema.azon)
         if self.sema.azon in ("BEDOBAS", "BEDOBAS_IMPASSZ"):
             el = sorted({l.szin for l in self.szerepek.get("ELIM", [])}, key="SHDC".index)
             k = self.szerepek.get("K", [])
