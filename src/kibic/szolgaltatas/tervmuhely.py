@@ -2489,8 +2489,10 @@ def _step_valasz(keres: dict, dd_zar, tartalek_fv, t0: float) -> dict:
     return ki
 
 
-# A szándékos kiadás sémái: a kiadás maga a terv (bedobás, beszorítás után kényszerhívás)
-SZANDEKOS_KIADAS = ("BEDOBAS", "BESZORITAS", "VETKOZTETO")
+# A szándékos kiadás sémái: a kiadás maga a terv (bedobás, beszorítás után kényszerhívás;
+# az elé-lopásnál a kontrollszerzés és a vesztő hívása — 4T01 #1, 2026-12-15: a ♣4 előtti
+# felülvizsgálat a félig lejátszott elé-lopást egy sima lopásra cserélte, és bukott)
+SZANDEKOS_KIADAS = ("BEDOBAS", "BESZORITAS", "VETKOZTETO", "LOPAS_ROVID_ELELOPASSAL")
 
 
 def _szandekos_kiadas(v) -> bool:

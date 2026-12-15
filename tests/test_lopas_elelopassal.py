@@ -64,3 +64,14 @@ def test_tiz_utes_a_dd_vedok_ellen(parti):
             szoveg = " | ".join(naplo)
             assert szoveg.index("kiengedés (D") < szoveg.index("lehiv HK"), szoveg
     assert nevek and all(jo), nevek
+
+
+def test_a_kontrollszerzo_kiadas_szandekos():
+    """4T01 #1 (a 2026-12-15-i mérés): a ♣4 (kontrollszerzés) előtti felülvizsgálat a
+    félig lejátszott elé-lopást sima lopásra cserélte — a séma kiadása szándékos."""
+    from types import SimpleNamespace
+    from kibic.szolgaltatas import tervmuhely as tm
+    p = next(p for p in peldanyok(_allas(*SAJAT), technikak_betoltese())
+             if p.sema.azon == "LOPAS_ROVID_ELELOPASSAL")
+    kiad = next(k for k in p.korok if k.fajta == "kiad")
+    assert tm._szandekos_kiadas(SimpleNamespace(folyo=(SimpleNamespace(p=p), kiad, 4)))
