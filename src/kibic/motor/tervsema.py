@@ -588,30 +588,42 @@ def fogalmak(allas: Allas) -> dict:
         return legjobb
 
     def _vk(sz):
-        """VESZTOCSERES_KIMAGASITAS (a szerkesztő, 2026-12-03, a 30./36. parti 3♥): a
-        nem adu `sz` színből üres, adus kezünk (H) vesztőt dob, a partner (P) lapja a
-        kint lévő k (1–2) felső lap kiesése után magas lesz. Vissza: (H, P, k, M, KIK,
-        MAGAS, KISERO) vagy None. KIK: P kikergető lapjai (saját hívás, k db), MAGAS: P
-        lapjai, amelyek a k felső lap után minden kint lévő fölött vannak, KISERO: P k
-        legkisebb lapja (a védői hívásokra ezek mennek, M megmarad)."""
+        """VESZTOCSERES_KIMAGASITAS (a szerkesztő, 2026-12-03, a 30./36. parti 3♥;
+        általánosítva 2026-12-15, 4E01 #12): kikergetéses kimagasítás vesztőcserével.
+        A két kéz lapjai együtt, csökkenő sorrendben: c1, c2, … k a legkisebb szám (1–3),
+        amelyre c(k+1) fölött pontosan k kint lévő lap van; az első k lapunk a kikergető
+        (bármelyik kézben lehet), c(k+1) és a kint lévő legnagyobb alatta lévő lap fölötti
+        többi lapunk magas lesz. c1 nem lehet nyerő. A dobó kéz (H, adus) lapjai a színben
+        mind kikergetők (a ♥K szingli a ♥10 9 8 3 2 mellett, kint ♥Á D B 7 6 5 4): ezeket
+        hívjuk először, utána H üres, és a partner (P) kikergetőire valódi vesztőt dob
+        (vesztőre vesztő) — ahány ilyen kör van, annyi vesztő kell. Hosszú lapok: P kis
+        lapjai, amelyek a kikergető és a magas körök után maradnak (H kikergetőire P a
+        legkisebbjeit teszi). Vissza: (H, P, k, M, KIK, MAGAS, KISERO, HOSSZU) vagy None."""
         from .tervfogas import dobas_koltseg
         if not a.adu or sz == a.adu:
             return None
-        kint = a.kint_szin(sz)
-        if not kint:
+        kint = sorted(a.kint_szin(sz), key=lambda l: -l.rang)
+        mi = sorted(a.mi_szin(sz), key=lambda l: -l.rang)
+        if not kint or not mi or mi[0].rang > kint[0].rang:
             return None
+        k = next((kk for kk in range(1, min(3, len(mi) - 1) + 1)
+                  if sum(1 for l in kint if l.rang > mi[kk].rang) == kk), None)
+        if k is None:
+            return None
+        kik = mi[:k]
+        masik = [l for l in kint if l.rang < mi[k].rang]
+        hatar = masik[0].rang if masik else 0
         for H in a.kezek:
             P = next(u for u in a.kezek if u != H)
-            if a.szin(H, sz) or not a.szin(H, a.adu) or not a.szin(P, sz):
+            hs = a.szin(H, sz)
+            if not a.szin(H, a.adu) or any(l not in kik for l in hs):
                 continue
-            ps = a.szin(P, sz)
-            M = ps[0]
-            k = sum(1 for l in kint if l.rang > M.rang)
-            if not 1 <= k <= 2 or len(ps) < k + 1:
+            ps = sorted(a.szin(P, sz), key=lambda l: -l.rang)
+            magas = [l for l in ps if l.rang > hatar and l not in kik]
+            if not magas:
                 continue
-            masik = [l for l in kint if l.rang < M.rang]
-            hatar = masik[0].rang if masik else 0
-            magas = [l for l in ps if l.rang > hatar]          # a k felső lap után magasak
+            kis = [l for l in ps if l not in kik and l not in magas]
+            hosszu = kis[:len(kis) - len(hs)]
             # valódi vesztő H-ban: nem adu, nem nyerő, az eldobása nem csökkenti a színét
             veszto = 0
             for l in a.kezek[H]:
@@ -619,9 +631,9 @@ def fogalmak(allas: Allas) -> dict:
                     continue
                 if dobas_koltseg(a.szin(H, l.szin), a.szin(P, l.szin), a.kint_szin(l.szin), l) <= 1e-9:
                     veszto += 1
-            if veszto < 1:
+            if veszto < max(1, k - len(hs)):
                 continue
-            return H, P, k, M, magas[:k], magas[k:], ps[-k:]
+            return H, P, k, magas[0], kik, magas, ps[-k:], hosszu
         return None
 
     def kiseroje(kez, sz, v):
@@ -754,6 +766,10 @@ def fogalmak(allas: Allas) -> dict:
         v = _vk(sz)
         return list(v[5]) if v else []
 
+    def vk_hosszu(sz):
+        v = _vk(sz)
+        return list(v[7]) if v else []
+
     def vesztore_adu_kez(sz):
         """VESZTORE_ADU (a szerkesztő, 2026-12-02, a 30. parti 3♥): a védő `sz`-t hív, és
         a még nem tett kezünk (H) ebből a színből üres, adus. Lopás helyett vesztőt dob, ha
@@ -807,7 +823,7 @@ def fogalmak(allas: Allas) -> dict:
         "dh_kez": dh_kez, "dh_dobohely": dh_dobohely, "dh_kiserok": dh_kiserok,
         "kvn_kez": kvn_kez, "kvn_lap": kvn_lap, "kvn_kisero": kvn_kisero,
         "vk_kez": vk_kez, "vk_szam": vk_szam, "vk_dobohely": vk_dobohely, "vk_kiserok": vk_kiserok,
-        "vk_kikergeto": vk_kikergeto, "vk_magas": vk_magas,
+        "vk_kikergeto": vk_kikergeto, "vk_magas": vk_magas, "vk_hosszu": vk_hosszu,
         "figura": lambda l: l is not None and l.rang >= 11,
         "szin_kezben": lambda kez, sz: a.szin(kez, sz) if (kez and sz) else [],
         "kint_kozvetlen_alatta": kint_kozvetlen_alatta,
@@ -954,6 +970,9 @@ class TechnikaSema:
     # (pl. N: a kimagasítandó lapok száma) — a példányok 1..max értékkel készülnek; a max
     # kifejezés a fogalmak nyelvén (a szerepek előtt számoljuk)
     parameter: dict = field(default_factory=dict)
+    # a paraméter legkisebb értéke (alapból 1; a kikergetéses kimagasításnál 0: a hosszú
+    # lapok nélküli változat is jelölt)
+    parameter_tol: int = 1
 
 
 ELOZETES = __import__("os").getenv("KIBIC_K_ELOZETES", "1") != "0"
@@ -994,7 +1013,7 @@ def technikak_betoltese(konyvtar: Path = SEMA_KONYVTAR) -> dict[str, TechnikaSem
                                 d.get("celok") or {}, d.get("felismeres") or [],
                                 d.get("hozzatetel"), d.get("rovid"), d.get("megtart") or [],
                                 None if d.get("elozetes") is None or not ELOZETES else float(d["elozetes"]),
-                                d.get("parameter") or {})
+                                d.get("parameter") or {}, int(d.get("parameter_tol", 1)))
     return ki
 
 
@@ -1137,7 +1156,7 @@ def _parameteres(sema: TechnikaSema, fog: dict):
             felso = int(kifejezes(str(kif), dict(fog, SZ=sz)))
         except (TypeError, AttributeError, ValueError):
             continue
-        for n in range(1, felso + 1):
+        for n in range(getattr(sema, "parameter_tol", 1), felso + 1):
             yield sz, dict(fog, SZ=sz, **{nev: n})
 
 

@@ -39,7 +39,7 @@ import os as _os
 # a mérésekhez: a 2026-11-18-i szabályok ki-be kapcsolhatók (1: be)
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
-            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL", "FELTETELES_LOPAS", "ADU_ATMENET", "ELELOPAS_KONTROLL", "AZONNAL_UT",
+            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL", "FELTETELES_LOPAS", "ADU_ATMENET", "ELELOPAS_KONTROLL", "AZONNAL_UT", "BEGYUJTES_HALASZTAS", "KIKERGETO_NYERT", "MAGAS_ADU_CSAK_NYERO",
                     "LOPHATO_NYERO", "SEMA_LAP_VEDES", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "KVAZI_NAGY_LAP", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB",
                     "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG", "SEMA_MEGORZES", "MAGAS_ADU_ELOBB",
                 "SZINKEZELES_VEDOHIVASRA", "KET_KEZ_VESZTO", "ADU_LEALLAS_FELTETEL", "VEDOHIVAS_ATMENET")}
@@ -1759,7 +1759,30 @@ class Vegrehajto:
     def _elotte_aktiv(self) -> bool:
         """Van-e még élő, kiaduzás előtti egység (a szakaszos tervben)."""
         return self.szakaszos and any(e.el and e.fazis == "E" and e.kor() is not None
-                                      for e in self.egysegek)
+                                      and not self._halasztott(e.kor()) for e in self.egysegek)
+
+    def _halasztott(self, k: Kor) -> bool:
+        """BEGYUJTES_HALASZTAS (a szerkesztő, 2026-12-15, 4E01 #12): a kiaduzás előtti
+        egység `begyujtes` köre (biztos nyerők lehívása) a kiaduzás utánra marad, amíg
+        kint adu van — a kikergetés a kiaduzás előtt, a magas lapok utána (különben
+        ellopják). Ha adukör nem mehet, a kör a kiaduzás utáni sorban jön."""
+        return SZABALY["BEGYUJTES_HALASZTAS"] and k.begyujtes and bool(self._kint_adu())
+
+    def _kikergeto_nyert(self, e: Egyseg, k: Kor) -> bool:
+        """KIKERGETO_NYERT (a szerkesztő, 2026-12-15, 4E01 #12): a kikergetéses
+        kimagasításban a védők nem ütötték a kikergetőnket (a ♥K-ra kicsi): a kör a
+        miénk, de a kint lévő felső lap megmaradt — a következő magas lapunk lesz a
+        kikergető (a hozam ugyanannyi: a kikergető ütött, a sor végén egy lap kevesebb).
+        Igaz, ha a lement kikergetők közül több ütött, mint ahány magas körünk eddig
+        kikergetőként lement."""
+        if not SZABALY["KIKERGETO_NYERT"] or e.p.sema.azon != "VESZTOCSERES_KIMAGASITAS":
+            return False
+        mieink = self.j.kezek[self.j.felvevo] | self.j.kezek[self.j.asztal]
+        kik = [kk.lap for kk in e.p.korok[:e.i] if not kk.csak_ha_siker and kk.lap is not None
+               and kk.lap not in mieink]
+        csere = [kk.lap for kk in e.p.korok[:e.i] if kk.csak_ha_siker and kk.lap is not None
+                 and kk.lap not in mieink and not self._utott(kk.lap)]
+        return sum(1 for l in kik if self._utott(l)) > len(csere)
 
     def _egyseg_sor(self, csak: str | None = None) -> list:
         """Az egységek sora; ha az első élő elemzős egység a mostani hívást egy másik
@@ -1794,6 +1817,8 @@ class Vegrehajto:
                 continue
             while e.el:
                 k = e.kor()
+                if csak == "E" and k is not None and self._halasztott(k):
+                    break                        # BEGYUJTES_HALASZTAS: a kiaduzás után
                 if k is not None and k.fajta == "elemzo":
                     ei = self.egysegek.index(e)
                     pol = self._politika(ei)
@@ -1874,6 +1899,10 @@ class Vegrehajto:
                 if k.csak_ha_siker and k.lap is not None and e.p.sema.azon in VARO_SEMAK \
                         and not self._nyero(k.lap):
                     break                        # a dobóhely még nem magas: az egység vár
+                if k.csak_ha_siker and k.lap is not None and not self._nyero(k.lap) \
+                        and self._kikergeto_nyert(e, k):
+                    self._jegyez(f"{e.p.rovid}: a kikergető ütött — {k.lap} a következő kikergető")
+                    return e, k
                 if k.csak_ha_siker and k.lap is not None:
                     if not self._nyero(k.lap):
                         e.allapot = "kudarc"
@@ -2090,6 +2119,11 @@ class Vegrehajto:
             return []
         e, k = kk
         if e.p.szin == adu or k.szin == adu or not (k.fajta == "lehiv" or k.begyujtes or k.csak_ha_siker):
+            return []
+        if SZABALY["MAGAS_ADU_CSAK_NYERO"] and k.fajta == "lehiv" and k.lap is not None \
+                and not (k.begyujtes or k.csak_ha_siker) and not self._nyero(k.lap):
+            # (a szerkesztő, 2026-12-15, 4E01 #12) a vesztő hívása (kikergető: a ♥K az Á
+            # ellen) nem nyerő lehívása: a szabály nem érvényes rá
             return []
         # a lopásos egységek maguk ütemezik az adukat (asztalfordítás, keresztlopás: BM A-6
         # #2, BM A-2 #1 — a magas adu ott a terv adott pontján jön)

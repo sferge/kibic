@@ -816,20 +816,43 @@
   # marad magas lapja (♦B10 a ♦D ellen: a B kikergeti a D-t, a 10 magas). A ♦B8 ehhez
   # kevés (a D után a 8 fölött még kint a 10 és a 9). A kiadott ütésekre H valódi
   # vesztőt dob (vesztőre vesztő): a vesztők száma nem nő, a magas lapok hozama tiszta.
+  # (a szerkesztő, 2026-12-15, 4E01 #12, 4♠: ♥K szingli a ♥10 9 8 3 2 mellett, kint ♥Á D B
+  # 7 6 5 4) Általánosítás: a két kéz lapjai együtt, csökkenő sorrendben c1, c2, …; k a
+  # legkisebb szám (legfeljebb 3), amelyre c(k+1) fölött pontosan k kint lévő lap van — az
+  # első k lapunk a kikergető (a ♥K-t az Á, a 10-et a B, a 9-et a D üti), a ♥8 magas. A
+  # dobó kéz (H) saját lapjai is lehetnek kikergetők: ezeket hívjuk először (az első kőrt
+  # kézből), utána H üres. H-nak annyi valódi vesztő kell, ahány kikergető kört üresen tölt
+  # (itt 2 kis káró); P-be annyi átmenet, ahány kikergetőt P hív, és még egy a magas
+  # lapokhoz (itt 2 + 1: ♦Á, ♦K, ♣Á). Hosszú lapok (N = 0..): P kis lapjai a kikergető és
+  # a magas körök után; akkor ütnek, ha a védők hosszabbik lapja is elfogy (4-3: a ♥3).
+  # A sorrend (a fa közös törzse: az első ütés aduval, utána a ♥K): a kikergetők a
+  # kiaduzás előtt mehetnek, a magas és a hosszú lapok a kiaduzás után (begyujtes,
+  # BEGYUJTES_HALASZTAS). Ha a védők nem ütik a kikergetőt (a ♥K-ra kicsi), a következő
+  # magas lap lesz a kikergető (KIKERGETO_NYERT).
+  # Az átmenetfeltétel egyelőre csak akkor él, ha H-nak is van kikergetője (KH >= 1); a
+  # régi (üres H-s) esetben nem — a 30./36. parti tesztállásában P-nek egy átmenete van.
+  parameter:
+    N: "hossz(vk_hosszu(SZ))"
+  parameter_tol: 0
   szerepek:
     H: "vk_kez(SZ)"
     K: "vk_szam(SZ)"
     KIK: "vk_kikergeto(SZ)"
     MAGAS: "vk_magas(SZ)"
-  alkalmazhato: ["nem_adu(SZ)", "van(H)", "hossz(KIK) == K", "hossz(MAGAS) >= 1"]
+    HOSSZU: "elejen(vk_hosszu(SZ), N)"
+    KH: "hossz(szin_kezben(H, SZ))"
+    ATM_IGENY: "K - KH + 1"
+    ATM_VAN: "atmenetek(partner(H), SZ)"
+  alkalmazhato: ["nem_adu(SZ)", "van(H)", "hossz(KIK) == K", "hossz(MAGAS) >= 1", "KH == 0 or ATM_VAN >= ATM_IGENY"]
   korok:
     - {ismetles: "K", fajta: lehiv, lap: KIK}
-    - {ismetles: "hossz(MAGAS)", fajta: lehiv, lap: MAGAS, csak_ha: siker}
-  siker: "True"
+    - {ismetles: "hossz(MAGAS)", fajta: lehiv, lap: MAGAS, csak_ha: siker, begyujtes: igen}
+    - {ismetles: "N", fajta: lehiv, lap: HOSSZU, csak_ha: siker, begyujtes: igen}
+  siker: "N == 0 or max_vedo_hossz(SZ) <= K + hossz(MAGAS)"
   kudarc_koltseg: 0
-  hozam: "hossz(MAGAS)"
-  hasznal: [KIK, MAGAS]
-  elfogyaszt: [KIK, MAGAS]
+  hozam: "hossz(MAGAS) + N"
+  hasznal: [KIK, MAGAS, HOSSZU]
+  elfogyaszt: [KIK, MAGAS, HOSSZU]
 
 - technika: DOBOHELY_VARAS
   nev: "Dobóhely a védők hívására: a színből üres adus kéz nem lop, hanem vesztőt dob, és ezzel a partner lapja (M) magas lesz; arra is vesztő megy"
