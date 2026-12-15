@@ -39,7 +39,7 @@ import os as _os
 # a mérésekhez: a 2026-11-18-i szabályok ki-be kapcsolhatók (1: be)
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
-            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL", "FELTETELES_LOPAS", "ADU_ATMENET",
+            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL", "FELTETELES_LOPAS", "ADU_ATMENET", "ELELOPAS_KONTROLL", "AZONNAL_UT",
                     "LOPHATO_NYERO", "SEMA_LAP_VEDES", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "KVAZI_NAGY_LAP", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB",
                     "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG", "SEMA_MEGORZES", "MAGAS_ADU_ELOBB",
                 "SZINKEZELES_VEDOHIVASRA", "KET_KEZ_VESZTO", "ADU_LEALLAS_FELTETEL", "VEDOHIVAS_ATMENET")}
@@ -1838,6 +1838,16 @@ class Vegrehajto:
                     self._jegyez(f"{e.p.rovid}: nem kell több lopás (kint {len(j.kint(k.szin))} lap)")
                     e.i += 1
                     continue
+                if k.fajta == "lop" and getattr(e, "elelopas_lopott", False):
+                    # ELELOPAS_KONTROLL: a védő nem lopott elé, a rövid kéz már lopott
+                    self._jegyez(f"{e.p.rovid}: a lopás az elé-lopás körében megvolt")
+                    e.i += 1
+                    continue
+                if k.fajta == "kiad" and k.amig == "nincs_kontroll" and SZABALY["ELELOPAS_KONTROLL"] \
+                        and self._van_kontroll(k.szin):
+                    # ELELOPAS_KONTROLL: a színben már van kontrollunk — nem kell kiadni
+                    e.i += 1
+                    continue
                 if k.fajta == "kiad" and self._bedobas_folosleges(e, k):
                     # a kiadandó vesztő eltűnt (pl. a hiányzó adudáma leesett): nincs mit
                     # kiadni — a bedobás célja teljesült, a tartaléka elmarad
@@ -3051,7 +3061,74 @@ class Vegrehajto:
         return kl
 
     # -- hozzátevés --
+    def _van_kontroll(self, x: str) -> bool:
+        """ELELOPAS_KONTROLL (a szerkesztő, 2026-12-15): kontrollunk van a színben, ha a
+        legnagyobb kint lévő lapja fölött van lapunk, vagy az egyik kezünk üres benne, és
+        van adója (a védő hívását ütjük, a védők nem mehetnek át egymáshoz)."""
+        j = self.j
+        kint = j.kint(x)
+        if not kint:
+            return True
+        felso = max(l.rang for l in kint)
+        if any(l.rang > felso for k in (j.felvevo, j.asztal) for l in j.szin(k, x)):
+            return True
+        return bool(self.adu) and any(not j.szin(k, x) and j.szin(k, self.adu)
+                                      for k in (j.felvevo, j.asztal))
+
+    def _azonnal_ut(self, u: str) -> Lap | None:
+        """AZONNAL_UT (a szerkesztő, 2026-12-15, 4T01 #1): az elé-lopás után, amíg a rövid
+        kéz lopása hátravan, a védők hívására az a kezünk, amelyik biztosan üt, azonnal
+        üt (a legkisebb biztos nyerőjével) — nem engedjük körbe (♦A az asztalon a ♦D
+        helyett): a védők ne mehessenek át egymáshoz egy újabb elé-lopásért."""
+        j = self.j
+        utes = j.aktualis()
+        if not utes or j.mi(utes[0][0]):
+            return None
+        aktiv = [e for e in self._aktiv() if e.p.sema.azon == "LOPAS_ROVID_ELELOPASSAL"]
+        if not any(not any(k.fajta == "kiad" and k.szin == e.p.szin for k in e.p.korok[e.i:])
+                   and any(k.fajta == "lop" for k in e.p.korok[e.i:]) for e in aktiv):
+            return None
+        nyu, _ = j.nyertes(utes)
+        if j.mi(nyu):
+            return None
+        sz = utes[0][1].szin
+        van = j.szin(u, sz)
+        kint = [l for l in j.kint(sz) if l not in {x for _, x in utes}]
+        felso = max((l.rang for l in kint), default=0)
+        biztos = [l for l in van if l.rang > felso and j.mi(j.nyertes(utes + [(u, l)])[0])]
+        return min(biztos, key=lambda l: l.rang) if biztos else None
+
+    def _elelopas_kor(self, u: str) -> Lap | None:
+        """ELELOPAS_KONTROLL (a szerkesztő, 2026-12-15): az elé-lopás körében (a hosszú
+        kéz a vesztőjét hívja) a rövid kéz akkor dob, ha a második kéz védő elé-lopott; ha
+        nem lopott, a rövid kéz lop (a saját legkisebb adujával) — így a lopás nem marad
+        el, és a védő nem tartogathatja az aduját egy későbbi felüllopásra."""
+        if self.folyo is None:
+            return None
+        e, k, kezd = self.folyo
+        if e.p.sema.azon != "LOPAS_ROVID_ELELOPASSAL" or k.fajta != "kiad" or k.szin != e.p.szin:
+            return None
+        j = self.j
+        utes = j.aktualis()
+        if u != e.p.szerepek.get("L") or kezd != len(j.lapok) - len(utes) or j.szin(u, k.szin):
+            return None
+        aduk = j.szin(u, self.adu) if self.adu else []
+        if not aduk or any(l.szin == self.adu for _, l in utes):
+            return None                                      # elé-lopott: dobunk
+        e.elelopas_lopott = True       # a rövid kéz lopása megvolt: a záró lopáskör elmarad
+        return min(aduk, key=lambda l: l.rang)
+
     def _kovetes(self, u: str) -> Lap:
+        if SZABALY["ELELOPAS_KONTROLL"]:
+            l = self._elelopas_kor(u)
+            if l is not None:
+                self._jegyez(f"elé-lopás köre: a védő nem lopott, a rövid kéz lop ({l})")
+                return l
+        if SZABALY["AZONNAL_UT"]:
+            l = self._azonnal_ut(u)
+            if l is not None:
+                self._jegyez(f"azonnal üt: {l} (a védők ne mehessenek át egymáshoz)")
+                return l
         lap, ok = self._kovetes_ok(u)
         if SZABALY["ATMENET_VEDES"]:
             lap, ok = self._atmenet_vedes(u, lap, ok)
