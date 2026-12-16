@@ -299,8 +299,24 @@ def elok_elim(a, sz: str) -> list:
         db = max(0, len(ml) - len(nyero))
         if len(rl) == len(ml) and db == 0 and not nyero:
             return []
-        igeny[R] += db
         ki.append((s, R, M, nyero, db))
-    if not ki or any(len(a.szin(k, a.adu)) < n + 1 for k, n in igeny.items() if n):
+    if not ki:
         return []
-    return sorted(ki, key=lambda x: (len(x[3]), -x[4]))
+    # (a szerkesztő, 2026-12-16) az adu: a felső aduk a kiaduzáshoz, a lopások, és 1 adu
+    # kontrollnak (ha a magas aduval lopás után nem kárót hívnak, megadhassuk a szöktetést).
+    # A lopások kerete ennyi; a kevesebb nyerős szín lopása előbb (a kőrök), a többnyerős
+    # szín az átmenet, aztán lehívjuk (a treffek — ha Kelet a magas treffet lopja, az a
+    # bedobás: treffben vesztünk egy ütést, aduban nyerünk egyet)
+    kint = a.kint_szin(a.adu)
+    felso = [l for k in a.kezek for l in a.szin(k, a.adu) if not kint or l.rang > kint[0].rang]
+    # (minden felső adu köre a lopó kézből is visz egy adut: a ♠Á és a ♠K két kör)
+    keret = {k: len(a.szin(k, a.adu)) - len(felso) - 1 for k in a.kezek}
+    ki.sort(key=lambda x: (len(x[3]), -x[4]))
+    ki2 = []
+    for s_, R, M, nyero, db in ki:
+        d = max(0, min(db, keret[R]))
+        keret[R] -= d
+        ki2.append((s_, R, M, nyero, d))
+    if not any(x[4] for x in ki2):
+        return []
+    return ki2

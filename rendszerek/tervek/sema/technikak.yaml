@@ -390,16 +390,17 @@
     siker: "birtokos(F) == bal(HK) or figura_hossz(F) == 1"
 
 - technika: SZOKTETES_ELOKESZITVE
-  rovid: "szöktetés (előkészítve: elimináció, adukiadás)"
+  rovid: "szöktetés (előkészítve: elimináció)"
   nev: "Előkészített szöktetés: elimináció lopással, az adu kiadása — a figura előtt ülő védő kényszerből hívja a színt"
   # A szerkesztő (2026-12-16, 4E01 #3, 4♠): az asztalon ♦K43, a kézben ♦9865, kint az ♦Á.
   # A sima szöktetés (a ♦K felé) 50%; ha Kelet (a ♦K előtt ül) hívja a kárót, 100%. Ezért
   # előbb elimináció — lopással, a kiaduzás előtt (ha aduznánk, a védők kárót dobnának):
   # az adut is átmenetnek használjuk, aduzás közben kőrt lopunk, a treffekkel átmenve
   # kőrt lopunk, aztán a treffek (ha Kelet ellopja a magas treffet: treffben vesztünk egy
-  # ütést, aduban nyerünk egyet). Utána a kint maradt adu kiadása: ha Kelet viszi és
-  # kárót hív, a ♦K üt; ha más színt hív, nem lopunk — vesztőt dobunk (VESZTORE_ADU), és
-  # várjuk a káró hívását; ha Nyugat viszi, a szöktetés a mi oldalunkról (a ♦K felé).
+  # ütést, aduban nyerünk egyet — ez a bedobás: Kelet hívásba kerül, kárót kell hívnia,
+  # vagy dob-lopot ad; ha más színt hív, nem lopunk, vesztőt dobunk, VESZTORE_ADU). Aduval
+  # NEM adunk ki: 2 adu a kiaduzáshoz, a kőrlopások, és 1 adu kontrollnak, hogy ha a magas
+  # aduval lopás után nem kárót hívnak, megadhassuk a szöktetést (a ♦K felé).
   szerepek:
     F: "legnagyobb_kint(SZ)"
     V: "kozvetlen_alatta(SZ, F)"
@@ -424,13 +425,14 @@
                  "kezhossz(HK, SZ) >= hossz(FELETTE) + 1", "kezhossz(VK, SZ) >= 2",
                  "elok_szinek(SZ) >= 1", "elok_szinek(SZ) <= 2", "EDB1 + EDB2 >= 1", "KIAD == 1"]
   korok:
-    - {ismetles: "ha(hossz(ENY1) == 0, EDB1, 0)", fajta: lop, hivo: EM1, lopo: ER1, szin: ES1}
-    - {ismetles: "hossz(ENY1)", fajta: lehiv, lap: ENY1}
-    - {ismetles: "ha(hossz(ENY1) > 0, EDB1, 0)", fajta: lop, hivo: EM1, lopo: ER1, szin: ES1}
-    - {ismetles: "hossz(ENY2)", fajta: lehiv, lap: ENY2}
-    - {ismetles: "EDB2", fajta: lop, hivo: EM2, lopo: ER2, szin: ES2}
+    # aduzás közben kőrt lopni: az utolsó lopás előtt a felső aduk (a ♠K átmenet is lehet;
+    # a ♠Á a lopó kézből, amikor ott a hívás — a ♠D lehull, a harmadik lopást nem lopják felül)
+    - {ismetles: "max(0, EDB1 - 1)", fajta: lop, hivo: EM1, lopo: ER1, szin: ES1}
     - {ismetles: "hossz(NYADU)", fajta: lehiv, lap: NYADU}
-    - {ismetles: "KIAD", fajta: kiad, szin: ADU}
+    - {ismetles: "min(1, EDB1)", fajta: lop, hivo: EM1, lopo: ER1, szin: ES1}
+    - {ismetles: "EDB2", fajta: lop, hivo: EM2, lopo: ER2, szin: ES2}
+    - {ismetles: "hossz(ENY1)", fajta: lehiv, lap: ENY1}
+    - {ismetles: "hossz(ENY2)", fajta: lehiv, lap: ENY2}
     - {fajta: impassz, hivo: HK, lap: V}
     - {ismetles: "hossz(FELETTE)", fajta: lehiv, lap: FELETTE, begyujtes: igen}
   siker: "birtokos(F) == bal(HK)"

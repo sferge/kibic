@@ -2903,6 +2903,8 @@ class Vegrehajto:
         if len(j.szin(L, self.adu)) <= kell:
             return None
         legf = max(l.rang for l in kint)
+        if e.p.sema.azon == "SZOKTETES_ELOKESZITVE" and not SZABALY_ELOK_ADUKOR:
+            return None                           # a kotta teszi a felső adukat a lopások közé
         if e.p.sema.azon == "SZOKTETES_ELOKESZITVE":
             # (a szerkesztő, 2026-12-16, 4E01 #3) „aduzás közben kőrt lopni”: az adu is
             # átmenet — csak akkor hívunk adut a lopás előtt, ha a lopó kéz után ülő védő
@@ -4538,6 +4540,8 @@ FELULLOPAS_KUSZOB = float(os.getenv("KIBIC_FELULLOPAS_KUSZOB", "0.50"))
 # SZOKTETES_ELOKESZITVE: az adukör a lopás előtt már kisebb felülopási eséllyel is (az adu
 # a lopó kéz felső adujához megy át, ütést nem ad ki)
 ELOK_FELULLOPAS_KUSZOB = float(os.getenv("KIBIC_ELOK_FELULLOPAS_KUSZOB", "0.20"))
+# (a kotta már az utolsó lopás elé teszi a felső adukat — alapból ki)
+SZABALY_ELOK_ADUKOR = os.getenv("KIBIC_K_ELOK_ADUKOR", "0") != "0"
 _KONTROLL_PAR = {"SZOKTETES_FELSO_ELOBB": "SZOKTETES", "EJTES": "SZOKTETES"}
 
 
