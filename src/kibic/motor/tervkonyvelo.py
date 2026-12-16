@@ -39,7 +39,7 @@ import os as _os
 # a mérésekhez: a 2026-11-18-i szabályok ki-be kapcsolhatók (1: be)
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
-            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL", "FELTETELES_LOPAS", "ADU_ATMENET", "ELELOPAS_KONTROLL", "AZONNAL_UT", "BEGYUJTES_HALASZTAS", "KIKERGETO_NYERT", "MAGAS_ADU_CSAK_NYERO", "VESZTO_CSOKKENTO_DOBAS",
+            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL", "FELTETELES_LOPAS", "ADU_ATMENET", "ELELOPAS_KONTROLL", "AZONNAL_UT", "BEGYUJTES_HALASZTAS", "KIKERGETO_NYERT", "MAGAS_ADU_CSAK_NYERO", "VESZTO_CSOKKENTO_DOBAS", "KULSO_NYERO_IDOBEN", "LOPAS_HIVAS_FELSO", "TERV_FA",
                     "LOPHATO_NYERO", "SEMA_LAP_VEDES", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "KVAZI_NAGY_LAP", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB",
                     "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG", "SEMA_MEGORZES", "MAGAS_ADU_ELOBB",
                 "SZINKEZELES_VEDOHIVASRA", "KET_KEZ_VESZTO", "ADU_LEALLAS_FELTETEL", "VEDOHIVAS_ATMENET")}
@@ -1322,17 +1322,20 @@ class Vegrehajto:
             # kívüli aduját teszi a lopó kéz magas adujára)
             f |= {l for par in pr[2] for l in par}
 
-        def kicsit(kez, sz):
+        def kicsit(kez, sz, felso=False):
             kicsi = [l for l in self.j.szin(kez, sz) if l not in f]
             if kicsi:
-                f.add(kicsi[0])
+                f.add(max(kicsi, key=lambda x: x.rang) if felso else kicsi[0])
 
         for e in aktiv:
             for k in e.p.korok[e.i:]:
                 if k.fajta == "impassz" and k.hivo:
                     kicsit(k.hivo, k.szin)                 # a kéz felé hívott kis lap
                 elif k.fajta in ("lop", "kiad") and k.hivo:
-                    kicsit(k.hivo, k.szin)                 # a lopásra / a kiadásra hívott kis lap
+                    # a lopásra / a kiadásra hívott lap: bármelyik megfelel, ezért a
+                    # nagyobbat tartjuk meg (LOPAS_HIVAS_FELSO, a szerkesztő, 2026-12-16,
+                    # 4E01 #12: a ♦Á alá a ♦4 megy, nem a ♦B)
+                    kicsit(k.hivo, k.szin, SZABALY["LOPAS_HIVAS_FELSO"] and k.fajta == "lop")
                 elif k.fajta == "lehiv" and k.lap is not None and k.lap in mieink:
                     # kísérő lap: a másik kéz is tesz egy lapot, ne a kulcslapját
                     X = j_keze(self.j, k.lap)
@@ -2088,7 +2091,7 @@ class Vegrehajto:
             e, k = kk
             ej = self._egyseg_jeloltek(H, e, k, 1)
             if ej:
-                out += self._magas_adu_elobb(H, kk) + ej
+                out += self._kulso_nyero_elobb(H, kk) + self._magas_adu_elobb(H, kk) + ej
                 break
             e.allapot = "kudarc"
             self._jegyez(f"{e.p.rovid}: nem játszható (nincs átmenet)")
@@ -2163,6 +2166,47 @@ class Vegrehajto:
             v.leiras = f"{v.leiras} — a magas adu a {e.p.rovid} lehívása előtt (különben ellophatják)"
         return ki
 
+    def _kulso_nyero_elobb(self, H: str, kk) -> list["Jelolt"]:
+        """KULSO_NYERO_IDOBEN (a szerkesztő, 2026-12-16, 4E01 #12): a keresztlopás
+        lopásköre előtt a külső (nem adu, nem lopandó) színek biztos nyerőit lehívjuk,
+        amint már nincs rájuk szükség — különben egy védő a lopáskörökre eldobja a színét,
+        és ellopja a magas lapunkat. Szükség van rájuk:
+        - átmenetnek: a hátralévő lopáskörök sorában ahányszor a hívás nem abban a kézben
+          van, ahonnan a következő kör indul, annyi átmenet kell abba a kézbe (ha az egyik
+          lopandó szín rövidebb, a felváltás megszakad);
+        - kontrollnak: amíg a tervben kiadás (vesztő hívása) van hátra, a nyerők a
+          védők színét tartják.
+        Csak a hívó kéz szabad nyerője megy (a kéz nyerői mínusz az átmeneti igénye)."""
+        if not SZABALY["KULSO_NYERO_IDOBEN"] or kk is None:
+            return []
+        e, k = kk
+        if e.p.sema.azon not in ("KERESZTLOPAS", "KERESZTLOPAS_KIURITESSEL") or k.fajta != "lop":
+            return []
+        for e2 in self.egysegek:
+            if not e2.el:
+                continue
+            for k2 in e2.p.korok[e2.i:]:
+                if k2.fajta == "kiad" or (k2.fajta == "lehiv" and k2.lap is not None
+                                          and not k2.csak_ha_siker and not self._nyero(k2.lap)):
+                    return []                              # kontroll: kiadás van hátra
+        j = self.j
+        lopott = {e.p.szin, e.p.szerepek.get("Y"), self.adu}
+        nyerok = [l for l in j.kezek[H] if l.szin not in lopott and self._nyero(l)]
+        if not nyerok:
+            return []
+        igeny, L = 0, H
+        for k2 in e.p.korok[e.i:]:
+            if k2.fajta != "lop" or not k2.hivo:
+                continue
+            if L != k2.hivo and k2.hivo == H:
+                igeny += 1
+            L = k2.lopo or L
+        if len(nyerok) <= igeny:
+            return []
+        l = min(nyerok, key=lambda x: (x.rang, x.szin))
+        return [Jelolt(l, -1.0, f"külső nyerő a {e.p.rovid} előtt ({l}) — már nem kell sem "
+                                f"átmenetnek, sem kontrollnak")]
+
     def _kiutes_jeloltek(self, H: str) -> list["Jelolt"]:
         """KIUTES_DONTES, KIUTES ág: az adukör jelöltjei akkor is, ha a terv (szakaszos
         tervben a kiaduzás előtti egységek, vagy az aduszín élő elemzős kezelése) mellett
@@ -2213,7 +2257,7 @@ class Vegrehajto:
                 e, k = kk
                 ej = self._egyseg_jeloltek(H, e, k, 1)
                 if ej:
-                    out += self._magas_adu_elobb(H, kk) + ej
+                    out += self._kulso_nyero_elobb(H, kk) + self._magas_adu_elobb(H, kk) + ej
                     break
                 e.allapot = "kudarc"
                 self._jegyez(f"{e.p.rovid}: nem játszható (nincs átmenet)")
@@ -2231,7 +2275,7 @@ class Vegrehajto:
                 e, k = kk
                 ej = self._egyseg_jeloltek(H, e, k, 1)
                 if ej:
-                    out += self._magas_adu_elobb(H, kk) + ej
+                    out += self._kulso_nyero_elobb(H, kk) + self._magas_adu_elobb(H, kk) + ej
                     break
                 e.allapot = "kudarc"
                 self._jegyez(f"{e.p.rovid}: nem játszható (nincs átmenet)")
@@ -4303,6 +4347,8 @@ class Eredmeny:
     naplok: list = field(default_factory=list)
     vilag_siker: dict = field(default_factory=dict)   # világ sorszáma -> teljesült-e (párosításhoz)
     vilag_utes: dict = field(default_factory=dict)    # világ sorszáma -> ütésszám (a várható pontértékhez)
+    # TERV_FA: világ sorszáma -> a lapok a tervezés ütésének elejétől (a fa építéséhez)
+    vilag_lapok: dict = field(default_factory=dict)
 
     @property
     def esely(self) -> float:
@@ -4417,8 +4463,13 @@ def _par_vilag(kulcs: int, i: int):
 
     def dd_vedo(j):
         return tj._vedo_lap(dd_tar(i, w, j.lapok))
-    return i, [lejatszik(t, w, felvevo, adu, lejatszott, dd_vedo, cel=cel, utes_dontes=utes_dontes,
-                         megtart=megtart) for t in ts]
+    ki = []
+    for t in ts:
+        jk: list = []
+        n = lejatszik(t, w, felvevo, adu, lejatszott, dd_vedo, cel=cel, utes_dontes=utes_dontes,
+                      megtart=megtart, jatek_ki=jk)
+        ki.append((n, tuple(jk[0].lapok[(len(lejatszott) // 4) * 4:]) if SZABALY["TERV_FA"] and jk else None))
+    return i, ki
 
 
 # KONTROLL_MEGTARTAS (a szerkesztő, 2026-12-03, a 38. tábla): az egyszerű szöktetés (a D
@@ -4564,8 +4615,11 @@ def ertekel_lepcsos(tervek: list[KTerv], vilagok: list, felvevo: str, adu: str |
                 return tj._vedo_lap(dd_tar(i, w, j.lapok))
             for t in ts:
                 r = ered[id(t)]
+                jk: list = []
                 n = lejatszik(t, w, felvevo, adu, lejatszott, dd_vedo, cel=cel, utes_dontes=utes_dontes,
-                              megtart=megtart)
+                              megtart=megtart, jatek_ki=jk)
+                if SZABALY["TERV_FA"] and jk:
+                    r.vilag_lapok[i] = tuple(jk[0].lapok[(len(lejatszott) // 4) * 4:])
                 r.n += 1
                 r.utesek += n
                 r.teljesult += n >= cel
@@ -4597,8 +4651,10 @@ def ertekel_lepcsos(tervek: list[KTerv], vilagok: list, felvevo: str, adu: str |
                     i, eredmenyek = j.result()
                     if utana is not None:
                         utana(i, vilagok[i])
-                    for t, n in zip(ts, eredmenyek):
+                    for t, (n, lapok_) in zip(ts, eredmenyek):
                         r = ered[id(t)]
+                        if lapok_ is not None:
+                            r.vilag_lapok[i] = lapok_
                         r.n += 1
                         r.utesek += n
                         r.teljesult += n >= cel

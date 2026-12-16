@@ -128,6 +128,10 @@ HIBRID = float(os.getenv("KIBIC_TERVMUHELY_HIBRID", "1"))
 SZIM_TERV = int(os.getenv("KIBIC_TERVMUHELY_SZIM", "12"))
 # TERV_MEGTARTAS (strategiak.yaml): kimutatásnál csak akkor új terv, ha a terv esélye csökkent
 SZABALY_MEGTARTAS = os.getenv("KIBIC_K_TERV_MEGTARTAS", "1") != "0"
+# TERV_FA (a szerkesztő, 2026-12-16, 4E01 #12): a jelölt vonalakból fa (közös szakasz, a
+# megfigyelés szerinti elágazás, átugrás egy másik ágra) — tervkonyvelo.SZABALY["TERV_FA"]
+FA_UGRAS_VILAG = int(os.getenv("KIBIC_FA_UGRAS_VILAG", "16"))
+FA_UGRAS_KUSZOB = float(os.getenv("KIBIC_FA_UGRAS_KUSZOB", "0.15"))
 # FELBE_TERV (2026-11-24, BM A-11): ha az újratervezés egy ütés közepén történt (egy kimutatás
 # vagy eltérés miatt, a hátralévő védő lapja előtt), az ütés végén újra tervezünk — a terv
 # hiányos tudással készült (Nyugat kimutatott a ♦Q-ra; Kelet még ütheti a ♦Á-val, vagy
@@ -312,6 +316,7 @@ class Rekord:
     utes_megtart: list | None = None          # a séma megtartott lapjai (fogás), szövegként
     felbe: bool = False                       # FELBE_TERV: ütés közben, kimutatás / eltérés miatt készült
     cel_lent: int = 0                         # CELCSOKKENTES: ennyi bukással számoló terv
+    fa: object | None = None                  # TERV_FA: a terv fája (motor/tervfa.Fa), ha van
 
 
 def _varhato_pont(rek: "Rekord", beli: str) -> float | None:
@@ -449,12 +454,37 @@ def ment(kulcs: tuple, rek: Rekord, ok: str, html_nezet: str | None = None, uj: 
             "esely_most": rek.esely_most, "ellenorzott": [list(x) for x in rek.ellenorzott],
             "utes_dontes": rek.utes_dontes, "utes_dontes_nev": rek.utes_dontes_nev,
             "utes_megtart": rek.utes_megtart, "felbe": rek.felbe, "cel_lent": rek.cel_lent,
+            "fa": _fa_json(rek.fa),
             "tortenet": tortenet, "lepesek": lepesek}
     tmp = ut.with_suffix(".tmp")
     tmp.write_text(json.dumps(adat, ensure_ascii=False, indent=1), encoding="utf-8")
     tmp.replace(ut)
     if html_nezet:
         (TAR / (_fajlnev(kulcs) + ".html")).write_text(html_nezet, encoding="utf-8")
+
+
+def _fa_json(fa) -> dict | None:
+    if fa is None:
+        return None
+    return {"agak": [{"nev": t.nev, "egysegek": _egysegek_lista(t)} for t in fa.tervek],
+            "dontes": [[sorted(a), None if k is None else [list(x[:3]) + [list(x[3])] for x in k], i]
+                       for (a, k), i in fa.dontes.items()],
+            "ertek": fa.ertek, "egyes": fa.egyes, "n": fa.n, "siker": fa.siker}
+
+
+def _fa_betolt(adat: dict | None, terv_fv):
+    if not adat:
+        return None
+    from ..motor.tervfa import Fa
+    tervek = [terv_fv(x["egysegek"]) for x in adat.get("agak", [])]
+    if len(tervek) < 2 or any(t is None for t in tervek):
+        return None
+    dontes = {}
+    for a, k, i in adat.get("dontes", []):
+        kulcs = None if k is None else tuple((x[0], x[1], x[2], tuple(x[3])) for x in k)
+        dontes[(frozenset(a), kulcs)] = i
+    return Fa(tervek, dontes, adat.get("ertek", 0.0), adat.get("egyes", 0.0), adat.get("n", 0),
+              adat.get("siker", []))
 
 
 _ELEMZO_TAR: dict = {}
@@ -550,7 +580,8 @@ def betolt(kulcs: tuple, h: "Helyzet") -> Rekord | None:
                   utes_dontes=adat.get("utes_dontes") or ([list(adat["elso_lap"]) + [None]]
                                                           if adat.get("elso_lap") else None),
                   utes_dontes_nev=adat.get("utes_dontes_nev"), utes_megtart=adat.get("utes_megtart"),
-                  felbe=bool(adat.get("felbe")), cel_lent=int(adat.get("cel_lent") or 0))
+                  felbe=bool(adat.get("felbe")), cel_lent=int(adat.get("cel_lent") or 0),
+                  fa=_fa_betolt(adat.get("fa"), terv))
 
 
 def _lap(l: Lap) -> str:
@@ -864,10 +895,17 @@ def tervez(h: Helyzet, dd_fv, hatarido_s: float, vilag_db: int | None = None,
             dontes, dontes_nev, ered, megtart = valaszt
             hasznalt = max((r.n for r in ered), default=0)
         dontes = _egyutt(h, dontes)
+    fa = None
+    if _tk.SZABALY["TERV_FA"] and dontes is None:
+        from ..motor.tervfa import fa_epit
+        fa = fa_epit(ered, (len(h.lejatszott) // 4) * 4, h.adu)
+        if fa is not None and all(t is not ered[0].terv for t in fa.tervek):
+            fa = None                            # a fa a választott vonalból indul
     return Rekord(uuid.uuid4().hex, 1, ered[0].terv, ered, list(h.lejatszott),
                   {u: set(h.kezek[u]) for u in (h.felvevo, h.asztal)}, h.felvevo, k, hasznalt,
                   time.time() - t0, dd_felso=dd_tel / dd['n'] if dd['n'] else None,
-                  utes_dontes=dontes, utes_dontes_nev=dontes_nev, utes_megtart=megtart, cel_lent=lent)
+                  utes_dontes=dontes, utes_dontes_nev=dontes_nev, utes_megtart=megtart, cel_lent=lent,
+                  fa=fa)
 
 
 def _vilag_keszlet(h: Helyzet, kint: set, vilag_db: int, dd_fv):
@@ -2057,6 +2095,79 @@ def _szal_allapot() -> list:
     return [(ns, dict(ns.__dict__)) for ns in (_SZAL, tp._SZAL, surgetes._SZAL, terheles._HELYI)]
 
 
+def fa_ag(rek: Rekord, h: Helyzet, kulcs: tuple | None = None, dd_zar=None) -> Rekord:
+    """TERV_FA (a szerkesztő, 2026-12-16): a fa ágai közül az, amelyiken most járunk. Élő az
+    ág, amelynek a javaslata minden eddigi lapunkkal egyezett. Ha az élő ágak javaslata
+    eltér, a mostani megfigyelés csoportjának döntése választ (tervfa.Fa.valaszt).
+    Átugrás: a megfigyelési csomópontban (mi hívunk, és az előző ütést a védők vitték) a
+    már elhagyott ágak is kipróbálhatók a mostani állásból; ha valamelyik érezhetően
+    jobb (FA_UGRAS_KUSZOB), arra ugrunk — onnan a terv az az ág (a fa nélkül)."""
+    import dataclasses
+    from ..motor.tervfa import megfigyeles
+    fa = rek.fa
+    aktiv, vs = [], {}
+    for i, t in enumerate(fa.tervek):
+        try:
+            v, j, elt = vegrehajto(dataclasses.replace(rek, terv=t, fa=None), h)
+        except Exception:                        # noqa: BLE001 — a hibás ág nem él
+            continue
+        vs[i] = (v, j, elt)
+        if not elt:
+            aktiv.append(i)
+    if not aktiv:
+        return dataclasses.replace(rek, fa=None)
+    eleje = (len(rek.lejatszott) // 4) * 4
+    kulcs_m = megfigyeles(list(h.lejatszott[eleje:]), 0, h.adu)
+    j = vs[aktiv[0]][1]
+    u = j.soron()
+    # a közös szakaszon a tárolt (választott) vonal marad a terv, ha él
+    fo = next((i for i in aktiv if fa.tervek[i].nev == rek.terv.nev and fa.tervek[i].fazis == rek.terv.fazis
+               and _egysegek_lista(fa.tervek[i]) == _egysegek_lista(rek.terv)), aktiv[0])
+    valasztott, ok = fo, None
+    if len(aktiv) > 1 and j.mi(u):
+        jav = {}
+        for i in aktiv:
+            try:
+                jav[i] = vs[i][0].lap(u)
+            except Exception:                    # noqa: BLE001
+                jav[i] = None
+        if len({str(x) for x in jav.values()}) > 1:
+            valasztott = fa.valaszt(aktiv, kulcs_m)
+            ok = f"a fa elágazása: {fa.tervek[valasztott].nev} (a megfigyelés szerint)"
+    elif len(aktiv) == 1:
+        valasztott = aktiv[0]
+    uj = dataclasses.replace(rek, terv=fa.tervek[valasztott])
+    # átugrás egy elhagyott ágra
+    elhagyott = [i for i in vs if i not in aktiv]
+    utes = j.aktualis() if hasattr(j, "aktualis") else []
+    if elhagyott and j.mi(u) and not utes and len(j.lapok) >= 4 and len(h.lejatszott) > len(rek.lejatszott):
+        elozo = j.lapok[-4:]
+        if not j.mi(j.nyertes(elozo)[0]):
+            try:
+                most, n = terv_esely_most(dataclasses.replace(uj, fa=None), h, dd_zar, vilag_db=FA_UGRAS_VILAG)
+                legjobb = None
+                for i in elhagyott:
+                    if any(e.allapot == "kudarc" for e in vs[i][0].egysegek):
+                        continue
+                    e_, n_ = terv_esely_most(dataclasses.replace(rek, terv=fa.tervek[i], fa=None), h, dd_zar,
+                                             vilag_db=FA_UGRAS_VILAG)
+                    if legjobb is None or e_ > legjobb[0]:
+                        legjobb = (e_, i)
+                if legjobb is not None and legjobb[0] >= most + FA_UGRAS_KUSZOB:
+                    i = legjobb[1]
+                    uj = dataclasses.replace(rek, terv=fa.tervek[i], fa=None, revizio=rek.revizio + 1,
+                                             eredmenyek=[Eredmeny(fa.tervek[i])] + list(rek.eredmenyek))
+                    ok = (f"a fa átugrása: {fa.tervek[i].nev} ({legjobb[0]:.0%} a {most:.0%} helyett, "
+                          f"{n} világ)")
+                    if kulcs is not None:
+                        ment(kulcs, uj, ok)
+            except Exception:                    # noqa: BLE001 — az átugrás nem akaszthat meg
+                pass
+    if ok:
+        uj.naplo = list(rek.naplo) + [ok]
+    return uj
+
+
 def step_valasz(keres: dict, dd_zar=None, tartalek_fv=None) -> dict:
     """A lépéskérés (a modul leírásának 1–5. pontja). `tartalek_fv(keres)`: a kibic
     általános lejátszója (a /play döntése), ha a tervnek nincs lapja."""
@@ -2243,6 +2354,8 @@ def _step_valasz(keres: dict, dd_zar, tartalek_fv, t0: float) -> dict:
         return _alap_valasz(keres, "step", e.status, str(e))
     kulcs = _kulcs(keres, h.felvevo)
     rek = betolt(kulcs, h)
+    if rek is not None and rek.fa is not None and h.lejatszott[:len(rek.lejatszott)] == rek.lejatszott:
+        rek = fa_ag(rek, h, kulcs, dd_zar)
     bk = _begyujtes_valasz(keres, h, kulcs, rek, t0, dd_zar)
     if bk is not None:
         return bk
@@ -2416,7 +2529,7 @@ def _step_valasz(keres: dict, dd_zar, tartalek_fv, t0: float) -> dict:
         lap = v.lap(u)
     if ok is None and lap is not None and not (kiutes_futott and lap.szin == h.adu) \
             and _van_ido_opcionalisra(keres) \
-            and not _szandekos_kiadas(v) and _kiadas_elotti_kell(rek, h, j, u, lap):
+            and not _szandekos_kiadas(v) and rek.fa is None and _kiadas_elotti_kell(rek, h, j, u, lap):
         # (a kiaduzás döntése ebben az ütésben már lefutott: a kiütést a szimuláció mérte —
         # LEPES_IDOKERET, a 101. tábla)
         # KIADAS_ELOTTI_FELULVIZSGALAT (a szerkesztő, 2026-12-07, a 72. tábla): a terv lapja
@@ -2493,6 +2606,8 @@ def _step_valasz(keres: dict, dd_zar, tartalek_fv, t0: float) -> dict:
 # az elé-lopásnál a kontrollszerzés és a vesztő hívása — 4T01 #1, 2026-12-15: a ♣4 előtti
 # felülvizsgálat a félig lejátszott elé-lopást egy sima lopásra cserélte, és bukott)
 SZANDEKOS_KIADAS = ("BEDOBAS", "BESZORITAS", "VETKOZTETO", "LOPAS_ROVID_ELELOPASSAL")
+# a vesztő lap hívása (lehiv) mint a séma része: a kikergető, a kiürítő szingli
+SZANDEKOS_VESZTO_HIVAS = ("VESZTOCSERES_KIMAGASITAS", "KERESZTLOPAS_KIURITESSEL")
 
 
 def _szandekos_kiadas(v) -> bool:
@@ -2501,9 +2616,16 @@ def _szandekos_kiadas(v) -> bool:
     eldöntötte) kiadása. Ezt nem vizsgáljuk felül: az új terv a félig lejátszott sémát már
     nem ismerné fel (a 93. táblán a ♥D kiadása helyett a ♦7 ment, a bukás)."""
     f = getattr(v, "folyo", None)
-    if not f or f[1].fajta != "kiad":
+    if not f:
         return False
     e, k = f[0], f[1]
+    if k.fajta == "lehiv" and e.p.sema.azon in SZANDEKOS_VESZTO_HIVAS and k.lap is not None \
+            and not v._nyero(k.lap):
+        # (a szerkesztő, 2026-12-16, 4E01 #12) a kikergető és a kiürítő szingli hívása (♥K az
+        # Á ellen) a séma része: a félig lejátszott kikergetést az új terv nem ismerné fel
+        return True
+    if k.fajta != "kiad":
+        return False
     return getattr(k, "ag", None) is not None or e.p.sema.azon.startswith(SZANDEKOS_KIADAS)
 
 

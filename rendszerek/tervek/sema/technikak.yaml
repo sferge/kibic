@@ -292,6 +292,41 @@
   hasznal: []
   elfogyaszt: []
 
+- technika: KERESZTLOPAS_KIURITESSEL
+  nev: "Keresztlopás a szinglik kijátszása után: előbb a vesztő szinglit kiadjuk, a nyerőt lehívjuk"
+  rovid: "keresztlopás (kiürítés után)"
+  # A szerkesztő (2026-12-15/16, 4E01 #12, 4♠): Kelet ♥K szingli (Nyugat ♥10 9 8 3 2),
+  # Nyugat ♣Á szingli (Kelet ♣B 6 5 4). Az első ütés aduval, utána a ♥K kiadása (a
+  # kikergetéses kimagasítással közös törzs); ha nem ütik meg, vagy megütik és nem adut
+  # hívnak vissza: ♣Á, ♦ÁK, és felváltva: ♣ lopás az asztalon kicsivel, ♥ lopás a kézben
+  # (♠Q + ♣Á + ♦ÁK + 3 + 3 = 10). A külső nyerőket akkor hívjuk le, amikor már nem kellenek
+  # sem átmenetnek, sem kontrollnak (KULSO_NYERO_IDOBEN).
+  szerepek:
+    A: "kereszt_kiurit_lopo(SZ)"
+    B: "partner(A)"
+    Y: "kereszt_kiurit_szin(SZ)"
+    KIURIT: "kereszt_kiurit_lapok(SZ)"
+    SA: "hossz(szin_kezben(A, SZ))"
+    SB: "hossz(szin_kezben(B, Y))"
+    RX: "min(kezhossz(B, SZ) - SA, adu_szabad(A))"
+    RY: "min(kezhossz(A, Y) - SB, adu_szabad(B))"
+  alkalmazhato: ["nem_adu(SZ)", "van(A)", "van(Y)", "van(KIURIT)", "RX >= 1", "RY >= 1"]
+  korok:
+    - {ismetles: "hossz(KIURIT)", fajta: lehiv, lap: KIURIT}
+    - {ismetles: "min(1, RX)", fajta: lop, hivo: B, lopo: A}
+    - {ismetles: "min(1, RY)", fajta: lop, hivo: A, lopo: B, szin: Y}
+    - {ismetles: "min(1, max(0, RX - 1))", fajta: lop, hivo: B, lopo: A}
+    - {ismetles: "min(1, max(0, RY - 1))", fajta: lop, hivo: A, lopo: B, szin: Y}
+    - {ismetles: "min(1, max(0, RX - 2))", fajta: lop, hivo: B, lopo: A}
+    - {ismetles: "min(1, max(0, RY - 2))", fajta: lop, hivo: A, lopo: B, szin: Y}
+    - {ismetles: "min(1, max(0, RX - 3))", fajta: lop, hivo: B, lopo: A}
+    - {ismetles: "min(1, max(0, RY - 3))", fajta: lop, hivo: A, lopo: B, szin: Y}
+  siker: "True"
+  kudarc_koltseg: 0
+  hozam: "min(RX + RY, max(1, hiany()))"
+  hasznal: [KIURIT]
+  elfogyaszt: [KIURIT]
+
 - technika: SZINKEZELES
   nev: "Színkezelés: az egyszínű elemző kezelése (k ütés legfeljebb m vesztéssel)"
   # A kotta és a siker az egyszínű elemzőből jön (motor/tervszinkezeles.py): a
