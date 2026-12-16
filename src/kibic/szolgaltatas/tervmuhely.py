@@ -2529,7 +2529,7 @@ def _step_valasz(keres: dict, dd_zar, tartalek_fv, t0: float) -> dict:
         lap = v.lap(u)
     if ok is None and lap is not None and not (kiutes_futott and lap.szin == h.adu) \
             and _van_ido_opcionalisra(keres) \
-            and not _szandekos_kiadas(v) and _kiadas_elotti_kell(rek, h, j, u, lap):
+            and not _szandekos_kiadas(v) and rek.fa is None and _kiadas_elotti_kell(rek, h, j, u, lap):
         # (a kiaduzás döntése ebben az ütésben már lefutott: a kiütést a szimuláció mérte —
         # LEPES_IDOKERET, a 101. tábla)
         # KIADAS_ELOTTI_FELULVIZSGALAT (a szerkesztő, 2026-12-07, a 72. tábla): a terv lapja
@@ -2606,6 +2606,8 @@ def _step_valasz(keres: dict, dd_zar, tartalek_fv, t0: float) -> dict:
 # az elé-lopásnál a kontrollszerzés és a vesztő hívása — 4T01 #1, 2026-12-15: a ♣4 előtti
 # felülvizsgálat a félig lejátszott elé-lopást egy sima lopásra cserélte, és bukott)
 SZANDEKOS_KIADAS = ("BEDOBAS", "BESZORITAS", "VETKOZTETO", "LOPAS_ROVID_ELELOPASSAL")
+# a vesztő lap hívása (lehiv) mint a séma része: a kikergető, a kiürítő szingli
+SZANDEKOS_VESZTO_HIVAS = ("VESZTOCSERES_KIMAGASITAS", "KERESZTLOPAS_KIURITESSEL")
 
 
 def _szandekos_kiadas(v) -> bool:
@@ -2614,9 +2616,16 @@ def _szandekos_kiadas(v) -> bool:
     eldöntötte) kiadása. Ezt nem vizsgáljuk felül: az új terv a félig lejátszott sémát már
     nem ismerné fel (a 93. táblán a ♥D kiadása helyett a ♦7 ment, a bukás)."""
     f = getattr(v, "folyo", None)
-    if not f or f[1].fajta != "kiad":
+    if not f:
         return False
     e, k = f[0], f[1]
+    if k.fajta == "lehiv" and e.p.sema.azon in SZANDEKOS_VESZTO_HIVAS and k.lap is not None \
+            and not v._nyero(k.lap):
+        # (a szerkesztő, 2026-12-16, 4E01 #12) a kikergető és a kiürítő szingli hívása (♥K az
+        # Á ellen) a séma része: a félig lejátszott kikergetést az új terv nem ismerné fel
+        return True
+    if k.fajta != "kiad":
+        return False
     return getattr(k, "ag", None) is not None or e.p.sema.azon.startswith(SZANDEKOS_KIADAS)
 
 
