@@ -494,6 +494,35 @@ def fogalmak(allas: Allas) -> dict:
                 return A, y
         return None, None
 
+    def _kereszt_kiurit(sz):
+        """KERESZTLOPAS_KIURITESSEL (a szerkesztő, 2026-12-15/16, 4E01 #12): mint a
+        keresztlopás, de a lopó kezek egyikében (vagy mindkettőben) még egy szingli van a
+        lopandó színben — ezt előbb kijátsszuk: a vesztőt kiadjuk (♥K), a nyerőt lehívjuk
+        (♣Á). Vissza: (A, Y, KIURIT) — KIURIT a két szingli, előbb a vesztő, aztán a nyerő
+        (a kiadás kontroll mellett); vagy (None, None, [])."""
+        if not a.adu or sz == a.adu:
+            return None, None, []
+        for A in a.kezek:
+            B = kovetkezo_ules(A, 2)
+            sa = a.szin(A, sz)
+            if len(sa) > 1 or not a.szin(A, a.adu) or len(a.szin(B, sz)) <= len(sa) \
+                    or not a.szin(B, a.adu):
+                continue
+            ys = [y for y in SZINEK if y not in (sz, a.adu) and len(a.szin(B, y)) <= 1
+                  and len(a.szin(A, y)) > len(a.szin(B, y)) and (sa or a.szin(B, y))]
+            if not ys:
+                continue
+            y = max(ys, key=lambda y: min(len(a.szin(A, y)) - len(a.szin(B, y)), len(a.szin(B, a.adu))))
+            if SZINEK.index(y) < SZINEK.index(sz):
+                return None, None, []         # ugyanaz a másik színről: egyszer vesszük fel
+            lapok = list(sa) + list(a.szin(B, y))
+
+            def nyero(l):
+                f = legnagyobb_kint(l.szin)
+                return f is None or l.rang > f.rang
+            return A, y, sorted(lapok, key=lambda l: nyero(l))
+        return None, None, []
+
     def nyerok_kezben(kez, sz):
         """A kéz lapjai a színben, amelyek minden kint lévő lapnál nagyobbak."""
         if kez is None:
@@ -862,6 +891,9 @@ def fogalmak(allas: Allas) -> dict:
         "rovid_adu_lopo": rovid_adu_lopo,
         "kereszt_lopo": lambda sz: _kereszt(sz)[0],
         "kereszt_szin": lambda sz: _kereszt(sz)[1],
+        "kereszt_kiurit_lopo": lambda sz: _kereszt_kiurit(sz)[0],
+        "kereszt_kiurit_szin": lambda sz: _kereszt_kiurit(sz)[1],
+        "kereszt_kiurit_lapok": lambda sz: _kereszt_kiurit(sz)[2],
         "kint_db": lambda sz: len(a.kint_szin(sz)) if sz else 0,
         "adu": lambda: a.adu,
         # LOPAS_ROVID_ELELOPASSAL (a szerkesztő, 2026-12-15): az első mellékszín (nem SZ és
