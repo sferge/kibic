@@ -92,3 +92,34 @@ def test_nyero_felso_lappal_nem_kikergetes():
     """Ha a legfelső lapunk nyerő (♦Á a kezünkben), az nem kikergetés: nincs példány."""
     kezek = dict(SAJAT, S=_kez("AKQJ5.K43.A.8432"), W=_kez("98.QJT9.KQ8.KQJT"))
     assert not _vk(_allas(kezek, "S", "S"), "D")
+
+
+# --- VESZTO_CSOKKENTO_DOBAS (a szerkesztő, 2026-12-16) ----------------------------------
+
+def _vegrehajto(kezek, felvevo, adu):
+    from kibic.motor import tervjatszo as tj
+    from kibic.motor import tervkonyvelo as tk
+    j = tj.Jatek({u: set(k) for u, k in kezek.items()}, felvevo, adu, [], tj.Terv(()))
+    return tk.Vegrehajto(tk.KTerv([]), j)
+
+
+def test_vesztocsokkento_dobas_a_szerkeszto_peldaja():
+    """Színcserével: Kelet ♣7654 a ♣ÁK2 ellen 1 vesztő, két dobás után 0 (2); ♦B654 a ♦Á
+    ellen 0 vesztő, amíg Nyugatnak van adója — dobással nem csökken (99)."""
+    v = _vegrehajto(CSERE, "E", "H")
+    assert v._veszto_csokkentes_igeny("E", "C") == 2
+    assert v._veszto_csokkentes_igeny("E", "D") == 99
+    # Nyugat ♣ÁK2-jéből a ♣2 eldobása azonnal csökkent (az ÁK alól)
+    assert v._veszto_csokkentes_igeny("W", "C") == 1
+
+
+def test_vesztocsokkento_dobas_sajat_pelda():
+    """Dél ♥K43 az asztal ♥Á65-e ellen: 1 vesztő, a ♥3 eldobása után 0 (1); ♣98432 az
+    asztal ♣Á-ja ellen: 0 vesztő (99). A dobás a kőr."""
+    kezek = {"S": _kez("AKQJ5.K43..98432"), "N": _kez("T43.A65.JT9432.A"),
+             "W": _kez("98.QJT9.AK87.KQJ"), "E": _kez("762.872.Q65.T765")}
+    assert all(len(k) == 13 for k in kezek.values())
+    v = _vegrehajto(kezek, "S", "S")
+    assert v._veszto_csokkentes_igeny("S", "H") == 1
+    assert v._veszto_csokkentes_igeny("S", "C") == 99
+    assert v._dobas("S", set()).szin == "H"
