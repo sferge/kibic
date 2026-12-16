@@ -39,7 +39,7 @@ import os as _os
 # a mérésekhez: a 2026-11-18-i szabályok ki-be kapcsolhatók (1: be)
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
-            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL", "FELTETELES_LOPAS", "ADU_ATMENET", "ELELOPAS_KONTROLL", "AZONNAL_UT", "BEGYUJTES_HALASZTAS", "KIKERGETO_NYERT", "MAGAS_ADU_CSAK_NYERO", "VESZTO_CSOKKENTO_DOBAS", "KULSO_NYERO_IDOBEN", "LOPAS_HIVAS_FELSO",
+            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL", "FELTETELES_LOPAS", "ADU_ATMENET", "ELELOPAS_KONTROLL", "AZONNAL_UT", "BEGYUJTES_HALASZTAS", "KIKERGETO_NYERT", "MAGAS_ADU_CSAK_NYERO", "VESZTO_CSOKKENTO_DOBAS", "KULSO_NYERO_IDOBEN", "LOPAS_HIVAS_FELSO", "TERV_FA",
                     "LOPHATO_NYERO", "SEMA_LAP_VEDES", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "KVAZI_NAGY_LAP", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB",
                     "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG", "SEMA_MEGORZES", "MAGAS_ADU_ELOBB",
                 "SZINKEZELES_VEDOHIVASRA", "KET_KEZ_VESZTO", "ADU_LEALLAS_FELTETEL", "VEDOHIVAS_ATMENET")}
@@ -4347,6 +4347,8 @@ class Eredmeny:
     naplok: list = field(default_factory=list)
     vilag_siker: dict = field(default_factory=dict)   # világ sorszáma -> teljesült-e (párosításhoz)
     vilag_utes: dict = field(default_factory=dict)    # világ sorszáma -> ütésszám (a várható pontértékhez)
+    # TERV_FA: világ sorszáma -> a lapok a tervezés ütésének elejétől (a fa építéséhez)
+    vilag_lapok: dict = field(default_factory=dict)
 
     @property
     def esely(self) -> float:
@@ -4461,8 +4463,13 @@ def _par_vilag(kulcs: int, i: int):
 
     def dd_vedo(j):
         return tj._vedo_lap(dd_tar(i, w, j.lapok))
-    return i, [lejatszik(t, w, felvevo, adu, lejatszott, dd_vedo, cel=cel, utes_dontes=utes_dontes,
-                         megtart=megtart) for t in ts]
+    ki = []
+    for t in ts:
+        jk: list = []
+        n = lejatszik(t, w, felvevo, adu, lejatszott, dd_vedo, cel=cel, utes_dontes=utes_dontes,
+                      megtart=megtart, jatek_ki=jk)
+        ki.append((n, tuple(jk[0].lapok[(len(lejatszott) // 4) * 4:]) if SZABALY["TERV_FA"] and jk else None))
+    return i, ki
 
 
 # KONTROLL_MEGTARTAS (a szerkesztő, 2026-12-03, a 38. tábla): az egyszerű szöktetés (a D
@@ -4608,8 +4615,11 @@ def ertekel_lepcsos(tervek: list[KTerv], vilagok: list, felvevo: str, adu: str |
                 return tj._vedo_lap(dd_tar(i, w, j.lapok))
             for t in ts:
                 r = ered[id(t)]
+                jk: list = []
                 n = lejatszik(t, w, felvevo, adu, lejatszott, dd_vedo, cel=cel, utes_dontes=utes_dontes,
-                              megtart=megtart)
+                              megtart=megtart, jatek_ki=jk)
+                if SZABALY["TERV_FA"] and jk:
+                    r.vilag_lapok[i] = tuple(jk[0].lapok[(len(lejatszott) // 4) * 4:])
                 r.n += 1
                 r.utesek += n
                 r.teljesult += n >= cel
@@ -4641,8 +4651,10 @@ def ertekel_lepcsos(tervek: list[KTerv], vilagok: list, felvevo: str, adu: str |
                     i, eredmenyek = j.result()
                     if utana is not None:
                         utana(i, vilagok[i])
-                    for t, n in zip(ts, eredmenyek):
+                    for t, (n, lapok_) in zip(ts, eredmenyek):
                         r = ered[id(t)]
+                        if lapok_ is not None:
+                            r.vilag_lapok[i] = lapok_
                         r.n += 1
                         r.utesek += n
                         r.teljesult += n >= cel
