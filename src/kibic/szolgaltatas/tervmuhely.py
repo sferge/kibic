@@ -414,10 +414,13 @@ def _lapok(xs) -> list[str]:
 def _egysegek_lista(t: KTerv) -> list:
     """Egységenként: technika, szín, szakasz, a dobás színe; az elemzős színkezelésnél a
     cél (k ütés, legfeljebb m vesztés) is — ebből építjük újra a fájlból."""
-    return [[p.sema.azon, p.szin, t.fazis[i] if t.fazis else None, p.szerepek.get("CELSZIN"),
-             p.szerepek.get("k") if p.sema.fajta == "elemzo" else parameter_ertek(p),
-             p.szerepek.get("m") if p.sema.fajta == "elemzo" else None]
-            for i, p in enumerate(t.lepesek)]
+    ki = [[p.sema.azon, p.szin, t.fazis[i] if t.fazis else None, p.szerepek.get("CELSZIN"),
+           p.szerepek.get("k") if p.sema.fajta == "elemzo" else parameter_ertek(p),
+           p.szerepek.get("m") if p.sema.fajta == "elemzo" else None]
+          for i, p in enumerate(t.lepesek)]
+    if getattr(t, "adu_kint", 0):
+        ki.append(["ADU_KINT", None, None, None, t.adu_kint, None])   # RESZLEGES_KIADUZAS
+    return ki
 
 
 def ment(kulcs: tuple, rek: Rekord, ok: str, html_nezet: str | None = None, uj: bool = False) -> None:
@@ -547,6 +550,8 @@ def betolt(kulcs: tuple, h: "Helyzet") -> Rekord | None:
 
     def terv(egysegek):
         lep = []
+        adu_kint = next((int(x[4] or 0) for x in egysegek if x and x[0] == "ADU_KINT"), 0)
+        egysegek = [x for x in egysegek if not x or x[0] != "ADU_KINT"]
         for x in egysegek:
             if x[0] == "SZINKEZELES" and len(x) > 5:
                 p = elemzo_egyseg(x[1], x[4], x[5])
@@ -558,7 +563,7 @@ def betolt(kulcs: tuple, h: "Helyzet") -> Rekord | None:
         lep = [dataclasses.replace(p, szerepek=dict(p.szerepek, CELSZIN=x[3]))
                if len(x) > 3 and x[3] else p for p, x in zip(lep, egysegek)]
         fazis = tuple(x[2] for x in egysegek) if egysegek and all(len(x) > 2 and x[2] for x in egysegek) else None
-        return KTerv(lep, ig, fazis, h.adu is not None)
+        return KTerv(lep, ig, fazis, h.adu is not None, adu_kint=adu_kint)
     fo = terv(adat["terv"]["egysegek"])
     if fo is None:
         return None

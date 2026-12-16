@@ -39,7 +39,7 @@ import os as _os
 # a mérésekhez: a 2026-11-18-i szabályok ki-be kapcsolhatók (1: be)
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
-            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL", "FELTETELES_LOPAS", "ADU_ATMENET", "ELELOPAS_KONTROLL", "AZONNAL_UT", "BEGYUJTES_HALASZTAS", "KIKERGETO_NYERT", "MAGAS_ADU_CSAK_NYERO", "VESZTO_CSOKKENTO_DOBAS", "KULSO_NYERO_IDOBEN", "LOPAS_HIVAS_FELSO", "TERV_FA",
+            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL", "FELTETELES_LOPAS", "ADU_ATMENET", "ELELOPAS_KONTROLL", "AZONNAL_UT", "BEGYUJTES_HALASZTAS", "KIKERGETO_NYERT", "MAGAS_ADU_CSAK_NYERO", "VESZTO_CSOKKENTO_DOBAS", "KULSO_NYERO_IDOBEN", "LOPAS_HIVAS_FELSO", "TERV_FA", "RESZLEGES_KIADUZAS", "KOMBINALT_FOGLALAS",
                     "LOPHATO_NYERO", "SEMA_LAP_VEDES", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "KVAZI_NAGY_LAP", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB",
                     "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG", "SEMA_MEGORZES", "MAGAS_ADU_ELOBB",
                 "SZINKEZELES_VEDOHIVASRA", "KET_KEZ_VESZTO", "ADU_LEALLAS_FELTETEL", "VEDOHIVAS_ATMENET")}
@@ -86,6 +86,9 @@ class KTerv:
     fazis: tuple | None = None
     adus: bool = True                    # színfelvétel: a nevben a kiaduzás helye is látszik
     elozetes: float | None = None        # az esély keresés nélkül (a forrásokból)
+    # RESZLEGES_KIADUZAS (a szerkesztő, 2026-12-16, 4P01 #1): ennyi védőadu kint maradhat —
+    # a kiaduzás itt megáll, a megmaradt aduinkkal lopunk (a kint maradt adu vesztő lehet)
+    adu_kint: int = 0
 
     @property
     def nev(self) -> str:
@@ -95,7 +98,8 @@ class KTerv:
             return " → ".join(p.rovid for p in self.lepesek)
         elotte = [p.rovid for p, f in zip(self.lepesek, self.fazis) if f == "E"]
         utana = [p.rovid for p, f in zip(self.lepesek, self.fazis) if f != "E"]
-        return " → ".join(elotte + ["kiaduzás"] + utana)
+        kiad = "kiaduzás" if not self.adu_kint else f"részleges kiaduzás ({self.adu_kint} adu kint marad)"
+        return " → ".join(elotte + [kiad] + utana)
 
 
 def alap_fazis(p: Peldany) -> str:
@@ -146,6 +150,12 @@ def szakasz_valtozatok(t: KTerv, max_db: int = 8) -> list[KTerv]:
             ki.append(KTerv(t.lepesek, t.igeny, f, t.adus, t.elozetes))
         if len(ki) >= max_db:
             break
+    if SZABALY["RESZLEGES_KIADUZAS"] and any(k.fajta == "lop" for p in t.lepesek for k in p.korok):
+        # RESZLEGES_KIADUZAS: a lopásos terv változata egy kint maradó védőaduval (a
+        # sorrendváltozatai közül az alap és az első másik) — a szimuláció dönt; a DD-védők
+        # hívásba jutva adut hívnak vissza, ha az a lopásainkat elviszi (adukontroll)
+        for v in list(ki[:2]):
+            ki.append(KTerv(v.lepesek, v.igeny, v.fazis, v.adus, v.elozetes, adu_kint=1))
     return ki
 
 
@@ -996,6 +1006,7 @@ class Vegrehajto:
         self.egysegek = [Egyseg(p, fazis=(terv.fazis[i] if terv.fazis else None))
                          for i, p in enumerate(terv.lepesek)]
         self.szakaszos = terv.fazis is not None
+        self.adu_kint = getattr(terv, "adu_kint", 0)
         self.j = j
         self.adu = j.adu
         self.folyo: tuple | None = None      # (egység, kör, az ütés kezdő indexe)
@@ -1355,6 +1366,8 @@ class Vegrehajto:
         kezelése alatt (az a kiaduzás) nincs általános adukör."""
         if not self.adu:
             return False
+        if self.adu_kint and self._kint_adu() <= self.adu_kint:
+            return False                          # RESZLEGES_KIADUZAS: a kiaduzás itt megáll
         if any(e.el and e.p.sema.fajta == "elemzo" and e.p.szin == self.adu for e in self.egysegek):
             return False
         for u in self._mi_kezek():
@@ -2513,6 +2526,19 @@ class Vegrehajto:
         # folytatódik” — MB 4♠, BM A-2 #5)
         if not any(e.el and e.p.szin == hivott for e in self.egysegek):
             return None
+        if SZABALY["KOMBINALT_FOGLALAS"]:
+            # KOMBINALT_FOGLALAS (a szerkesztő, 2026-12-16, 4P01 #1): kombinált terv — amíg az
+            # egyik lehetőséget próbáljuk, a másik lefoglalt lapjaihoz nem nyúlunk. Ha a
+            # színt a terv lopásra tartja (♣ÁB5 a ♣4 ellen: ♣Á-ütés, két kis treff
+            # ellopásra, a színben 0 kiadó), a védő hívására nem impasszolunk és nem
+            # engedünk ki: üt a nyerő
+            lopo = next((e for e in self.egysegek if e.el and any(
+                k.fajta == "lop" and (k.szin or e.p.szin) == hivott for k in e.p.korok[e.i:])), None)
+            nyero = [l for l in van if self._nyero(l)]
+            if lopo is not None and nyero:
+                l = min(nyero, key=lambda x: x.rang)
+                return l, (f"üt a nyerővel ({l}): a {lopo.p.rovid} lapjai foglaltak — ebből a "
+                           f"színből a tervben nincs kiadó")
         from . import tervszinkezeles as ts
         F, A = j.felvevo, j.asztal
         vedo = {"V1": kovetkezo_ules(F, 1), "V2": kovetkezo_ules(F, 3)}
