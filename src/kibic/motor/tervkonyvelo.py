@@ -39,7 +39,7 @@ import os as _os
 # a mérésekhez: a 2026-11-18-i szabályok ki-be kapcsolhatók (1: be)
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
-            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL", "FELTETELES_LOPAS", "ADU_ATMENET", "ELELOPAS_KONTROLL", "AZONNAL_UT",
+            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL", "FELTETELES_LOPAS", "ADU_ATMENET", "ELELOPAS_KONTROLL", "AZONNAL_UT", "BEGYUJTES_HALASZTAS", "KIKERGETO_NYERT", "MAGAS_ADU_CSAK_NYERO", "VESZTO_CSOKKENTO_DOBAS",
                     "LOPHATO_NYERO", "SEMA_LAP_VEDES", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "KVAZI_NAGY_LAP", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB",
                     "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG", "SEMA_MEGORZES", "MAGAS_ADU_ELOBB",
                 "SZINKEZELES_VEDOHIVASRA", "KET_KEZ_VESZTO", "ADU_LEALLAS_FELTETEL", "VEDOHIVAS_ATMENET")}
@@ -62,6 +62,7 @@ DOBAS_SZEMPONTOK = (
     ("ADU", None, "az adut megtartja"),
     ("SEMA_AR", "SEMA_MEGORZES", "egyik sémát sem adja fel"),
     ("JELOLT_ERTEK", "JELOLT_VEDES", "a legjobb jelölt terv ép marad"),
+    ("VESZTO_CSOKKENTES", "VESZTO_CSOKKENTO_DOBAS", "a színe vesztőit csökkenti"),
     ("KOLTSEG", "DOBAS_POTENCIAL", "a színe nem veszít ütést"),
     ("KEMENY", "DOBAS_POTENCIAL", "a terv kemény foglalásait kíméli"),
     ("FOGLALT", None, "a terv foglalt lapjait kíméli"),
@@ -1759,7 +1760,30 @@ class Vegrehajto:
     def _elotte_aktiv(self) -> bool:
         """Van-e még élő, kiaduzás előtti egység (a szakaszos tervben)."""
         return self.szakaszos and any(e.el and e.fazis == "E" and e.kor() is not None
-                                      for e in self.egysegek)
+                                      and not self._halasztott(e.kor()) for e in self.egysegek)
+
+    def _halasztott(self, k: Kor) -> bool:
+        """BEGYUJTES_HALASZTAS (a szerkesztő, 2026-12-15, 4E01 #12): a kiaduzás előtti
+        egység `begyujtes` köre (biztos nyerők lehívása) a kiaduzás utánra marad, amíg
+        kint adu van — a kikergetés a kiaduzás előtt, a magas lapok utána (különben
+        ellopják). Ha adukör nem mehet, a kör a kiaduzás utáni sorban jön."""
+        return SZABALY["BEGYUJTES_HALASZTAS"] and k.begyujtes and bool(self._kint_adu())
+
+    def _kikergeto_nyert(self, e: Egyseg, k: Kor) -> bool:
+        """KIKERGETO_NYERT (a szerkesztő, 2026-12-15, 4E01 #12): a kikergetéses
+        kimagasításban a védők nem ütötték a kikergetőnket (a ♥K-ra kicsi): a kör a
+        miénk, de a kint lévő felső lap megmaradt — a következő magas lapunk lesz a
+        kikergető (a hozam ugyanannyi: a kikergető ütött, a sor végén egy lap kevesebb).
+        Igaz, ha a lement kikergetők közül több ütött, mint ahány magas körünk eddig
+        kikergetőként lement."""
+        if not SZABALY["KIKERGETO_NYERT"] or e.p.sema.azon != "VESZTOCSERES_KIMAGASITAS":
+            return False
+        mieink = self.j.kezek[self.j.felvevo] | self.j.kezek[self.j.asztal]
+        kik = [kk.lap for kk in e.p.korok[:e.i] if not kk.csak_ha_siker and kk.lap is not None
+               and kk.lap not in mieink]
+        csere = [kk.lap for kk in e.p.korok[:e.i] if kk.csak_ha_siker and kk.lap is not None
+                 and kk.lap not in mieink and not self._utott(kk.lap)]
+        return sum(1 for l in kik if self._utott(l)) > len(csere)
 
     def _egyseg_sor(self, csak: str | None = None) -> list:
         """Az egységek sora; ha az első élő elemzős egység a mostani hívást egy másik
@@ -1794,6 +1818,8 @@ class Vegrehajto:
                 continue
             while e.el:
                 k = e.kor()
+                if csak == "E" and k is not None and self._halasztott(k):
+                    break                        # BEGYUJTES_HALASZTAS: a kiaduzás után
                 if k is not None and k.fajta == "elemzo":
                     ei = self.egysegek.index(e)
                     pol = self._politika(ei)
@@ -1874,6 +1900,10 @@ class Vegrehajto:
                 if k.csak_ha_siker and k.lap is not None and e.p.sema.azon in VARO_SEMAK \
                         and not self._nyero(k.lap):
                     break                        # a dobóhely még nem magas: az egység vár
+                if k.csak_ha_siker and k.lap is not None and not self._nyero(k.lap) \
+                        and self._kikergeto_nyert(e, k):
+                    self._jegyez(f"{e.p.rovid}: a kikergető ütött — {k.lap} a következő kikergető")
+                    return e, k
                 if k.csak_ha_siker and k.lap is not None:
                     if not self._nyero(k.lap):
                         e.allapot = "kudarc"
@@ -2090,6 +2120,11 @@ class Vegrehajto:
             return []
         e, k = kk
         if e.p.szin == adu or k.szin == adu or not (k.fajta == "lehiv" or k.begyujtes or k.csak_ha_siker):
+            return []
+        if SZABALY["MAGAS_ADU_CSAK_NYERO"] and k.fajta == "lehiv" and k.lap is not None \
+                and not (k.begyujtes or k.csak_ha_siker) and not self._nyero(k.lap):
+            # (a szerkesztő, 2026-12-15, 4E01 #12) a vesztő hívása (kikergető: a ♥K az Á
+            # ellen) nem nyerő lehívása: a szabály nem érvényes rá
             return []
         # a lopásos egységek maguk ütemezik az adukat (asztalfordítás, keresztlopás: BM A-6
         # #2, BM A-2 #1 — a magas adu ott a terv adott pontján jön)
@@ -3920,6 +3955,49 @@ class Vegrehajto:
         jv = self._jelolt_ertek(ctx["u"], ctx["koltseg"])
         return lambda l: -jv(l)
 
+    def _ds_veszto_csokkentes(self, ctx):
+        if not self.adu:
+            return None
+        u = ctx["u"]
+        igeny = {sz: self._veszto_csokkentes_igeny(u, sz) for sz in "SHDC"}
+        return lambda l: igeny[l.szin]
+
+    def _veszto_csokkentes_igeny(self, u: str, sz: str) -> int:
+        """VESZTO_CSOKKENTO_DOBAS (a szerkesztő, 2026-12-16, 4E01 #12): hány dobás kell még
+        `u` kezéből `sz`-ből, hogy a szín vesztője (a két kezünk együtt, a lopással
+        számolva) eggyel csökkenjen: 1 — ez a dobás csökkent; 2 — az első lépés; 99 —
+        dobással nem csökken; 100 — a dobás növeli. Vesztők: t a felső lapjaink (minden
+        kint lévő fölött), r / h a rövidebb / hosszabb kéz hossza: max(0, r - t), és ha a
+        rövidebb kéz üres, a hosszabb kéz további körei, amelyeket a felső lapok nem
+        visznek — kivéve, ha a rövidebb kézben van adu (lopja). A ♦7654 a ♦ÁK2 ellen: 1
+        vesztő, két dobás után 0 (2); a ♣B654 a ♣Á ellen: 0 vesztő, amíg van adu (99)."""
+        j = self.j
+        if sz == self.adu:
+            return 99
+        P = j.partner(u)
+        kint = j.kint(sz)
+        km = max((l.rang for l in kint), default=0)
+        t = sum(1 for k_ in (u, P) for l in j.szin(k_, sz) if l.rang > km)
+        x, y = len(j.szin(u, sz)), len(j.szin(P, sz))
+        lop = {k_: bool(self.adu and j.szin(k_, self.adu)) for k_ in (u, P)}
+
+        def v(x_, y_):
+            r, h = min(x_, y_), max(x_, y_)
+            n = max(0, r - t)
+            if r < h:
+                rovid = u if x_ < y_ else P
+                if not lop[rovid]:
+                    n += max(0, h - max(r, t))
+            return n
+
+        alap = v(x, y)
+        if x and v(x - 1, y) > alap:
+            return 100
+        for n in range(1, x + 1):
+            if v(x - n, y) < alap:
+                return n
+        return 99
+
     def _ds_koltseg(self, ctx):
         # (csak színfelvételben: szanban a hosszúsági ütéshez beütés is kell)
         return ctx["koltseg"] if self.adu else None
@@ -4095,8 +4173,10 @@ class Vegrehajto:
         kemeny = self._foglalt_kemeny()
         koltseg = self._dobas_koltseg(u)
         hossz = {sz: len(j.szin(u, sz)) for sz in "SHDC"}
-        return min(jelolt, key=lambda l: (self._nyero(l), l in kemeny, koltseg(l), l in fogl, -hossz[l.szin],
-                                          l.rang))
+        vcs = {sz: (self._veszto_csokkentes_igeny(u, sz) if SZABALY["VESZTO_CSOKKENTO_DOBAS"] else 0)
+               for sz in "SHDC"}
+        return min(jelolt, key=lambda l: (self._nyero(l), l in kemeny, vcs[l.szin], koltseg(l), l in fogl,
+                                          -hossz[l.szin], l.rang))
 
     def _dobas_ar(self, l: Lap, koltseg, lophato: set) -> float:
         """SEMA_LAP_VEDES: hány ütésbe kerül `l` eldobása — az adu és a (nem ellopható) nyerő
