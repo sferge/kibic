@@ -2942,6 +2942,10 @@ class Vegrehajto:
                     ar = 1 if self._adukor_mehet() else 5
                     if len(hl) <= self._lopas_igeny(H):
                         ar = 6               # a lopásokra foglalt adu nem átmenet
+                    elif SZABALY["KOMBINALT_FOGLALAS"] and len(rl) - 1 < self._lopas_igeny(R):
+                        # KOMBINALT_FOGLALAS: a fogadó kéz aduja is a lopásokra foglalt
+                        # (a 4P01 #1-en Kelet aduja a két treff lopásra)
+                        ar = 6
 
                 elif w in kesobbi:
                     ar = 2.5
