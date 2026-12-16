@@ -389,6 +389,56 @@
       - {ismetles: "hossz(FELETTE) - 1", fajta: lehiv, lap: "tobbi(FELETTE)", begyujtes: igen}
     siker: "birtokos(F) == bal(HK) or figura_hossz(F) == 1"
 
+- technika: SZOKTETES_ELOKESZITVE
+  rovid: "szöktetés (előkészítve: elimináció, adukiadás)"
+  nev: "Előkészített szöktetés: elimináció lopással, az adu kiadása — a figura előtt ülő védő kényszerből hívja a színt"
+  # A szerkesztő (2026-12-16, 4E01 #3, 4♠): az asztalon ♦K43, a kézben ♦9865, kint az ♦Á.
+  # A sima szöktetés (a ♦K felé) 50%; ha Kelet (a ♦K előtt ül) hívja a kárót, 100%. Ezért
+  # előbb elimináció — lopással, a kiaduzás előtt (ha aduznánk, a védők kárót dobnának):
+  # az adut is átmenetnek használjuk, aduzás közben kőrt lopunk, a treffekkel átmenve
+  # kőrt lopunk, aztán a treffek (ha Kelet ellopja a magas treffet: treffben vesztünk egy
+  # ütést, aduban nyerünk egyet). Utána a kint maradt adu kiadása: ha Kelet viszi és
+  # kárót hív, a ♦K üt; ha más színt hív, nem lopunk — vesztőt dobunk (VESZTORE_ADU), és
+  # várjuk a káró hívását; ha Nyugat viszi, a szöktetés a mi oldalunkról (a ♦K felé).
+  szerepek:
+    F: "legnagyobb_kint(SZ)"
+    V: "kozvetlen_alatta(SZ, F)"
+    VK: "keze(V)"
+    HK: "partner(VK)"
+    FELETTE: "felettunk_kezben(HK, SZ, F)"
+    KISERO: "kiseroje(VK, SZ, V)"
+    ADU: "adu()"
+    ES1: "elok_szin(SZ, 0)"
+    ER1: "elok_lopo(SZ, 0)"
+    EM1: "elok_hivo(SZ, 0)"
+    ENY1: "elok_nyerok(SZ, 0)"
+    EDB1: "elok_db(SZ, 0)"
+    ES2: "elok_szin(SZ, 1)"
+    ER2: "elok_lopo(SZ, 1)"
+    EM2: "elok_hivo(SZ, 1)"
+    ENY2: "elok_nyerok(SZ, 1)"
+    EDB2: "elok_db(SZ, 1)"
+    NYADU: "felettunk(ADU, legnagyobb_kint(ADU))"
+    KIAD: "fele_felfele(kint_db(ADU)) - hossz(NYADU)"
+  alkalmazhato: ["nem_adu(SZ)", "van(ADU)", "van(F)", "van(V)", "hossz(felettunk_kezben(VK, SZ, F)) == 0",
+                 "kezhossz(HK, SZ) >= hossz(FELETTE) + 1", "kezhossz(VK, SZ) >= 2",
+                 "elok_szinek(SZ) >= 1", "elok_szinek(SZ) <= 2", "EDB1 + EDB2 >= 1", "KIAD == 1"]
+  korok:
+    - {ismetles: "ha(hossz(ENY1) == 0, EDB1, 0)", fajta: lop, hivo: EM1, lopo: ER1, szin: ES1}
+    - {ismetles: "hossz(ENY1)", fajta: lehiv, lap: ENY1}
+    - {ismetles: "ha(hossz(ENY1) > 0, EDB1, 0)", fajta: lop, hivo: EM1, lopo: ER1, szin: ES1}
+    - {ismetles: "hossz(ENY2)", fajta: lehiv, lap: ENY2}
+    - {ismetles: "EDB2", fajta: lop, hivo: EM2, lopo: ER2, szin: ES2}
+    - {ismetles: "hossz(NYADU)", fajta: lehiv, lap: NYADU}
+    - {ismetles: "KIAD", fajta: kiad, szin: ADU}
+    - {fajta: impassz, hivo: HK, lap: V}
+    - {ismetles: "hossz(FELETTE)", fajta: lehiv, lap: FELETTE, begyujtes: igen}
+  siker: "birtokos(F) == bal(HK)"
+  kudarc_koltseg: 1
+  hozam: 2
+  hasznal: ["[V]", FELETTE, KISERO, ENY1, ENY2, NYADU]
+  elfogyaszt: ["[V]", FELETTE, ENY1, ENY2, NYADU]
+
 - technika: VESZTOCSERE
   nev: "Vesztőcsere: a másik kéz többletnyerőire vesztőt dobunk"
   # Játékmód: VESZTOCSERE (jatekmodok.yaml). Az egyik kéz nyerői a színben több,

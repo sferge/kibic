@@ -270,3 +270,37 @@ def adu_marad(a) -> bool:
         return False
     kint = len(a.kint_szin(a.adu))
     return max(len(a.szin(k, a.adu)) for k in a.kezek) > kint
+
+
+def elok_elim(a, sz: str) -> list:
+    """SZOKTETES_ELOKESZITVE (a szerkesztő, 2026-12-16, 4E01 #3): a szöktetés előtt a
+    többi mellékszín eliminálása lopással (a kiaduzás előtt — ha aduznánk, a védők a
+    kényszerszínt dobnák). Színenként (szín, R lopó kéz, M partner, a lehívandó nyerők, a
+    lopások száma): R a színben rövidebb, és legfeljebb annyi lapja van, ahány nyerőnk
+    (R a nyerőkre követ, utána üres); M maradék lapjait R lopja. A tisztán lopott színek
+    előbb (a kőröket lopjuk aduzás közben, aztán a treffek). R adujából a lopások után is
+    marad egy (a kontrollra). Üres lista, ha valamelyik szín nem eliminálható."""
+    if not a.adu or sz == a.adu:
+        return []
+    ki = []
+    igeny = {k: 0 for k in a.kezek}
+    for s in SZINEK:
+        if s in (a.adu, sz) or ures_mindket(a, s):
+            continue
+        kint = a.kint_szin(s)
+        # (a nyers lapok: a folyó ütésben a nyerő megy — az a lehívások egyike)
+        nyero = sorted([l for k in a.kezek for l in a.szin(k, s) if not kint or l.rang > kint[0].rang],
+                       key=lambda l: -l.rang)
+        k1, k2 = a.kezek
+        R, M = (k1, k2) if len(a.szin(k1, s)) <= len(a.szin(k2, s)) else (k2, k1)
+        rl, ml = a.szin(R, s), a.szin(M, s)
+        if len(rl) > len(nyero) or not a.szin(R, a.adu):
+            return []
+        db = max(0, len(ml) - len(nyero))
+        if len(rl) == len(ml) and db == 0 and not nyero:
+            return []
+        igeny[R] += db
+        ki.append((s, R, M, nyero, db))
+    if not ki or any(len(a.szin(k, a.adu)) < n + 1 for k, n in igeny.items() if n):
+        return []
+    return sorted(ki, key=lambda x: (len(x[3]), -x[4]))

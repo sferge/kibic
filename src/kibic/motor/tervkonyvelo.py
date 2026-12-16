@@ -39,7 +39,7 @@ import os as _os
 # a mérésekhez: a 2026-11-18-i szabályok ki-be kapcsolhatók (1: be)
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
-            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL", "FELTETELES_LOPAS", "ADU_ATMENET", "ELELOPAS_KONTROLL", "AZONNAL_UT", "BEGYUJTES_HALASZTAS", "KIKERGETO_NYERT", "MAGAS_ADU_CSAK_NYERO", "VESZTO_CSOKKENTO_DOBAS", "KULSO_NYERO_IDOBEN", "LOPAS_HIVAS_FELSO", "TERV_FA", "RESZLEGES_KIADUZAS", "KOMBINALT_FOGLALAS",
+            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL", "FELTETELES_LOPAS", "ADU_ATMENET", "ELELOPAS_KONTROLL", "AZONNAL_UT", "BEGYUJTES_HALASZTAS", "KIKERGETO_NYERT", "MAGAS_ADU_CSAK_NYERO", "VESZTO_CSOKKENTO_DOBAS", "KULSO_NYERO_IDOBEN", "LOPAS_HIVAS_FELSO", "TERV_FA", "RESZLEGES_KIADUZAS", "KOMBINALT_FOGLALAS", "UTKOZO_ALAP",
                     "LOPHATO_NYERO", "SEMA_LAP_VEDES", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "KVAZI_NAGY_LAP", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB",
                     "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG", "SEMA_MEGORZES", "MAGAS_ADU_ELOBB",
                 "SZINKEZELES_VEDOHIVASRA", "KET_KEZ_VESZTO", "ADU_LEALLAS_FELTETEL", "VEDOHIVAS_ATMENET")}
@@ -872,6 +872,16 @@ def tervjeloltek(allas: Allas, technikak: dict, max_db: int = 60, igeny: int = 1
         szabad = [p for p in esely if not any(_utkozik(p, q) for q in alap)]
         for p in szabad:
             hozzaad(alap + [p])
+        if SZABALY["UTKOZO_ALAP"]:
+            # UTKOZO_ALAP (a szerkesztő, 2026-12-16, 4E01 #3): az esélyes egység, amely a
+            # biztos készlet egy egységével ütközik (az előkészített szöktetés maga hívja le a
+            # ♣ÁKD-t, mint a ♣ vesztőcsere), a készlet nem ütköző részével is jelölt
+            for p in esely:
+                if p in szabad:
+                    continue
+                maradek = [q for q in alap if not _utkozik(p, q)]
+                if len(maradek) < len(alap):
+                    hozzaad(maradek + [p])
         for a in szabad:
             if a.sema.kudarc_koltseg and not (
                     # FELTETELES (a szerkesztő, 2026-11-23, MB 49): próba az is, aminek a
@@ -2863,13 +2873,13 @@ class Vegrehajto:
                 or j.szin(H, k.szin)
             if not sajat or j.szin(P, k.szin) or not j.szin(P, self.adu):
                 return []
-            adukor = self._lopas_elotti_adukor(H, P, e)
+            adukor = self._lopas_elotti_adukor(H, P, e, k.szin)
             if adukor is not None:
                 return [Jelolt(adukor, ar, f"{e.p.rovid}: adukör a lopás előtt ({adukor})")]
             return [Jelolt(sajat[0], ar, cim, {P: ("lop",)}, (ei, k))]
         return []
 
-    def _lopas_elotti_adukor(self, H: str, L: str, e: Egyseg) -> Lap | None:
+    def _lopas_elotti_adukor(self, H: str, L: str, e: Egyseg, sz: str | None = None) -> Lap | None:
         """LOPAS_ELOTT_ADU (BM A-13, a szerkesztő: „két aduzás után az asztal lopja”): a
         rövid kezes lopás előtt annyi adukört hívunk a hívó kéz felső aduival, amennyi
         után a lopó kéznek a hátralévő lopásaihoz elég adója marad — így a védők közül,
@@ -2877,7 +2887,7 @@ class Vegrehajto:
         kint lévő adunál nagyobb (az adukör nem ad ki ütést)."""
         if not SZABALY["LOPAS_ELOTT_ADU"] or not self.adu:
             return None
-        if e.p.sema.azon != "VESZTORE_VESZTO":
+        if e.p.sema.azon not in ("VESZTORE_VESZTO", "SZOKTETES_ELOKESZITVE"):
             # egyelőre csak a vesztőre vesztő lopásánál: általánosan (minden rövid kezes
             # lopás előtt) a 40 partin rontott (4N01 #2: 93% → 63%, 4P01 #1, 4D01 #1)
             return None
@@ -2893,6 +2903,18 @@ class Vegrehajto:
         if len(j.szin(L, self.adu)) <= kell:
             return None
         legf = max(l.rang for l in kint)
+        if e.p.sema.azon == "SZOKTETES_ELOKESZITVE":
+            # (a szerkesztő, 2026-12-16, 4E01 #3) „aduzás közben kőrt lopni”: az adu is
+            # átmenet — csak akkor hívunk adut a lopás előtt, ha a lopó kéz után ülő védő
+            # felülophat (üres lehet a színben), és a felső adu a lopó kézben van: a hívó
+            # kéz kis adujával megyünk át hozzá (a ♥3 a ♥Á-hoz, a ♥D lehull); a lopásokhoz
+            # marad elég adu. (A hívó kéz felső aduja átmenetnek kell, nem hívjuk le.)
+            utana = kovetkezo_ules(L, 1)
+            if sz and j.szin(H, self.adu) and any(l.rang > legf for l in j.szin(L, self.adu)) \
+                    and len(j.szin(L, self.adu)) - 1 >= kell and not any(l.rang > legf for l in j.szin(H, self.adu)) \
+                    and self._ures_esely(utana, sz) >= ELOK_FELULLOPAS_KUSZOB:
+                return min(j.szin(H, self.adu), key=lambda l: l.rang)
+            return None
         felso = sorted((l for l in j.szin(H, self.adu) if l.rang > legf), key=lambda l: l.rang)
         return felso[0] if felso else None
 
@@ -4513,6 +4535,9 @@ ELVAGAS_KUSZOB = float(os.getenv("KIBIC_ELVAGAS_KUSZOB", "0.10"))
 # MAGAS_LOPAS (finomítva, a szerkesztő, 2026-12-06): a felüllopás veszélye „nagy
 # valószínűség”, ha a mögöttünk jövő védő legalább ennyi eséllyel üres a színben
 FELULLOPAS_KUSZOB = float(os.getenv("KIBIC_FELULLOPAS_KUSZOB", "0.50"))
+# SZOKTETES_ELOKESZITVE: az adukör a lopás előtt már kisebb felülopási eséllyel is (az adu
+# a lopó kéz felső adujához megy át, ütést nem ad ki)
+ELOK_FELULLOPAS_KUSZOB = float(os.getenv("KIBIC_ELOK_FELULLOPAS_KUSZOB", "0.20"))
 _KONTROLL_PAR = {"SZOKTETES_FELSO_ELOBB": "SZOKTETES", "EJTES": "SZOKTETES"}
 
 
