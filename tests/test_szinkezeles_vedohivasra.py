@@ -132,5 +132,18 @@ def test_a_kozlekedes_a_dama(monkeypatch, tmp_path):
 
 def test_a_kozlekedes_kikapcsolva_a_regi(monkeypatch, tmp_path):
     monkeypatch.setitem(tk.SZABALY, "VEDOHIVAS_ATMENET", False)
+    # (a NYERO_OSSZEVETES a terv szimulációjával ugyanide jut — a régi viselkedéshez ki)
+    from kibic.szolgaltatas import tervmuhely as tm
+    monkeypatch.setattr(tm, "SZABALY_NYERO_OSSZEVETES", False)
     v = _lep_b3(monkeypatch, tmp_path)
     assert v["action"]["card"] == "D6", v.get("summary")
+
+
+def test_a_nyero_osszevetes_a_kozlekedesi_szabaly_nelkul_is_a_damat_adja(monkeypatch, tmp_path):
+    """NYERO_OSSZEVETES (a szerkesztő, 2026-12-16): a színelemző csábító lapja (♦6) helyett a
+    terv szimulációja az „üt a nyerővel”-t is lefuttatja — a 3. tábla közlekedési hibáját a
+    VEDOHIVAS_ATMENET nélkül is elkerüli (♦D)."""
+    monkeypatch.setitem(tk.SZABALY, "VEDOHIVAS_ATMENET", False)
+    v = _lep_b3(monkeypatch, tmp_path)
+    assert v["action"]["card"] == "DQ", v.get("summary")
+    assert "a teljes terv szerint" in v.get("summary", "")
