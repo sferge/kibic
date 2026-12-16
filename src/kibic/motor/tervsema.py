@@ -870,6 +870,12 @@ def fogalmak(allas: Allas) -> dict:
         # BESZORITAS (a szerkesztő, 2026-12-08)
         "bsz_szerep": lambda sz, n: (_beszoritas(a, sz) or {}).get(n),
         "vb_szerep": lambda sz, n: (_vetkozteto(a, sz) or {}).get(n),
+        "elok_szin": lambda sz, i: (_bd.elok_elim(a, sz)[i:i + 1] or [(None,) * 5])[0][0],
+        "elok_lopo": lambda sz, i: (_bd.elok_elim(a, sz)[i:i + 1] or [(None,) * 5])[0][1],
+        "elok_hivo": lambda sz, i: (_bd.elok_elim(a, sz)[i:i + 1] or [(None,) * 5])[0][2],
+        "elok_nyerok": lambda sz, i: list((_bd.elok_elim(a, sz)[i:i + 1] or [(None, None, None, [], 0)])[0][3]),
+        "elok_db": lambda sz, i: (_bd.elok_elim(a, sz)[i:i + 1] or [(None, None, None, [], 0)])[0][4],
+        "elok_szinek": lambda sz: len(_bd.elok_elim(a, sz)),
         "sajat_lopva_szin": lambda sz: (_bd.sajat_lopva(a, sz) or (None,) * 5)[0],
         "sajat_lopva_lopo": lambda sz: (_bd.sajat_lopva(a, sz) or (None,) * 5)[1],
         "sajat_lopva_hivo": lambda sz: (_bd.sajat_lopva(a, sz) or (None,) * 5)[2],

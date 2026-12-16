@@ -270,3 +270,53 @@ def adu_marad(a) -> bool:
         return False
     kint = len(a.kint_szin(a.adu))
     return max(len(a.szin(k, a.adu)) for k in a.kezek) > kint
+
+
+def elok_elim(a, sz: str) -> list:
+    """SZOKTETES_ELOKESZITVE (a szerkesztő, 2026-12-16, 4E01 #3): a szöktetés előtt a
+    többi mellékszín eliminálása lopással (a kiaduzás előtt — ha aduznánk, a védők a
+    kényszerszínt dobnák). Színenként (szín, R lopó kéz, M partner, a lehívandó nyerők, a
+    lopások száma): R a színben rövidebb, és legfeljebb annyi lapja van, ahány nyerőnk
+    (R a nyerőkre követ, utána üres); M maradék lapjait R lopja. A tisztán lopott színek
+    előbb (a kőröket lopjuk aduzás közben, aztán a treffek). R adujából a lopások után is
+    marad egy (a kontrollra). Üres lista, ha valamelyik szín nem eliminálható."""
+    if not a.adu or sz == a.adu:
+        return []
+    ki = []
+    igeny = {k: 0 for k in a.kezek}
+    for s in SZINEK:
+        if s in (a.adu, sz) or ures_mindket(a, s):
+            continue
+        kint = a.kint_szin(s)
+        # (a nyers lapok: a folyó ütésben a nyerő megy — az a lehívások egyike)
+        nyero = sorted([l for k in a.kezek for l in a.szin(k, s) if not kint or l.rang > kint[0].rang],
+                       key=lambda l: -l.rang)
+        k1, k2 = a.kezek
+        R, M = (k1, k2) if len(a.szin(k1, s)) <= len(a.szin(k2, s)) else (k2, k1)
+        rl, ml = a.szin(R, s), a.szin(M, s)
+        if len(rl) > len(nyero) or not a.szin(R, a.adu):
+            return []
+        db = max(0, len(ml) - len(nyero))
+        if len(rl) == len(ml) and db == 0 and not nyero:
+            return []
+        ki.append((s, R, M, nyero, db))
+    if not ki:
+        return []
+    # (a szerkesztő, 2026-12-16) az adu: a felső aduk a kiaduzáshoz, a lopások, és 1 adu
+    # kontrollnak (ha a magas aduval lopás után nem kárót hívnak, megadhassuk a szöktetést).
+    # A lopások kerete ennyi; a kevesebb nyerős szín lopása előbb (a kőrök), a többnyerős
+    # szín az átmenet, aztán lehívjuk (a treffek — ha Kelet a magas treffet lopja, az a
+    # bedobás: treffben vesztünk egy ütést, aduban nyerünk egyet)
+    kint = a.kint_szin(a.adu)
+    felso = [l for k in a.kezek for l in a.szin(k, a.adu) if not kint or l.rang > kint[0].rang]
+    # (minden felső adu köre a lopó kézből is visz egy adut: a ♠Á és a ♠K két kör)
+    keret = {k: len(a.szin(k, a.adu)) - len(felso) - 1 for k in a.kezek}
+    ki.sort(key=lambda x: (len(x[3]), -x[4]))
+    ki2 = []
+    for s_, R, M, nyero, db in ki:
+        d = max(0, min(db, keret[R]))
+        keret[R] -= d
+        ki2.append((s_, R, M, nyero, d))
+    if not any(x[4] for x in ki2):
+        return []
+    return ki2
