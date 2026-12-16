@@ -140,6 +140,11 @@ SZABALY_FELBE = os.getenv("KIBIC_K_FELBE_TERV", "1") != "0"
 # HIVASRA_TETT_LAP (a szerkesztő, 2026-11-22, BM A-12): a védő hívására tett lapunk is a
 # terv része — ha a választás a terv szempontjából számít, a tervek szimulációja dönt
 SZABALY_HIVASRA = os.getenv("KIBIC_K_HIVASRA_TETT_LAP", "1") != "0"
+# NYERO_OSSZEVETES (a szerkesztő, 2026-12-16, 4P01 #1): a védő hívására a színelemző
+# „csábító” impassza / kiengedése helyett az „üt a nyerővel” is lefut a terv szimulációjában
+# (ugyanazokon a világokon) — az impassz csak akkor marad, ha a teljes terv szerint sem
+# rosszabb (egy későbbi átmenet, a védő visszahívása, a sorrend is benne van)
+SZABALY_NYERO_OSSZEVETES = os.getenv("KIBIC_K_NYERO_OSSZEVETES", "1") != "0"
 # VESZTORE_ADU: a lépéskérésnél is mérlegeljük a lopás helyetti vesztődobást
 SZABALY_VESZTORE_ADU = os.getenv("KIBIC_K_VESZTORE_ADU", "1") != "0"
 # GYENGE_TERV: új ütés elején újratervezés, ha a terv esélye GYENGE_ESELY alatt van, vagy
@@ -414,10 +419,13 @@ def _lapok(xs) -> list[str]:
 def _egysegek_lista(t: KTerv) -> list:
     """Egységenként: technika, szín, szakasz, a dobás színe; az elemzős színkezelésnél a
     cél (k ütés, legfeljebb m vesztés) is — ebből építjük újra a fájlból."""
-    return [[p.sema.azon, p.szin, t.fazis[i] if t.fazis else None, p.szerepek.get("CELSZIN"),
-             p.szerepek.get("k") if p.sema.fajta == "elemzo" else parameter_ertek(p),
-             p.szerepek.get("m") if p.sema.fajta == "elemzo" else None]
-            for i, p in enumerate(t.lepesek)]
+    ki = [[p.sema.azon, p.szin, t.fazis[i] if t.fazis else None, p.szerepek.get("CELSZIN"),
+           p.szerepek.get("k") if p.sema.fajta == "elemzo" else parameter_ertek(p),
+           p.szerepek.get("m") if p.sema.fajta == "elemzo" else None]
+          for i, p in enumerate(t.lepesek)]
+    if getattr(t, "adu_kint", 0):
+        ki.append(["ADU_KINT", None, None, None, t.adu_kint, None])   # RESZLEGES_KIADUZAS
+    return ki
 
 
 def ment(kulcs: tuple, rek: Rekord, ok: str, html_nezet: str | None = None, uj: bool = False) -> None:
@@ -547,6 +555,8 @@ def betolt(kulcs: tuple, h: "Helyzet") -> Rekord | None:
 
     def terv(egysegek):
         lep = []
+        adu_kint = next((int(x[4] or 0) for x in egysegek if x and x[0] == "ADU_KINT"), 0)
+        egysegek = [x for x in egysegek if not x or x[0] != "ADU_KINT"]
         for x in egysegek:
             if x[0] == "SZINKEZELES" and len(x) > 5:
                 p = elemzo_egyseg(x[1], x[4], x[5])
@@ -558,7 +568,7 @@ def betolt(kulcs: tuple, h: "Helyzet") -> Rekord | None:
         lep = [dataclasses.replace(p, szerepek=dict(p.szerepek, CELSZIN=x[3]))
                if len(x) > 3 and x[3] else p for p, x in zip(lep, egysegek)]
         fazis = tuple(x[2] for x in egysegek) if egysegek and all(len(x) > 2 and x[2] for x in egysegek) else None
-        return KTerv(lep, ig, fazis, h.adu is not None)
+        return KTerv(lep, ig, fazis, h.adu is not None, adu_kint=adu_kint)
     fo = terv(adat["terv"]["egysegek"])
     if fo is None:
         return None
@@ -1487,6 +1497,41 @@ def _lepes_utes_dontes(keres: dict, h: Helyzet, rek: Rekord, dd_zar):
     v = utes_dontes(h, vl, tar, _cel(h.kontraktus, rek.cel_lent), max(1.0, _hatarido_s(keres) / 2), [rek.terv],
                     hatar=time.time() + _hatarido_s(keres) if SZABALY_HATARIDO else None)
     return (v[0], v[1], v[3]) if v else None
+
+
+def _nyero_osszevetes(keres: dict, h: Helyzet, rek: Rekord, dd_zar, v, u: str, lap: Lap):
+    """NYERO_OSSZEVETES: a színelemző a védő hívására nem a nyerőt tenné (impassz,
+    kiengedés). A terv szimulációja ugyanazokon a világokon: a terv lapja és az „üt a
+    nyerővel” (a legolcsóbb nyerő). Ha a nyerő legalább egy világgal jobb, az megy.
+    Vissza: (lap, indoklás) vagy None (marad a terv lapja)."""
+    utes = h.lejatszott[len(h.lejatszott) - len(h.lejatszott) % 4:]
+    if not utes or utes[0][0] in (h.felvevo, h.asztal):
+        return None
+    hivott = utes[0][1].szin
+    nyerok = [l for l in h.allas_mb.legalis if l.szin == hivott and v._nyero(l)]
+    if not nyerok or lap in nyerok:
+        return None
+    w = min(nyerok, key=lambda x: x.rang)
+    try:
+        _, kint = _allas(h, h.lejatszott)
+        vl, tar = _vilag_keszlet(h, kint, VILAG, _dd_fv(dd_zar))
+        vln = vl[:UTES_VILAG]
+        cel = _cel(h.kontraktus, rek.cel_lent)
+        hatar = time.time() + _hatarido_s(keres) / 2 if SZABALY_HATARIDO else None
+        alap = ertekel_lepcsos([rek.terv], vln, h.felvevo, h.adu, h.lejatszott, tar, cel, elso=len(vln),
+                               hatar=hatar, min_vilag=0, allj=_megallito())
+        if not alap or not alap[0].n:
+            return None
+        n = alap[0].n
+        d = {len(h.lejatszott): (u, w, "üt a nyerővel (a terv szimulációja szerint)")}
+        er = ertekel_lepcsos([rek.terv], vln[:n], h.felvevo, h.adu, h.lejatszott, tar, cel, elso=n,
+                             utes_dontes=d, hatar=hatar, min_vilag=0, allj=_megallito())
+    except Exception:                            # noqa: BLE001 — marad a terv lapja
+        return None
+    if not er or er[0].n < n or er[0].teljesult <= alap[0].teljesult:
+        return None
+    return w, (f"üt a nyerővel ({_lap(w)}): a teljes terv szerint {er[0].teljesult}/{n}, a színkezelés "
+               f"lapja ({_lap(lap)}) {alap[0].teljesult}/{n} — az impassz rontaná a tervet")
 
 
 def _terv_nev(rek: Rekord) -> str:
@@ -2519,6 +2564,16 @@ def _step_valasz(keres: dict, dd_zar, tartalek_fv, t0: float) -> dict:
                 lap = uj
             else:
                 v.naplo.append(szoveg)
+            with _ZAR:
+                ment(kulcs, rek, szoveg)
+    if ok is None and lap is not None and SZABALY_NYERO_OSSZEVETES and len(h.lejatszott) % 4 \
+            and _van_ido_opcionalisra(keres) \
+            and any("a színkezelés szerint (a védő hívására)" in x for x in v.naplo[elotte:]):
+        uj = _nyero_osszevetes(keres, h, rek, dd_zar, v, u, lap)
+        if uj is not None:
+            lap, szoveg = uj
+            v.naplo[elotte:] = [szoveg]
+            rek.utes_dontes = list(rek.utes_dontes or []) + [[len(h.lejatszott), u, str(lap), szoveg]]
             with _ZAR:
                 ment(kulcs, rek, szoveg)
     if ok is None and any("nem játszható" in x for x in v.naplo[elotte:]):
