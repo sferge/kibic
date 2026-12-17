@@ -327,6 +327,44 @@
   hasznal: [KIURIT]
   elfogyaszt: [KIURIT]
 
+
+- technika: MAGAS_KERESZTLOPAS
+  nev: "Keresztlopás kvázi magas adukkal: a kiadók és a kiürítés után felváltva, magasan lopunk (aduzás helyett)"
+  rovid: "magas keresztlopás"
+  # A szerkesztő (2026-12-17, 4E01 #2): ha az aduink — a védők legfeljebb két magas
+  # aduja (biztos kiadók) kivételével — mind nagyobbak a védők többi adujánál, mindegy,
+  # hogy aduzásra vagy lopásra használjuk őket: felüllopás és magas elé-lopás nem
+  # fenyeget. A szükséges kiadók és a kiürítés után felváltva lopunk, mindig magasan; a
+  # partner ellopható nyerőjét (4-1 adunál a negyedik védőadu vinné el, pl. a ♦K) is
+  # ellopjuk. Aduköltségvetés: a védők minden beütésnél (kiadás, magas adu) adut hívhatnak
+  # — kezenként egy adu; saját aduhívás nincs (az mindig két kör: ütnek és visszahívják).
+  # A minta: Nyugat ♠KDB10 ♥7 ♦ÁK432 ♣732, Kelet ♠9876 ♥ÁK654 ♦5 ♣Á54, kint ♠Á5432 —
+  # ♥Á, ♥K (rá treff dobás), ♦ÁK, ♣Á, és 3+3 magas lopás (az aduzással csak 8 ütés).
+  szerepek:
+    A: "mk('A')"
+    B: "mk('B')"
+    RX: "mk('RX')"
+    RY: "mk('RY')"
+    KIAD: "mk('KIAD')"
+    KIURIT: "mk('KIURIT')"
+  alkalmazhato: ["SZ == adu()", "van(A)", "RX >= 1", "RY >= 1"]
+  korok:
+    - {ismetles: "hossz(KIURIT)", fajta: lehiv, lap: KIURIT}
+    - {ismetles: "ha(mk_szin(A, 0), 1, 0)", fajta: lop, hivo: B, lopo: A, szin: "mk_szin(A, 0)"}
+    - {ismetles: "ha(mk_szin(B, 0), 1, 0)", fajta: lop, hivo: A, lopo: B, szin: "mk_szin(B, 0)"}
+    - {ismetles: "ha(mk_szin(A, 1), 1, 0)", fajta: lop, hivo: B, lopo: A, szin: "mk_szin(A, 1)"}
+    - {ismetles: "ha(mk_szin(B, 1), 1, 0)", fajta: lop, hivo: A, lopo: B, szin: "mk_szin(B, 1)"}
+    - {ismetles: "ha(mk_szin(A, 2), 1, 0)", fajta: lop, hivo: B, lopo: A, szin: "mk_szin(A, 2)"}
+    - {ismetles: "ha(mk_szin(B, 2), 1, 0)", fajta: lop, hivo: A, lopo: B, szin: "mk_szin(B, 2)"}
+    - {ismetles: "ha(mk_szin(A, 3), 1, 0)", fajta: lop, hivo: B, lopo: A, szin: "mk_szin(A, 3)"}
+    - {ismetles: "ha(mk_szin(B, 3), 1, 0)", fajta: lop, hivo: A, lopo: B, szin: "mk_szin(B, 3)"}
+    - {ismetles: "ha(mk_szin(A, 4), 1, 0)", fajta: lop, hivo: B, lopo: A, szin: "mk_szin(A, 4)"}
+    - {ismetles: "ha(mk_szin(B, 4), 1, 0)", fajta: lop, hivo: A, lopo: B, szin: "mk_szin(B, 4)"}
+  siker: "True"
+  kudarc_koltseg: 0
+  hozam: "min(RX + RY, max(1, hiany()))"
+  hasznal: [KIURIT]
+  elfogyaszt: [KIURIT]
 - technika: SZINKEZELES
   nev: "Színkezelés: az egyszínű elemző kezelése (k ütés legfeljebb m vesztéssel)"
   # A kotta és a siker az egyszínű elemzőből jön (motor/tervszinkezeles.py): a

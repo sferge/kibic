@@ -385,6 +385,72 @@ def _kontroll_hiany(a: Allas, sz: str, adu: str | None) -> str | None:
     return None
 
 
+def magas_kereszt(a: Allas) -> dict | None:
+    """MAGAS_KERESZTLOPAS (a szerkesztő, 2026-12-17, 4E01 #2): keresztlopás kvázi magas
+    adukkal. A védők legfeljebb két adója lehet a mi legnagyobb adunk fölött (ezek biztos
+    kiadók); a többi védőadu legnagyobbika a küszöb: a nála nagyobb aduink a magasak —
+    ezekkel lopunk, felüllopás és magas elé-lopás nem fenyeget. Színenként a rövidebb
+    kezünk lop; előbb kiürül: a partner nyerőire követ, ill. a saját lapjait kijátssza
+    (a vesztőt kiadva). A védők minden beütésnél (a kiadások és a magas aduik) adut
+    hívhatnak: kezenként egy adu. Vissza: a szerepek szótára, vagy None."""
+    adu = a.adu
+    if not adu:
+        return None
+    from .tervbedobas import _szin as _sz       # a kéz lapjai a folyó ütés követése után
+    F, A = a.felvevo, a.asztal
+    mi = {k: sorted(_sz(a, k, adu), key=lambda l: -l.rang) for k in (F, A)}
+    if not mi[F] or not mi[A]:
+        return None
+    kint = a.kint_szin(adu)
+    csucs = max(l.rang for k in mi for l in mi[k])
+    felso = [l for l in kint if l.rang > csucs]
+    if len(felso) > 2:
+        return None
+    alatta = [l.rang for l in kint if l.rang < csucs]
+    kuszob = max(alatta) if alatta else 0
+    magas = {k: [l for l in mi[k] if l.rang > kuszob] for k in mi}
+    szinek = {F: [], A: []}          # a kéz lopásai: [(szín, db)]
+    kiurit: list[tuple[int, Lap]] = []
+    kiad = 0
+    for sz in SZINEK:
+        if sz == adu:
+            continue
+        nf, na = len(_sz(a, F, sz)), len(_sz(a, A, sz))
+        if nf == na:
+            continue
+        R, P = (F, A) if nf < na else (A, F)
+        rl, pl = _sz(a, R, sz), _sz(a, P, sz)
+        f = a.kint_szin(sz)
+        nyero_p = [l for l in pl if not f or l.rang > f[0].rang]
+        # a kiürítés körei: a partner nyerői (felülről), aztán a lopó kéz saját lapjai
+        korok = sorted(nyero_p, key=lambda l: -l.rang)[:len(rl)]
+        if len(korok) < len(rl):
+            sajat = sorted(rl, key=lambda l: l.rang)[:len(rl) - len(korok)]
+            v = sum(1 for x in f if x.rang > max(l.rang for k in (F, A) for l in _sz(a, k, sz)))
+            v = min(v, len(sajat))
+            kiad += v
+            korok = sajat + korok
+        else:
+            v = 0
+        # a kiadós színek előbb (a kiadók hamar)
+        kiurit += [(0 if v else 1, l) for l in korok]
+        db = len(pl) - len(rl)
+        if db > 0:
+            szinek[R].append((sz, db))
+    if not szinek[F] or not szinek[A]:
+        return None
+    # a védők adukörei a lopások előtt/közben: a kiürítés kiadásainál egy-egy, és ha már
+    # ütésben vannak, a magas aduikkal is (♦Á után ♠Á, majd újabb adu: 4E01 #2); a
+    # később kiadott vesztők (a lopások után) nem számítanak
+    d = kiad + (len(felso) if kiad else 0)
+    eff = {k: max(0, min(len(magas[k]), len(mi[k]) - d)) for k in mi}
+    rx = {k: min(sum(n for _, n in szinek[k]), eff[k]) for k in mi}
+    sor = {k: [s for s, n in sorted(szinek[k], key=lambda x: -x[1]) for _ in range(n)][:rx[k]] for k in mi}
+    return {"A": F, "B": A, "RX": rx[F], "RY": rx[A], "KIAD": kiad, "D": d,
+            "KIURIT": [l for _, l in sorted(kiurit, key=lambda x: x[0])],
+            "MAGAS": magas[F] + magas[A], "SOR": sor}
+
+
 def _atmenetek(a: Allas, k: str | None, sz: str) -> int:
     if not k or k not in a.kezek:
         return 0
@@ -522,6 +588,13 @@ def fogalmak(allas: Allas) -> dict:
                 return f is None or l.rang > f.rang
             return A, y, sorted(lapok, key=lambda l: nyero(l))
         return None, None, []
+
+    _mk_tar: list = []
+
+    def _mk():
+        if not _mk_tar:
+            _mk_tar.append(magas_kereszt(a))
+        return _mk_tar[0]
 
     def nyerok_kezben(kez, sz):
         """A kéz lapjai a színben, amelyek minden kint lévő lapnál nagyobbak."""
@@ -900,6 +973,10 @@ def fogalmak(allas: Allas) -> dict:
         "kereszt_kiurit_lopo": lambda sz: _kereszt_kiurit(sz)[0],
         "kereszt_kiurit_szin": lambda sz: _kereszt_kiurit(sz)[1],
         "kereszt_kiurit_lapok": lambda sz: _kereszt_kiurit(sz)[2],
+        # MAGAS_KERESZTLOPAS: a szerepek (mk("RX") stb.), és a kéz i-edik lopásának színe
+        "mk": lambda nev: (_mk() or {}).get(nev),
+        "mk_szin": lambda k, i: (lambda s: s[i] if i < len(s) else None)(
+            (((_mk() or {}).get("SOR")) or {}).get(k) or []),
         "kint_db": lambda sz: len(a.kint_szin(sz)) if sz else 0,
         "adu": lambda: a.adu,
         # LOPAS_ROVID_ELELOPASSAL (a szerkesztő, 2026-12-15): az első mellékszín (nem SZ és
