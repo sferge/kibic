@@ -2399,7 +2399,8 @@ def _step_valasz(keres: dict, dd_zar, tartalek_fv, t0: float) -> dict:
         return _alap_valasz(keres, "step", e.status, str(e))
     kulcs = _kulcs(keres, h.felvevo)
     rek = betolt(kulcs, h)
-    if rek is not None and rek.fa is not None and h.lejatszott[:len(rek.lejatszott)] == rek.lejatszott:
+    if rek is not None and getattr(rek, "fa", None) is not None \
+            and h.lejatszott[:len(rek.lejatszott)] == rek.lejatszott:
         rek = fa_ag(rek, h, kulcs, dd_zar)
     bk = _begyujtes_valasz(keres, h, kulcs, rek, t0, dd_zar)
     if bk is not None:

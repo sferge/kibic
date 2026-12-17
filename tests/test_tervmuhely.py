@@ -55,7 +55,9 @@ def test_plan_es_step_vegig(monkeypatch, tmp_path):
             r = tm.step_valasz(_keres(j, n))
             assert r["status"] == "action_available", r["summary"]
             if r["analysis_result"] != "existing_plan":
-                assert r["replan_reason"].startswith(("kimutatás", "gyenge terv")), r["replan_reason"]
+                # (a kiadás előtti felülvizsgálat is újratervezhet — KIADAS_ELOTTI_FELULVIZSGALAT)
+                assert r["replan_reason"].startswith(("kimutatás", "gyenge terv", "felülvizsgálat")), \
+                    r["replan_reason"]
                 ujra += 1
             lap = Lap.parse(r["action"]["card"])
         else:

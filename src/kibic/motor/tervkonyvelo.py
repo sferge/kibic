@@ -849,8 +849,9 @@ def tervjeloltek(allas: Allas, technikak: dict, max_db: int = 60, igeny: int = 1
         if adu_igeny > 0:
             # ADU_IGENY: az aduszín vesztőtöbbletét csak az aduszín kezelése fedheti; a
             # lopás és a dobás csak a mellékszínek vesztőire számít
-            adu_h = sum(p.hozam for p in lepesek if p.szin == allas.adu)
-            mellek = sum(p.hozam for p in lepesek if p.szin != allas.adu)
+            # (a magas keresztlopás az aduszínben áll, de a mellékszínek vesztőit lopja)
+            adu_h = sum(p.hozam for p in lepesek if p.szin == allas.adu and p.sema.azon != "MAGAS_KERESZTLOPAS")
+            mellek = sum(p.hozam for p in lepesek if p.szin != allas.adu or p.sema.azon == "MAGAS_KERESZTLOPAS")
             ai = adu_igeny
             if SZABALY["ADU_KERET_TERV"] and adu_keret is not None and adu_keret[2] <= ADU_KERET_MAX:
                 # (csak legfeljebb egy aduvesztőnél — a biztos aduvesztő, pl. a ♥D; több
@@ -4283,7 +4284,10 @@ class Vegrehajto:
             return None
         u = ctx["u"]
         igeny = {sz: self._veszto_csokkentes_igeny(u, sz) for sz in "SHDC"}
-        return lambda l: igeny[l.szin]
+        # a terv foglalt lapjai (pl. a vetkőztető beszorítás ♦K52-je) nem a vesztőcsökkentés
+        # szerint mennek: azokat a FOGLALT szempont kíméli (a 91. tábla teszt: 9 → 8)
+        fogl = self._foglalt()
+        return lambda l: 99 if l in fogl else igeny[l.szin]
 
     def _veszto_csokkentes_igeny(self, u: str, sz: str) -> int:
         """VESZTO_CSOKKENTO_DOBAS (a szerkesztő, 2026-12-16, 4E01 #12): hány dobás kell még
@@ -4498,7 +4502,8 @@ class Vegrehajto:
         hossz = {sz: len(j.szin(u, sz)) for sz in "SHDC"}
         vcs = {sz: (self._veszto_csokkentes_igeny(u, sz) if SZABALY["VESZTO_CSOKKENTO_DOBAS"] else 0)
                for sz in "SHDC"}
-        return min(jelolt, key=lambda l: (self._nyero(l), l in kemeny, vcs[l.szin], koltseg(l), l in fogl,
+        return min(jelolt, key=lambda l: (self._nyero(l), l in kemeny, 99 if l in fogl else vcs[l.szin],
+                                          koltseg(l), l in fogl,
                                           -hossz[l.szin], l.rang))
 
     def _dobas_ar(self, l: Lap, koltseg, lophato: set) -> float:
