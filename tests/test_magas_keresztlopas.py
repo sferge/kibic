@@ -80,3 +80,22 @@ def test_tizenegy_utes_a_magas_keresztlopassal():
                 assert "a lopáskörök sorrendje a hívás szerint" in szoveg, szoveg
                 return
     raise AssertionError("nincs ilyen jelölt")
+
+
+def test_dobas_nyerore_csak_ha_kell():
+    """(a szerkesztő, 2026-12-17) a dobás nyerőre csak akkor, ha muszáj (nincs elég magas
+    adu a lopásokra), vagy ha a dobott lap valódi vesztő (a sikeres dobás ütést hoz)."""
+    w = Leosztas({u: Kez(frozenset(_kez(s))) for u, s in K.items()})
+    k = Kontraktus(4, "S", "", "W")
+    dd = lambda jj: tj._vedo_lap(lap_elemzes(w, [str(l) for _, l in jj.lapok], k))
+    for t in tervjeloltek(_allas(), technikak_betoltese(), max_db=400, igeny=3, ures=(12, 12)):
+        for v in szakasz_valtozatok(t):
+            if v.nev == "♠ magas keresztlopás → kiaduzás":
+                naplo: list[str] = []
+                lejatszik(v, w, "W", "S", [("N", LEAD)], dd, naplo, 10, [])
+                dobasok = [x for x in naplo if "dobás nyerőre" in x]
+                # csak a valódi vesztők (a treffek) mennek a nyerőkre — Kelet ♣54-e mellett
+                # Nyugat treffjeit senki nem lopja
+                assert dobasok and all("vesztőt dob (C" in x for x in dobasok), dobasok
+                return
+    raise AssertionError("nincs ilyen jelölt")
