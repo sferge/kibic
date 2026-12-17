@@ -40,7 +40,7 @@ from dataclasses import replace as _dc_replace
 # a mérésekhez: a 2026-11-18-i szabályok ki-be kapcsolhatók (1: be)
 SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
            ("MASODIK", "HARMADIK", "DOBAS", "HOSSZU_LOP", "SZAKASZ", "ELEMZO",
-            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL", "FELTETELES_LOPAS", "ADU_ATMENET", "ELELOPAS_KONTROLL", "AZONNAL_UT", "BEGYUJTES_HALASZTAS", "KIKERGETO_NYERT", "MAGAS_ADU_CSAK_NYERO", "VESZTO_CSOKKENTO_DOBAS", "KULSO_NYERO_IDOBEN", "LOPAS_HIVAS_FELSO", "TERV_FA", "RESZLEGES_KIADUZAS", "KOMBINALT_FOGLALAS", "UTKOZO_ALAP", "KERESZT_ATRENDEZES", "MAGAS_KERESZT_LOPO",
+            "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL", "FELTETELES_LOPAS", "ADU_ATMENET", "ELELOPAS_KONTROLL", "AZONNAL_UT", "BEGYUJTES_HALASZTAS", "KIKERGETO_NYERT", "MAGAS_ADU_CSAK_NYERO", "VESZTO_CSOKKENTO_DOBAS", "KULSO_NYERO_IDOBEN", "LOPAS_HIVAS_FELSO", "TERV_FA", "RESZLEGES_KIADUZAS", "KOMBINALT_FOGLALAS", "UTKOZO_ALAP", "KERESZT_ATRENDEZES", "MAGAS_KERESZT_LOPO", "MARADEK_LOPAS", "ELEMZO_HIVO",
                     "LOPHATO_NYERO", "SEMA_LAP_VEDES", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "KVAZI_NAGY_LAP", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB",
                     "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG", "SEMA_MEGORZES", "MAGAS_ADU_ELOBB",
                 "SZINKEZELES_VEDOHIVASRA", "KET_KEZ_VESZTO", "ADU_LEALLAS_FELTETEL", "VEDOHIVAS_ATMENET")}
@@ -572,6 +572,45 @@ def szinkezeles_peldanyok(allas: Allas, technikak: dict, igeny: int,
             p = szinkezeles_peldany(allas, technikak, sz, k, m, ures, fm=fm)
             if p is not None:
                 ki.append(p)
+        if SZABALY["MARADEK_LOPAS"] and allas.adu and sz != allas.adu:
+            ki += maradek_lopas_peldanyok(allas, technikak, sz, fm, keret, ures)
+    return ki
+
+
+def maradek_lopas_peldanyok(allas: Allas, technikak: dict, sz: str, fm, keret: int,
+                            ures=None) -> list[Peldany]:
+    """MARADEK_LOPAS (a szerkesztő, 2026-12-17, 4A01 #19): a színkezelés a rövid kéz
+    hosszáig szól (n kör, k ütés, legfeljebb n − k vesztés); a hosszú kéz maradék lapja
+    (3-3-nál nyerő, különben vesztő) a rövid kézben lopva tűnik el. ♣ÁD95 / ♣642: az első
+    három kör egy kiadóval (az asztalról, fedéssel), a negyedik treffet az asztal lopja.
+    Aduköltségvetés: minden kiadásnál a védő adut hív vissza — a lopó kéznek ezután is
+    marad adója (a kiaduzás részleges: a lopókör foglalja)."""
+    F, A = allas.felvevo, allas.asztal
+    X, Y = allas.szin(F, sz), allas.szin(A, sz)
+    n, L = min(len(X), len(Y)), max(len(X), len(Y))
+    if n < 1 or L <= n:
+        return []
+    rovid, hosszu = (F, A) if len(X) < len(Y) else (A, F)
+    adu_r = len(allas.szin(rovid, allas.adu))
+    if adu_r < 1 or adu_r >= len(allas.szin(hosszu, allas.adu)):
+        return []                                  # csak a rövid adus kéz lop
+    sf = next(x for x in fm.szinek if x.szin == sz)
+    ki = []
+    for k in range(max(1, sf.biztos), n):
+        m = n - k
+        if m < 1 or m > keret:
+            continue
+        R = min(L - n, adu_r - m)
+        if R < 1:
+            continue
+        p = szinkezeles_peldany(allas, technikak, sz, k, m, ures, fm=fm)
+        if p is None:
+            continue
+        sz_ = dict(p.szerepek, maradek=L - n, lopo=rovid, R=R, n=n)
+        korok = [p.korok[0]] + [Kor("lop", sz, hivo=hosszu, lopo=rovid, amig="kint_tobb")
+                                for _ in range(R)]
+        ki.append(Peldany(p.sema, sz, sz_, korok, set(p.hasznal), set(p.elfogyaszt),
+                          set(p.relevans), p.hozam + R))
     return ki
 
 
@@ -1873,6 +1912,12 @@ class Vegrehajto:
                         self._jegyez(f"{e.p.rovid}: a színben nincs több kint lap — a maradék begyűjtés")
                         break
                     if akc is None:
+                        if pol is not None and pol.k <= 0 and e.p.szerepek.get("maradek") \
+                                and e.i + 1 < len(e.p.korok):
+                            # MARADEK_LOPAS: a színkezelés megvan — a maradék lap lopása jön
+                            self._jegyez(f"{e.p.rovid}: a színkezelés megvan, a maradék lopása jön")
+                            e.i += 1
+                            continue
                         if pol is not None and pol.k <= 0:
                             if e.allapot == "var":
                                 self._siker(e)
@@ -2005,6 +2050,78 @@ class Vegrehajto:
                      f"ott még színt ad), a lopható dobás marad utoljára")
         return legjobb[0], legjobb[1]
 
+    def _maradek_adukor(self, H: str, e: "Egyseg") -> Lap | None:
+        """MARADEK_LOPAS (a szerkesztő, 2026-12-17, 4A01 #19): a rövid kéz utolsó köre
+        előtt (a harmadik treff előtt) a hívó kéz nyerő adujával adukör — így a színben
+        rövid védő már csak a természetes aduütésével lophat, nem egy kis aduval. Csak ha
+        az adukör nem ad ki ütést (a mi adunk minden kint lévőnél nagyobb), és a lopó
+        kéznek a hátralévő lopásaira elég adója marad."""
+        if not SZABALY["MARADEK_LOPAS"] or not self.adu or not e.p.szerepek.get("maradek"):
+            return None
+        j = self.j
+        L = e.p.szerepek.get("lopo")
+        sz = e.p.szin
+        if L is None or len(j.szin(L, sz)) != 1 or j.aktualis():
+            return None
+        kint = j.kint(self.adu)
+        if not kint:
+            return None
+        sajat = sorted(j.szin(H, self.adu), key=lambda l: -l.rang)
+        if not sajat or sajat[0].rang < max(l.rang for l in kint):
+            return None
+        kell = sum(1 for k in e.p.korok[e.i:] if k.fajta == "lop" and k.lopo == L)
+        if len(j.szin(L, self.adu)) - 1 < kell:
+            return None
+        return sajat[0]
+
+    def _elemzo_uto_kez(self, u: str, hivott: str, van: list, utes, nyl) -> str | None:
+        """Ha a védő hívását mindkét kezünk biztosan üthetné, melyikben üssük: ahonnan a
+        terv következő elemzős színkezelése (nem az aduban) nagyobb eséllyel indul — a
+        kezelés esélye a hívás helyével és az ütő lap nélküli átmenetekkel. None: nincs
+        különbség / nem dönthető el."""
+        j = self.j
+        P = j.partner(u)
+        if P not in self._hatra(utes):
+            return None
+        kint = [x for x in j.kint(hivott) if x != nyl]
+        def _biztos(kez):
+            return sorted([l for l in j.szin(kez, hivott) if _ut(l, nyl, self.adu)
+                           and all(l.rang > x.rang for x in kint)], key=lambda x: x.rang)
+        bu, bp = _biztos(u), _biztos(P)
+        if not bu or not bp:
+            return None
+        elotte = self._elotte_aktiv()
+        for ei, e in enumerate(self.egysegek):
+            if not e.el or (elotte and e.fazis != "E") or self._bedobasra_var(e):
+                continue
+            k = e.kor()
+            if k is None:
+                continue
+            if k.fajta != "elemzo" or e.p.szin in (self.adu, hivott):
+                return None                       # a terv következő köre nem színkezelés
+            pol = self._politika(ei)
+            if pol is None or not hasattr(pol, "esely_atmenettel"):
+                return None
+            ert = {}
+            for kez, lap in ((u, bu[0]), (P, bp[0])):
+                kezek = {j.felvevo: set(j.kezek[j.felvevo]), j.asztal: set(j.kezek[j.asztal])}
+                kezek[kez].discard(lap)
+                ax, ay = elemzo_atmenetek(kezek, j.felvevo, j.asztal,
+                                          [l for s_ in "SHDC" for l in j.kint(s_)], self.adu, e.p.szin)
+                if ax is None:
+                    return None
+                try:
+                    ert[kez] = pol.esely_atmenettel(ax, ay, "X" if kez == j.felvevo else "Y")
+                except Exception:                 # noqa: BLE001
+                    return None
+            if abs(ert[u] - ert[P]) < 0.02:
+                return None
+            jobb = u if ert[u] > ert[P] else P
+            self._jegyez(f"a védő hívását {'itt' if jobb == u else 'a partnernél'} ütjük: a "
+                         f"{e.p.rovid} innen {max(ert.values()):.0%} (a másik kézből {min(ert.values()):.0%})")
+            return jobb
+        return None
+
     def _kovetkezo_hivo(self) -> str | None:
         """Melyik kezünkből indul a terv következő köre (mellékhatás nélkül)."""
         j = self.j
@@ -2017,7 +2134,13 @@ class Vegrehajto:
                 if k.lap is not None and k.lap not in mieink:
                     continue
                 if k.fajta == "elemzo":
-                    pol = self.politikak.get(self.egysegek.index(e))
+                    ei = self.egysegek.index(e)
+                    pol = self.politikak.get(ei)
+                    if pol is None and SZABALY["ELEMZO_HIVO"]:
+                        # ELEMZO_HIVO (a szerkesztő, 2026-12-17, 4A01 #19): a még fel nem
+                        # épített kezelés is megmondja, honnan indul — az aduindulást az
+                        # asztalon ütjük, ha a treff az asztalról jön
+                        pol = self._politika(ei)
                     akc = pol.dontes() if pol is not None else None
                     if akc is None:
                         return None
@@ -2867,6 +2990,10 @@ class Vegrehajto:
                 return [Jelolt(k.lap, ar, cim, {P: ("rahivas", k.lap)}, (ei, k))]
             return [Jelolt(sajat[0], ar, cim, {P: ("impassz", k.lap)}, (ei, k))]
         if k.fajta == "elemzo":
+            ma = self._maradek_adukor(H, e)
+            if ma is not None:
+                return [Jelolt(ma, ar, f"{e.p.rovid}: adukör a harmadik kör előtt ({ma}) — a rövid "
+                                       "védő ne lophasson kis aduval, az asztal adója marad")]
             if k.hivo != H:
                 return self._atmenet_jeloltek(H, k.hivo, e, ar + 0.5)
             pol = self._politika(ei)
@@ -2907,6 +3034,11 @@ class Vegrehajto:
                 return self._atmenet_jeloltek(H, k.hivo, e, ar + 0.5)
             sajat = [l for l in j.szin(H, k.szin) if l not in (e.p.hasznal | e.p.elfogyaszt)] \
                 or j.szin(H, k.szin)
+            if sajat and j.szin(P, k.szin) and e.p.szerepek.get("maradek") and j.szin(P, self.adu):
+                # MARADEK_LOPAS: a rövid kéz még nem üres — egy kör a hosszú kéz
+                # legnagyobb lapjával (ha nyerő, ütés; ha nem, kiadás), a rövid kéz követ
+                l = max(j.szin(H, k.szin), key=lambda x: x.rang)
+                return [Jelolt(l, ar, f"{e.p.rovid}: a rövid kéz kiürítése ({l})")]
             if not sajat or j.szin(P, k.szin) or not j.szin(P, self.adu):
                 return []
             adukor = self._lopas_elotti_adukor(H, P, e, k.szin)
@@ -3561,6 +3693,13 @@ class Vegrehajto:
             if l is not None:
                 return l, f"deblokk: a rövid kéz a nagy lapját adja ({l})"
         hatra_van_partner = len(utes) <= 2 and any(x == P for x in self._hatra(utes))
+        if van and not partner_nyer and not j.mi(utes[0][0]) and SZABALY["ELEMZO_HIVO"]:
+            # ELEMZO_HIVO (a szerkesztő, 2026-12-17, 4A01 #19): a védő hívását abban a
+            # kezünkben ütjük, ahonnan a színkezelés jobban indul — „az adu indulást azonnal
+            # ütni kellene az asztalon … ÉS azonnal a treffhez kell nyúlni”
+            hk = self._elemzo_uto_kez(u, hivott, van, utes, nyl)
+            if hk is not None:
+                R = hk
         if van and not partner_nyer and R == u:
             # a terv innen folytatódik: ha biztosan üthetünk, itt üssünk — negyedik kézen a
             # legolcsóbb ütő lap is biztos (ingyen impassz: a ♠B a ♠6-ra, nem az ász)

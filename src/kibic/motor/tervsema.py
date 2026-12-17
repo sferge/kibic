@@ -1216,6 +1216,9 @@ class Peldany:
         if self.sema.fajta == "elemzo":
             sz = self.szerepek
             lop = sz.get("lop_x", 0) + sz.get("lop_y", 0)
+            if sz.get("maradek"):
+                return (f"{'♠♥♦♣'['SHDC'.index(self.szin)]} színkezelés ({sz['k']} ütés {sz['n']} körben, "
+                        f"≤{sz['m']} vesztés) + a maradék lopása")
             return (f"{'♠♥♦♣'['SHDC'.index(self.szin)]} színkezelés ({sz['k']} ütés, ≤{sz['m']} vesztés"
                     + (f", {lop} lopás" if lop else "") + ")")
         r = {"EJTES": "ejtés", "IMPASSZ_VILLA": "impassz", "IMPASSZ_ATENGEDES": "impassz",
