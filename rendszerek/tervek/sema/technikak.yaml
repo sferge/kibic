@@ -360,7 +360,10 @@
     - {ismetles: "ha(mk_szin(B, 3), 1, 0)", fajta: lop, hivo: A, lopo: B, szin: "mk_szin(B, 3)"}
     - {ismetles: "ha(mk_szin(A, 4), 1, 0)", fajta: lop, hivo: B, lopo: A, szin: "mk_szin(A, 4)"}
     - {ismetles: "ha(mk_szin(B, 4), 1, 0)", fajta: lop, hivo: A, lopo: B, szin: "mk_szin(B, 4)"}
-  siker: "True"
+  # nem biztos egység (a szerkesztő mérése, 2026-12-17, 4F01 #1): biztosként alapba
+  # került, és kiszorította az esélyes egységeket (a ♣ szöktetést) — esélyesként a
+  # szimuláció dönt
+  siker: "RX + RY >= 1"
   kudarc_koltseg: 0
   hozam: "min(RX + RY, max(1, hiany()))"
   hasznal: [KIURIT]
