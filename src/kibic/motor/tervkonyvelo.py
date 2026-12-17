@@ -2236,6 +2236,8 @@ class Vegrehajto:
             P = j.partner(H)
             v = self._dobhato_veszto(P, self._foglalt())
             sajat_lop = {k2.szin for k2 in e.p.korok[e.i:] if k2.fajta == "lop" and k2.lopo == P}
+            if v is not None and v.szin not in sajat_lop and not self._dobas_nyerore_kell(e, H, v):
+                v = None
             if v is not None and v.szin not in sajat_lop:
                 dn = [l for l in j.kezek[H] if l.szin != self.adu and self._nyero(l) and not j.szin(P, l.szin)]
                 if dn:
@@ -3121,6 +3123,22 @@ class Vegrehajto:
                     k.fajta == "lop" and k.lopo == u and k.szin == sz for k in e.p.korok[e.i:]):
                 return True
         return False
+
+    def _dobas_nyerore_kell(self, e: "Egyseg", H: str, v: Lap) -> bool:
+        """MAGAS_KERESZTLOPAS, dobás nyerőre (a szerkesztő, 2026-12-17): csak ha muszáj, vagy
+        ha a sikeres dobás ütést hoz. A partner `v` vesztője:
+        - valódi vesztő (a hívó kéz H nem lophatja: van lapja a színben) — a dobás ütést
+          hoz (a teljesítéshez kell, vagy szűrt ad): mehet;
+        - H lopná (üres a színben): csak ha H magas aduja kevesebb, mint a hátralévő
+          lopásai (nincs elég adu a magas keresztlopásra)."""
+        j = self.j
+        if j.szin(H, v.szin):
+            return True
+        mi_max = max((l.rang for x in self._mi_kezek() for l in j.szin(x, self.adu)), default=0)
+        kint = [l.rang for l in j.kint(self.adu) if l.rang < mi_max]
+        magas = [l for l in j.szin(H, self.adu) if not kint or l.rang > max(kint)]
+        lopas = sum(1 for k2 in e.p.korok[e.i:] if k2.fajta == "lop" and k2.lopo == H)
+        return len(magas) < lopas + 1
 
     def _kereszt_atrendez(self, e: "Egyseg", H: str) -> bool:
         """KERESZT_ATRENDEZES (a szerkesztő, 2026-12-17): a keresztlopás felváltott köreinek
