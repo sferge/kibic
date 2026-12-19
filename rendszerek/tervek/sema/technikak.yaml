@@ -203,28 +203,41 @@
 
 - technika: LOPAS_ROVID_KEZBEN
   csalad: LOPAS_ROVID
-  nev: "Lopás a rövid adus kézben: a hosszú adus kéz vesztőit a rövid adus kéz lopja"
+  nev: "Lopás a rövid adus kézben: a hosszú adus kéz vesztőit a rövid adus kéz lopja (ha kell, egy kiadás után)"
   # Játékmód: LOPAS_ROVID_KEZBEN (jatekmodok.yaml). A rövid adus kéz lopása plusz
   # aduütés (a hosszú adus kéz aduit a felső ütések már számolják) — ezért a lopó kéz
   # legfeljebb annyi adus, mint a partnere (egyenlő adunál bármelyik). Először a
-  # lopó kéz lapjait a felső nyerőkkel elfogyasztjuk (kiadás nélkül: ez még nincs a
-  # kották között), utána a partner kis lapjait lopjuk; a felüllopás az ELLOPÁS
-  # szabályé (a lopó adu, ha minden kint lévőnél nagyobb, nem lopható felül). A
-  # maradék nyerőket a terv lezárása gyűjti be.
+  # lopó kéz lapjait a felső nyerőkkel elfogyasztjuk, utána a partner kis lapjait
+  # lopjuk; a felüllopás az ELLOPÁS szabályé (a lopó adu, ha minden kint lévőnél
+  # nagyobb, nem lopható felül). A maradék nyerőket a terv lezárása gyűjti be.
+  # KIAD (2026-12-19, a szerkesztő: egy séma paraméterrel — a volt LOPAS_ROVID_KIADASSAL):
+  # ha a felső lapjaink nem elegendők a rövid kéz kiürítéséhez, egy kört kiadunk.
+  # MB 4♠: ♣AKJ2 / ♣543 — az A, K után egy treffet kiadunk, a negyediket az asztal lopja.
+  # A szerkesztő (2026-11-18): kiadással csak akkor ér, ha a védők hosszabb fele
+  # hosszabb a rövid kéznél (különben a hosszú kéz lapja magas, a lopás nem hoz semmit).
+  # Ára: a rövid kéz aduit félre kell tenni (nem lehet kiaduzni), és a kiadás után a
+  # védők aduval vághatnak — a lopó kéz aduiból annyival kevesebb marad (a szerkesztő,
+  # 2026-11-20: „hány százalék az ismételt kőrhívás?” — az optimális védő mindig
+  # visszahív, ha van adója).
   szerepek:
     F: "legnagyobb_kint(SZ)"
     L: "rovid_adu_lopo(SZ)"
     MK: "partner(L)"
     N: "kezhossz(L, SZ)"
     NYERO: "felettunk(SZ, F)"
-    # a lopások száma: ahány vesztője van a partnernek, ahány adója a lopónak — de csak
-    # amennyi a hiányhoz kell (minden fölösleges lopás felüllopási kockázat)
-    R: "min(kezhossz(MK, SZ) - max(N, hossz(NYERO)), adu_szabad(L), max(1, hiany()))"
-  alkalmazhato: ["nem_adu(SZ)", "van(L)", "hossz(NYERO) >= N", "R >= 1"]
+    KIAD: "max(0, N - hossz(NYERO))"
+    # a lopások száma: ahány vesztője van a partnernek, ahány adója a lopónak (a kiadás
+    # utáni aduvisszahívás nélkül) — de csak amennyi a hiányhoz kell (minden fölösleges
+    # lopás felüllopási kockázat)
+    R: "min(kezhossz(MK, SZ) - max(N, hossz(NYERO)), adu_szabad(L) - aduvisszahivas(KIAD), max(1, hiany()))"
+  alkalmazhato: ["nem_adu(SZ)", "van(L)", "KIAD <= 1", "R >= 1"]
   korok:
-    - {ismetles: "N", fajta: lehiv, lap: NYERO}
+    - {ismetles: "min(N, hossz(NYERO))", fajta: lehiv, lap: NYERO}
+    - {ismetles: "KIAD", fajta: kiad, hivo: MK}
     - {ismetles: "R", fajta: lop, hivo: MK, lopo: L}
-  siker: "True"                      # rejtett feltétel nincs: a kockázat a felüllopás (ELLOPÁS)
+  # kiadás nélkül nincs rejtett feltétel (a kockázat a felüllopás: ELLOPÁS) — biztos egység
+  siker: "KIAD == 0 or max_vedo_hossz(SZ) > N"
+  biztos_ha: "KIAD == 0"
   kudarc_koltseg: 0
   hozam: "R"
   hasznal: [NYERO]
@@ -518,40 +531,8 @@
   hasznal: [NYERO]
   elfogyaszt: [NYERO]
 
-- technika: LOPAS_ROVID_KIADASSAL
-  csalad: LOPAS_ROVID
-  nev: "Lopás a rövid adus kézben, kiadás után: előbb egy kört átengedünk, hogy a rövid kéz kiürüljön"
-  # MB 4♠: ♣AKJ2 / ♣543 — az A, K után egy treffet kiadunk, a negyediket az asztal
-  # lopja. A LOPAS_ROVID_KEZBEN párja, ha a felső lapjaink nem elegendők a rövid kéz
-  # kiürítéséhez.
-  szerepek:
-    F: "legnagyobb_kint(SZ)"
-    L: "rovid_adu_lopo(SZ)"
-    MK: "partner(L)"
-    N: "kezhossz(L, SZ)"
-    NYERO: "felettunk(SZ, F)"
-    KIAD: "N - hossz(NYERO)"
-    # a kiadás után a védő aduval válaszolhat: a lopó kéz aduiból annyival kevesebb
-    # marad (a szerkesztő, 2026-11-20: „hány százalék az ismételt kőrhívás?” — az
-    # optimális védő mindig visszahív, ha van adója)
-    R: "min(kezhossz(MK, SZ) - N, adu_szabad(L) - aduvisszahivas(KIAD), max(1, hiany()))"
-  alkalmazhato: ["nem_adu(SZ)", "van(L)", "KIAD >= 1", "KIAD <= 1", "R >= 1"]
-  korok:
-    - {ismetles: "hossz(NYERO)", fajta: lehiv, lap: NYERO}
-    - {ismetles: "KIAD", fajta: kiad, hivo: MK}
-    - {ismetles: "R", fajta: lop, hivo: MK, lopo: L}
-  # A szerkesztő (2026-11-18): ha a védők lapjai a rövid kéz köreire elfogynak, a
-  # hosszú kéz lapja magas — a lopás nem hoz semmit. Csak akkor ér, ha a védők hosszabb
-  # fele hosszabb a rövid kéznél. Ára: a rövid kéz aduit félre kell tenni (nem lehet
-  # kiaduzni), és a kiadás után a védők aduval vághatnak.
-  siker: "max_vedo_hossz(SZ) > N"
-  kudarc_koltseg: 0
-  hozam: "R"
-  hasznal: [NYERO]
-  elfogyaszt: [NYERO]
-
 - valtozat: LOPAS_ROVID_KIENGEDESSEL
-  alap: LOPAS_ROVID_KIADASSAL
+  alap: LOPAS_ROVID_KEZBEN
   csalad: LOPAS_ROVID
   nev: 'Lopás a rövid kézben, kiengedéssel: a rövid kéz saját nyerői és kiengedett körök után lop; a hosszú kéz felső lapja a végére marad'
   # A szerkesztő elve (6♦, 2026-11-03): csak annyit kell lehívni, ami után a szín
