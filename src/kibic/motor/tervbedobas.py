@@ -268,7 +268,9 @@ def villa_felol(a, sz: str):
     kezünkben villa van (két lap, köztük kint lévő lappal: ♠KB3 az Á és a D ellen), a
     másikban kis lap. A kiadás a villa felé indul a másik kézből, és a második kéz lapját
     fedjük: ha a második kéz a nagy lapot teszi, a villa felső lapja szökik; ha a negyedik
-    kéz üt, kényszerhívásban van. A hívó kéz (a villa partnere), vagy None."""
+    kéz üt, kényszerhívásban van. Ha a villa felső lapja nyerő (♦ÁB a K és a D ellen, 4R01
+    #2), nem: az ász lehívása után a kiadás (a célvédő duplán figurája egyedül marad, nem
+    hívhat vissza a színben). A hívó kéz (a villa partnere), vagy None."""
     if not a.adu or sz == a.adu:
         return None
     kint = [l.rang for l in a.kint_szin(sz)]
@@ -278,6 +280,8 @@ def villa_felol(a, sz: str):
         if len(lv) < 2 or not lh:
             continue
         rv = sorted((l.rang for l in lv), reverse=True)
+        if kint and rv[0] > max(kint):
+            continue                 # a villa felső lapja nyerő (♦ÁB): előbb lehívjuk, aztán kiadás
         if any(rv[i] > r > rv[i + 1] for i in range(len(rv) - 1) for r in kint) \
                 and max(l.rang for l in lh) < rv[1]:
             return h
