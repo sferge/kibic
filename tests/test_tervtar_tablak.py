@@ -108,7 +108,7 @@ def test_csaladok_es_valtozatok(conn):
     assert (e["family"], e["base"]) == ("SZOKTETES", "SZOKTETES")
     assert "korok_elotte" in e["differs"] and "szerepek" in e["differs"]
     for v, a in (("BEDOBAS_IMPASSZ", "IMPASSZ_VILLA"), ("KERESZTLOPAS_KIURITESSEL", "KERESZTLOPAS"),
-                 ("LOPAS_ROVID_KIENGEDESSEL", "LOPAS_ROVID_KIADASSAL")):
+                 ("LOPAS_ROVID_KIENGEDESSEL", "LOPAS_ROVID_KEZBEN")):
         assert semak[v]["base"] == a and semak[v]["family"] == semak[a]["family"]
     # a változat részletei a feloldott (teljes) alakban: az alap szerepei és körei is
     r = ts.tervtar_sema(conn, "SZOKTETES_ELOKESZITVE")
@@ -137,3 +137,25 @@ def test_oroklodes_osszefesules(tmp_path):
     assert d["szerepek"]["R"] == "h(F, U)"
     assert d["alkalmazhato"] == ["van(F)", "van(U)"]
     assert [k["fajta"] for k in d["korok"]] == ["lop", "lehiv"]
+
+
+def test_lopas_rovid_egy_sema_kiadassal():
+    """A LOPAS_ROVID_KEZBEN és a volt LOPAS_ROVID_KIADASSAL egy séma (KIAD = 0 / 1): kiadás
+    nélkül biztos egység, kiadással a siker a védők hosszán múlik (♣ÁKB2 / ♣543)."""
+    from kibic.domain import Lap
+    from kibic.motor.tervkonyvelo import biztos_egyseg
+    from kibic.motor.tervsema import Allas, peldanyok
+
+    def kez(s):
+        return {Lap.parse(sz + r) for sz, l in zip("SHDC", s.split(".")) for r in l}
+    T = technikak_betoltese()
+    assert "LOPAS_ROVID_KIADASSAL" not in T
+    for nyugat, kiad in (("AK2.KQJ.AKQ.AKJ2", 1), ("AK2.KQJ.AKQ.AKQ2", 0)):
+        W, E = kez(nyugat), kez("QJT9.A32.432.543")
+        kint = {Lap.parse(sz + r) for sz in "SHDC" for r in "23456789TJQKA"} - W - E
+        a = Allas(felvevo="W", adu="H", kezek={"W": W, "E": E}, kint=kint, cel=10, hatra=13, soron="W")
+        p = next(p for p in peldanyok(a, T) if p.sema.azon == "LOPAS_ROVID_KEZBEN" and p.szin == "C")
+        assert p.szerepek["KIAD"] == kiad
+        assert [k.fajta for k in p.korok].count("kiad") == kiad
+        assert biztos_egyseg(p) is (kiad == 0)
+        assert p.rovid == ("♣ lopás a rövid kézben (kiadás után)" if kiad else "♣ lopás a rövid kézben")

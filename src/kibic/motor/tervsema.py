@@ -1088,6 +1088,9 @@ class TechnikaSema:
     # a paraméter legkisebb értéke (alapból 1; a kikergetéses kimagasításnál 0: a hosszú
     # lapok nélküli változat is jelölt)
     parameter_tol: int = 1
+    # BIZTOS_HA (2026-12-19, a LOPAS_ROVID összevonása): a példány biztos egység, ha ez a
+    # kifejezés a szerepein igaz (pl. "KIAD == 0": kiadás nélkül nincs rejtett feltétel)
+    biztos_ha: str | None = None
 
 
 ELOZETES = __import__("os").getenv("KIBIC_K_ELOZETES", "1") != "0"
@@ -1127,7 +1130,8 @@ def technikak_betoltese(konyvtar: Path = SEMA_KONYVTAR) -> dict[str, TechnikaSem
                                 d.get("celok") or {}, d.get("felismeres") or [],
                                 d.get("hozzatetel"), d.get("rovid"), d.get("megtart") or [],
                                 None if d.get("elozetes") is None or not ELOZETES else float(d["elozetes"]),
-                                d.get("parameter") or {}, int(d.get("parameter_tol", 1)))
+                                d.get("parameter") or {}, int(d.get("parameter_tol", 1)),
+                                d.get("biztos_ha"))
     return ki
 
 
@@ -1164,6 +1168,20 @@ def sema_feloldas(konyvtar: Path = SEMA_KONYVTAR) -> dict[str, dict]:
         return d
 
     return {azon: kesz(azon) for azon in nyers}
+
+
+def biztos_siker(p) -> bool:
+    """A példány sikere nem függ a rejtett lapoktól: `siker: "True"`, vagy a séma
+    `biztos_ha` feltétele igaz a példány szerepein."""
+    if str(p.sema.siker).strip() == "True":
+        return True
+    bh = getattr(p.sema, "biztos_ha", None)
+    if not bh:
+        return False
+    try:
+        return bool(kifejezes(bh, dict(p.szerepek)))
+    except Exception:                        # noqa: BLE001 — értelmezhetetlen: nem biztos
+        return False
 
 
 def mod_technikak(modok, konyvtar: Path = SEMA_KONYVTAR) -> set[str]:
@@ -1267,9 +1285,10 @@ class Peldany:
              "VESZTOCSERES_KIMAGASITAS": "kimagasítás vesztőcserével",
              "DOBOHELY_VARAS": "dobóhely (vesztőre vesztő)",
              "KVAZI_NAGY_LAP": "kvázi nagy lap",
-             "LOPAS_ROVID_KIADASSAL": "lopás a rövid kézben (kiadás után)",
              "LOPAS_ROVID_KIENGEDESSEL": "lopás a rövid kézben (kiengedéssel, a felső lap a végén)",
              "BEDOBAS": "bedobás", "BEDOBAS_IMPASSZ": "impassz bedobással", "ASZTALFORDITAS": "asztalfordítás (lopás a hosszú adus kézben)"}.get(self.sema.azon, self.sema.rovid or self.sema.azon)
+        if self.sema.azon == "LOPAS_ROVID_KEZBEN" and self.szerepek.get("KIAD"):
+            r = "lopás a rövid kézben (kiadás után)"
         if self.sema.azon in ("BEDOBAS", "BEDOBAS_IMPASSZ"):
             el = sorted({l.szin for l in self.szerepek.get("ELIM", [])}, key="SHDC".index)
             k = self.szerepek.get("K", [])

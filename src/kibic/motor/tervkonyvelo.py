@@ -194,7 +194,8 @@ def tuple_keret(m, szerep: str, n: int):
 
 def biztos_egyseg(p: Peldany) -> bool:
     # ELOZETES: a becsült esélyű (feltételes) forrás nem biztos egység
-    return str(p.sema.siker).strip() == "True" and getattr(p.sema, "elozetes", None) is None
+    from .tervsema import biztos_siker
+    return biztos_siker(p) and getattr(p.sema, "elozetes", None) is None
 
 
 def dobas_valtozatok(p: Peldany, allas: Allas) -> list[Peldany]:
