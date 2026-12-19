@@ -26,7 +26,8 @@ main{padding:14px 16px;max-width:1400px;margin:0 auto}
 .racs{display:grid;grid-template-columns:300px 1fr;gap:16px}
 @media (max-width:800px){.racs{grid-template-columns:1fr}}
 /* Tervtár: a lista szélesebb, és nem csúszik a részletekre (min-width:0 + tördelés) */
-.racs.tt{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
+.racs.tt{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+.racs.tt>.doboz:last-child{position:sticky;top:8px;max-height:calc(100vh - 16px);overflow-y:auto}
 @media (max-width:1000px){.racs.tt{grid-template-columns:1fr}}
 .racs.tt>.doboz{min-width:0;overflow-x:auto}
 .racs.tt td{overflow-wrap:anywhere}
@@ -305,11 +306,26 @@ function ttRajzol() {
   const d = tt.adat, f = tt.fajta;
   let h = "";
   if (f === "semak") {
-    h = `<table><tr><th>Séma</th><th>Megnevezés</th><th>Körök</th><th>Kockázat</th></tr>` + d.filter(x =>
-      ttIlleszt(x.id, x.short, x.name, x.summary)).map(x =>
-      `<tr class="tt-sor" data-id="${esc(x.id)}" style="cursor:pointer"><td class="kulcs">${esc(x.id)}</td>
-       <td>${x.short ? "<b>" + esc(x.short) + "</b> — " : ""}${esc(x.name || "")}<span class="tema">${esc(x.summary || "")}</span></td>
-       <td>${x.rounds}</td><td>${x.risk || ""}</td></tr>`).join("") + `</table>`;
+    // fa: család → alapsémák → változatok (az öröklés szerint)
+    const lat = d.filter(x => ttIlleszt(x.id, x.short, x.name, x.summary, x.family));
+    const csaladok = [];
+    lat.forEach(x => { if (!csaladok.includes(x.family || "—")) csaladok.push(x.family || "—"); });
+    const sor = (x, melyseg) => `<tr class="tt-sor" data-id="${esc(x.id)}" style="cursor:pointer">
+       <td class="kulcs" style="padding-left:${6 + 18 * melyseg}px">${melyseg ? "↳ " : ""}${esc(x.id)}</td>
+       <td>${x.short ? "<b>" + esc(x.short) + "</b> — " : ""}${esc(x.name || "")}
+         ${x.base ? `<span class="tema">változat: ${esc(x.base)} + ${esc(x.differs || "")}</span>` : ""}
+         <span class="tema">${esc(x.summary || "")}</span></td>
+       <td>${x.rounds}</td><td>${x.risk || ""}</td></tr>`;
+    h = `<table><tr><th>Séma</th><th>Megnevezés</th><th>Körök</th><th>Kockázat</th></tr>`;
+    csaladok.forEach(c => {
+      const tagok = lat.filter(x => (x.family || "—") === c);
+      h += `<tr><td colspan="4" style="background:var(--bg);font-weight:600">${esc(c)}
+              <span class="kicsi">(${tagok.length})</span></td></tr>`;
+      const ids = new Set(tagok.map(x => x.id));
+      const rajzol = (x, m) => { h += sor(x, m); tagok.filter(y => y.base === x.id).forEach(y => rajzol(y, m + 1)); };
+      tagok.filter(x => !x.base || !ids.has(x.base)).forEach(x => rajzol(x, 0));
+    });
+    h += `</table>`;
   } else if (f === "szabalyok") {
     h = `<table><tr><th>Kapcsoló</th><th>Alap</th><th>Leírás</th></tr>` + d.filter(x =>
       ttIlleszt(x.name, x.description, x.module)).map(x =>
@@ -340,6 +356,8 @@ async function ttSema(id) {
     const sor = (a, b) => `<tr><td class="kulcs">${esc(a)}</td><td>${esc(b ?? "")}</td></tr>`;
     $("#tt-reszlet").innerHTML =
       `<div><b>${esc(s.short || "")}</b> — ${esc(s.name || "")}</div>` +
+      `<div class="kicsi">család: ${esc(s.family || "—")}${s.base ? ` · változat: <b>${esc(s.base)}</b> + ${esc(s.differs || "")}
+        (a szerepek, feltételek, körök az öröklés utáni teljes alakban)` : ""}</div>` +
       (s.description ? `<div class="jegyzet">${esc(s.description)}</div>` : "") +
       `<h3>Szerepek</h3><table>${s.roles.map(r => sor(r.name, r.expr)).join("")}</table>` +
       `<h3>Feltételek</h3><table>${s.conditions.map(c => sor(c.kind,

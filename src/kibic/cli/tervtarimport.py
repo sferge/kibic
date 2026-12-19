@@ -60,11 +60,14 @@ def sema_megjegyzesek(szoveg: str) -> dict[str, str]:
 
 def semak() -> list[dict]:
     import yaml
+    from ..motor.tervsema import sema_feloldas
     szoveg = SEMA_FAJL.read_text(encoding="utf-8")
     megj = sema_megjegyzesek(szoveg)
+    feloldva = sema_feloldas(SEMA_FAJL.parent)
     ki = []
-    for i, s in enumerate(yaml.safe_load(szoveg) or []):
-        azon = s.get("technika") or s.get("valtozat")
+    for i, nyers in enumerate(yaml.safe_load(szoveg) or []):
+        azon = nyers.get("technika") or nyers.get("valtozat")
+        s = feloldva[azon]                       # a változat is teljes alakjában (öröklés után)
         szerepek = [{"nev": n, "kifejezes": _str(k)} for n, k in (s.get("szerepek") or {}).items()]
         felt = []
         for kulcs, fajta in FELTETEL_KULCSOK:
@@ -81,8 +84,13 @@ def semak() -> list[dict]:
             egyeb = {x: y for x, y in k.items() if x not in KOR_OSZLOPOK}
             korok.append({"sorrend": j, **{x: _str(k.get(x)) for x in KOR_OSZLOPOK},
                           "egyeb": egyeb or None})
+        elteres = None
+        if nyers.get("alap"):
+            elteres = ", ".join(list((nyers.get("felulir") or {}).keys()) + [k for k in nyers if k not in (
+                "valtozat", "alap", "csalad", "nev", "rovid", "felulir")])
         ki.append({"azon": azon, "sorrend": i, "nev": s.get("nev"), "rovid": s.get("rovid"),
-                   "leiras": megj.get(azon), "definicio": s, "szerepek": szerepek,
+                   "csalad": nyers.get("csalad"), "alap": nyers.get("alap"), "elteres": elteres,
+                   "leiras": megj.get(azon), "definicio": nyers, "szerepek": szerepek,
                    "feltetelek": felt, "korok": korok})
     return ki
 
@@ -168,9 +176,9 @@ def ir(cur, d: dict) -> dict:
         cur.execute(f"DELETE FROM {t}")
     n = dict.fromkeys(TABLAK, 0)
     for s in d["semak"]:
-        cur.execute("INSERT INTO terv_sema (azon, sorrend, nev, rovid, leiras, definicio)"
-                    " VALUES (%s, %s, %s, %s, %s, %s)",
-                    (s["azon"], s["sorrend"], s["nev"], s["rovid"], s["leiras"],
+        cur.execute("INSERT INTO terv_sema (azon, csalad, alap, elteres, sorrend, nev, rovid, leiras, definicio)"
+                    " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    (s["azon"], s["csalad"], s["alap"], s["elteres"], s["sorrend"], s["nev"], s["rovid"], s["leiras"],
                      json.dumps(s["definicio"], ensure_ascii=False)))
         n["terv_sema"] += 1
         for i, r in enumerate(s["szerepek"]):
