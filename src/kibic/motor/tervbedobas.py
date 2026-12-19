@@ -263,6 +263,27 @@ def bedobo_kiad(a, sz: str) -> int:
     return max(0, min(n1, n2) - len(nyero))
 
 
+def villa_felol(a, sz: str):
+    """BEDOBAS_FEDES (a szerkesztő, 2026-12-19, 4D01 #26): a bedobó színben az egyik
+    kezünkben villa van (két lap, köztük kint lévő lappal: ♠KB3 az Á és a D ellen), a
+    másikban kis lap. A kiadás a villa felé indul a másik kézből, és a második kéz lapját
+    fedjük: ha a második kéz a nagy lapot teszi, a villa felső lapja szökik; ha a negyedik
+    kéz üt, kényszerhívásban van. A hívó kéz (a villa partnere), vagy None."""
+    if not a.adu or sz == a.adu:
+        return None
+    kint = [l.rang for l in a.kint_szin(sz)]
+    for v in a.kezek:
+        h = next(k for k in a.kezek if k != v)
+        lv, lh = _szin(a, v, sz), _szin(a, h, sz)
+        if len(lv) < 2 or not lh:
+            continue
+        rv = sorted((l.rang for l in lv), reverse=True)
+        if any(rv[i] > r > rv[i + 1] for i in range(len(rv) - 1) for r in kint) \
+                and max(l.rang for l in lh) < rv[1]:
+            return h
+    return None
+
+
 def adu_marad(a) -> bool:
     """A kiaduzás után legalább az egyik kezünkben marad adu (a dob-lophoz: az egyik
     kéz lop, a másik dob)."""
