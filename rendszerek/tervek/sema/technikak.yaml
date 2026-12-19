@@ -676,17 +676,22 @@
   # kell; a többi nyerőt (és rá a dobást) a kiaduzás egy-két köre után, az utolsó lopás
   # előtt hívjuk — amíg az asztalon vagyunk, de már nem lophatják el (felüllopás,
   # ellopás kockázata a legkisebb).
+  # A szerkesztő (2026-12-19, 4D01#26): a hosszú adus kéz saját nyerői is kiüríthetik
+  # a színt (Kelet ♦K2, Nyugat ♦Á653: ♦K, ♦Á, aztán két lopás). Ezek a körök M-ből egy
+  # kis lapot visznek el, így M lopnivalója ennyivel kevesebb.
   szerepek:
     L: "hosszu_adus_kez()"
     M: "partner(L)"
+    NYL: "elejen(nyerok_kezben(L, SZ), kezhossz_k(L, SZ))"
     NYERO: "nyerok_kezben(M, SZ)"
-    NYK: "elejen(NYERO, kezhossz_k(L, SZ))"
-    NYU: "kihagy(NYERO, kezhossz_k(L, SZ))"
-    R: "kezhossz(M, SZ) - hossz(NYERO)"
-  alkalmazhato: ["nem_adu(SZ)", "van(L)", "kezhossz(L, SZ) <= hossz(NYERO)", "R >= 1",
+    NYK: "elejen(NYERO, kezhossz_k(L, SZ) - hossz(NYL))"
+    NYU: "kihagy(NYERO, kezhossz_k(L, SZ) - hossz(NYL))"
+    R: "kezhossz(M, SZ) - hossz(NYERO) - hossz(NYL)"
+  alkalmazhato: ["nem_adu(SZ)", "van(L)", "kezhossz(L, SZ) <= hossz(NYERO) + hossz(NYL)", "R >= 1",
                  "R >= adu_kezben(L) - adu_kezben(M) + 1", "adu_kezben(L) >= R + 1",
                  "adu_kezben(M) >= kint_db(adu()) - 1"]
   korok:
+    - {ismetles: "hossz(NYL)", fajta: lehiv, lap: NYL}
     - {ismetles: "hossz(NYK)", fajta: lehiv, lap: NYK}
     - {ismetles: "R - 1", fajta: lop, hivo: M, lopo: L}
     - {ismetles: "hossz(NYU)", fajta: lehiv, lap: NYU}
