@@ -43,7 +43,7 @@ SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
             "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL", "FELTETELES_LOPAS", "ADU_ATMENET", "ELELOPAS_KONTROLL", "AZONNAL_UT", "BEGYUJTES_HALASZTAS", "KIKERGETO_NYERT", "MAGAS_ADU_CSAK_NYERO", "VESZTO_CSOKKENTO_DOBAS", "KULSO_NYERO_IDOBEN", "LOPAS_HIVAS_FELSO", "TERV_FA", "RESZLEGES_KIADUZAS", "KOMBINALT_FOGLALAS", "UTKOZO_ALAP", "KERESZT_ATRENDEZES", "MAGAS_KERESZT_LOPO", "MARADEK_LOPAS", "ELEMZO_HIVO",
                     "LOPHATO_NYERO", "SEMA_LAP_VEDES", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "KVAZI_NAGY_LAP", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB",
                     "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG", "SEMA_MEGORZES", "MAGAS_ADU_ELOBB",
-                "SZINKEZELES_VEDOHIVASRA", "KET_KEZ_VESZTO", "ADU_LEALLAS_FELTETEL", "VEDOHIVAS_ATMENET", "BEDOBAS_SZAKASZOK", "BEDOBAS_FEDES", "LOPO_KIURITES")}
+                "SZINKEZELES_VEDOHIVASRA", "KET_KEZ_VESZTO", "ADU_LEALLAS_FELTETEL", "VEDOHIVAS_ATMENET", "BEDOBAS_SZAKASZOK", "BEDOBAS_FEDES", "LOPO_KIURITES", "DOB_LOP_KERESZT", "VETKOZTETES_SZAMOL")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
 
@@ -1166,6 +1166,25 @@ class Vegrehajto:
                    and e.p.szin in ((b.p.szerepek.get("K") or []) + (b.p.szerepek.get("TK") or []))
                    for b in self.egysegek)
 
+    def _vetkoztetve(self, sz: str) -> bool:
+        """VETKOZTETES_SZAMOL (a szerkesztő, 2026-12-19, 4R01 #2): a licit és a lejátszás
+        szerint sorsolt világok legalább felében a kiadást megütő védőnek (akinél a színben
+        a legnagyobb kint lévő lap van) ez az egyetlen lapja a színben — a vetkőztetés kész.
+        Világok nélkül (a szimulációban) igaz: ott a lejátszás maga dönt."""
+        vl = self.vilag_fv(len(self.j.lapok)) if self.vilag_fv is not None else None
+        if not vl or len(vl) < 10:
+            return True
+        jatszott = {l for _, l in self.j.lapok}
+        jo = 0
+        for w in vl:
+            ny = None
+            for v in (kovetkezo_ules(self.j.felvevo, 1), kovetkezo_ules(self.j.felvevo, 3)):
+                lap = [l for l in w.kezek[v].lapok if l.szin == sz and l not in jatszott]
+                if lap and (ny is None or max(x.rang for x in lap) > ny[0]):
+                    ny = (max(x.rang for x in lap), len(lap))
+            jo += ny is not None and ny[1] == 1
+        return jo * 2 >= len(vl)
+
     def _bedobas_folosleges(self, e: "Egyseg", k: Kor) -> bool:
         if not SZABALY["BEDOBAS_TARTALEK"] or e.p.sema.azon != "BEDOBAS":
             return False
@@ -1962,6 +1981,13 @@ class Vegrehajto:
                     # ELELOPAS_KONTROLL: a színben már van kontrollunk — nem kell kiadni
                     e.i += 1
                     continue
+                if k.fajta == "kiad" and k.amig == "vetkoztetve" and SZABALY["VETKOZTETES_SZAMOL"] \
+                        and not self._vetkoztetve(k.szin):
+                    # VETKOZTETES_SZAMOL: a számolás szerint a kiadást megütő védőnek marad
+                    # lapja a kiadó színben — a kényszerhívás nem jön létre, a tartalék jön
+                    e.allapot = "kudarc"
+                    self._jegyez(f"{e.p.rovid}: a számolás szerint az ütő védőnek marad kijátszója a színben")
+                    break
                 if k.fajta == "kiad" and self._bedobas_folosleges(e, k):
                     # a kiadandó vesztő eltűnt (pl. a hiányzó adudáma leesett): nincs mit
                     # kiadni — a bedobás célja teljesült, a tartaléka elmarad
@@ -3840,6 +3866,20 @@ class Vegrehajto:
                 return fole[0], f"üt a legolcsóbbal: {fole[0]}"
             l = self._legkisebb(van, fogl)
             return l, "nem tud ütni: kicsi" + _megtart(l, van, fogl)
+        if SZABALY["DOB_LOP_KERESZT"] and not van and len(utes) == 1 and adu and hivott != adu \
+                and not j.mi(utes[0][0]) and not j.szin(P, hivott) and j.szin(P, adu) \
+                and j.szin(u, adu) and not j.kint(adu):
+            # DOB_LOP_KERESZT (a szerkesztő, 2026-12-19, 4R01 #2): dob-lop — a második kéz
+            # abból a színből dob, amelyben a partnernek legalább annyi lapja van: a dobás
+            # után a partner lapjait ez a kéz lophatja (♦8 dob, Észak lop a ♥8-cal, aztán a
+            # ♦7-et Dél lopja az ♥Á-val). A partner a negyedik kézben lop.
+            jo = [sz for sz in "SHDC" if sz != adu and j.szin(u, sz)
+                  and not any(self._nyero(l) for l in j.szin(u, sz))
+                  and len(j.szin(u, sz)) <= len(j.szin(P, sz))]
+            if jo:
+                sz = min(jo, key=lambda x: len(j.szin(u, x)))
+                d = min(j.szin(u, sz), key=lambda x: x.rang)
+                return d, f"dob-lop: {d} dob, a partner lop (utána a partner {sz} lapjait ez a kéz lopja)"
         if not partner_nyer and adu and hivott != adu:
             adu_l = [l for l in j.szin(u, adu) if _ut(l, nyl, adu)]
             if adu_l and SZABALY["VESZTOCSERE_KIMAGASITAS"] and self._vk_el(u, hivott):
