@@ -794,6 +794,29 @@
   hasznal: ["[V]", M2, A1, SZABAD]
   elfogyaszt: [A1, SZABAD]
 
+- valtozat: KENYSZERHIVAS_VETKOZTETESSEL
+  alap: BEDOBAS
+  csalad: BEDOBAS
+  nev: "Kényszerhívás vetkőztetéssel: elimináció, kiaduzás, a kiadó szín nyerői (a célvédő kis lapjai leesnek), kiadás"
+  rovid: "kényszerhívás vetkőztetéssel"
+  # A szerkesztő (2026-12-19, 4R01 #2, 4♥ Északtól): Kelet 1♠-vel nyitott. ♠ÁK, a ♣D-t
+  # az asztal üti; ♣ÁK és két treff lopás Északnál (aduval az asztalra), kiaduzás (két
+  # menet). A számolás: Kelet 5 pikk (licit) + 2 kőr + 4 treff — legfeljebb 2 kárója van,
+  # az egyik figura (a nyitóerő). A ♦Á lehívása a vetkőztetés utolsó előtti lépése (Kelet
+  # kis kárója leesik); a ♦ kiadást Kelet az utolsó nem-pikk lapjával üti, és csak pikket
+  # hívhat: dob-lop. Ha Nyugat átüti a figurát, a ♦B magas. A bedobástól abban más, hogy
+  # a védőnek nem marad kényszerszíne: a kiadó színből kell kifogynia (vetkőztetés).
+  felulir:
+    alkalmazhato: ["van(adu())", "nem_adu(SZ)", "KIAD >= 1", "KIAD <= 2", "hossz(K) + hossz(TK) == 0",
+                   "hossz(NY) >= 1", "kint_db(SZ) >= 2", "adu_marad()"]
+    korok:
+      - {ismetles: "hossz(LNY)", fajta: lehiv, lap: LNY}
+      - {ismetles: "LDB", fajta: lop, hivo: LM, lopo: LR, szin: LSZ}
+      - {ismetles: "hossz(ELIM)", fajta: lehiv, lap: ELIM}
+      # a vetkőztetés: a kiadó szín nyerői a kiaduzás után
+      - {ismetles: "hossz(NY)", fajta: lehiv, lap: NY, utan: kiaduzas}
+      - {ismetles: "KIAD", fajta: kiad, utan: kiaduzas, amig: vetkoztetve}
+
 - valtozat: BEDOBAS_IMPASSZ
   alap: IMPASSZ_VILLA
   csalad: IMPASSZ
