@@ -591,6 +591,12 @@
     LM: "sajat_lopva_hivo(SZ)"
     LNY: "sajat_lopva_nyerok(SZ)"
     LDB: "sajat_lopva_db(SZ)"
+    # BEDOBAS_FEDES (a szerkesztő, 2026-12-19, 4D01 #26): ha a bedobó színben villa van
+    # (♠KB3 / ♠54), a kiadás a villa felé indul a másik kézből, fedéssel (None: bármelyik kéz)
+    VF: "villa_felol(SZ)"
+    # BEDOBAS_SZAKASZOK (4D01 #26): ha a saját lopásos elimináció a hosszú adus kézben lop,
+    # és utána az a rövidebb (asztalfordítás), az aduütéseink száma is nő
+    AF: "ha(LR == hosszu_adus_kez() and adu_kezben(LM) >= kint_db(adu()) - 1, max(0, adu_kezben(LM) - adu_kezben(LR) + LDB), 0)"
   # Az aduszín is lehet bedobó szín (BM A-6 #3): a kiaduzás a felső adukkal megáll, a
   # kint maradt egyetlen nagyobb adut az elimináció után adjuk ki.
   alkalmazhato: ["van(adu())", "KIAD >= 1", "KIAD <= 2", "hossz(K) + hossz(TK) >= 1",
@@ -600,10 +606,11 @@
     - {ismetles: "LDB", fajta: lop, hivo: LM, lopo: LR, szin: LSZ}
     - {ismetles: "hossz(ELIM)", fajta: lehiv, lap: ELIM}
     - {ismetles: "hossz(NY)", fajta: lehiv, lap: NY}
-    - {ismetles: "KIAD", fajta: kiad}
+    # BEDOBAS_SZAKASZOK: a kiadás a kiaduzás után (elimináció → kiaduzás → kiadás)
+    - {ismetles: "KIAD", fajta: kiad, hivo: VF, fedes: VF, utan: kiaduzas}
   siker: "True"
   kudarc_koltseg: 0
-  hozam: 1
+  hozam: "1 + AF"
   hasznal: [ELIM, NY, LNY]
   elfogyaszt: [ELIM, NY, LNY]
 
