@@ -874,6 +874,44 @@ def szerk_megjegyzes_lezar(mid: int):
 
 # --- a szerkesztő jelzés-oldala (jelzésrendszerek, 030) ---
 
+# --- a Tervtár lap (a felvevő tervjátéka; schema/060_tervtar.sql; csak olvas) ---
+
+@app.get("/v1/kibic/szerk/terv/semak", dependencies=[Depends(_jogosultsag)])
+def szerk_terv_semak():
+    from .tervtar_szerk import tervtar_semak
+    return _szerk(tervtar_semak)
+
+
+@app.get("/v1/kibic/szerk/terv/sema", dependencies=[Depends(_jogosultsag)])
+def szerk_terv_sema(id: str):
+    from .tervtar_szerk import tervtar_sema
+    return _szerk(tervtar_sema, id)
+
+
+@app.get("/v1/kibic/szerk/terv/szabalyok", dependencies=[Depends(_jogosultsag)])
+def szerk_terv_szabalyok():
+    from .tervtar_szerk import tervtar_szabalyok
+    return _szerk(tervtar_szabalyok)
+
+
+@app.get("/v1/kibic/szerk/terv/parameterek", dependencies=[Depends(_jogosultsag)])
+def szerk_terv_parameterek():
+    from .tervtar_szerk import tervtar_parameterek
+    return _szerk(tervtar_parameterek)
+
+
+@app.get("/v1/kibic/szerk/terv/elvlistak", dependencies=[Depends(_jogosultsag)])
+def szerk_terv_elvlistak():
+    from .tervtar_szerk import tervtar_elvlistak
+    return _szerk(tervtar_elvlistak)
+
+
+@app.get("/v1/kibic/szerk/terv/fogalmak", dependencies=[Depends(_jogosultsag)])
+def szerk_terv_fogalmak():
+    from .tervtar_szerk import tervtar_fogalmak
+    return _szerk(tervtar_fogalmak)
+
+
 @app.get("/v1/kibic/szerk/jelzes/rendszerek", dependencies=[Depends(_jogosultsag)])
 def szerk_jelzes_rendszerek():
     from .jelzes_szerk import jelzes_rendszerek
