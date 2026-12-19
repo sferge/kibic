@@ -25,9 +25,13 @@
 # (strategiak.yaml).
 #
 # Öröklés: `valtozat` + `alap` (a tervtár szokása); `felulir` a megadott mezőket
-# cseréli.
+# cseréli — kivéve: a `szerepek` az alapéval összefésül (a felülírt a helyén, az új
+# hozzá; a sorrend a hivatkozások szerint), `<mező>_elotte` lista az alapé elé (pl.
+# `korok_elotte`: előkészítő körök), `<mező>_plusz` lista az alapé után.
+# `csalad`: a sémacsalád (a szerkesztő Tervtár lapján fában: család → alap → változatok).
 
 - technika: EJTES
+  csalad: SZINKEZELES
   nev: "Ejtés: a hiányzó figura leejtése a felső lapokkal"
   szerepek:
     F: "legnagyobb_kint(SZ)"
@@ -45,6 +49,7 @@
   elfogyaszt: [FELSO, "[M]"]
 
 - technika: IMPASSZ_VILLA
+  csalad: IMPASSZ
   nev: "Impassz a villa felé (a villa alsó lapja üt, ha a figura a második kéznél van)"
   szerepek:
     F: "legnagyobb_kint(SZ)"
@@ -69,6 +74,7 @@
   elfogyaszt: ["[V]", FELETTE, DEBLOKK]
 
 - technika: IMPASSZ_RAHIVAS
+  csalad: IMPASSZ
   nev: "Kétirányú impassz ráhívással: a villa alsó lapját hívjuk a kézből a partner felső lapja felé"
   # (a szerkesztő, 2026-11-23, MB 49 — a BridgeMasters esélykombinációja) ♦KB2 / ♦Á103,
   # kint a ♦D: a ♦B-t hívjuk a kézből. Ha a második kéz fed, az Á üt (a 10 és a K magas);
@@ -96,6 +102,7 @@
   elfogyaszt: ["[V]"]
 
 - technika: IMPASSZ_ATENGEDES
+  csalad: IMPASSZ
   nev: "Impassz a sorozat hívásával és átengedésével (a figura a második kéznél)"
   szerepek:
     F: "legnagyobb_kint(SZ)"
@@ -116,6 +123,7 @@
 
 - valtozat: IMPASSZ_ATENGEDES_FELSO_ELOBB
   alap: IMPASSZ_ATENGEDES
+  csalad: IMPASSZ
   nev: "Impassz átengedéssel, előbb egy felső lap (a szingli figura ellen)"
   felulir:
     korok:
@@ -125,6 +133,7 @@
     siker: "birtokos(F) == bal(VK) or figura_hossz(F) == 1"
 
 - technika: LOPASOS_KIMAGASITAS
+  csalad: KIMAGASITAS
   nev: "Lopásos kimagasítás: egy lap kimagasítása a szín ellopásával (ruff out)"
   # Nem „lopással szerzett plusz ütés”: ha a hosszú aduból lopunk, az aduütések
   # száma nem nő; az ütés a kimagasított lapból (M) jön.
@@ -148,6 +157,7 @@
   elfogyaszt: [FELSO, "[M]"]
 
 - technika: LOPASOS_KIMAGASITAS_HOSSZ
+  csalad: KIMAGASITAS
   nev: "Lopásos kimagasítás a hosszú lapokra: a rövid kéz kiürítése, a kis lapok lopása, a felső és a hosszú lapok a kiaduzás után"
   # A szerkesztő (2026-11-03, MB 6♦): „Csak annyit KELL lehívni, ami után a szín már
   # lopható” — a felső lapokból annyit hívunk, amennyi a rövid kezet kiüríti, utána a kis
@@ -192,6 +202,7 @@
   elfogyaszt: [FELSO, HOSSZU]
 
 - technika: LOPAS_ROVID_KEZBEN
+  csalad: LOPAS_ROVID
   nev: "Lopás a rövid adus kézben: a hosszú adus kéz vesztőit a rövid adus kéz lopja"
   # Játékmód: LOPAS_ROVID_KEZBEN (jatekmodok.yaml). A rövid adus kéz lopása plusz
   # aduütés (a hosszú adus kéz aduit a felső ütések már számolják) — ezért a lopó kéz
@@ -220,6 +231,7 @@
   elfogyaszt: [NYERO]
 
 - technika: LOPAS_ROVID_ELELOPASSAL
+  csalad: LOPAS_ROVID
   nev: "Lopás a rövid adus kézben elé-lopással: egy adukör, kontroll a védők átmeneti színében, a vesztő a védő elé-lopására megy, a második adukör után a rövid kéz lop"
   rovid: "lopás a rövid kézben (elé-lopással)"
   # A szerkesztő (2026-12-15, 4T01 #1, 4♠: ♠AKQ72 ♥AK64 ♦Q73 ♣4 / ♠543 ♥87 ♦A6542 ♣765):
@@ -263,6 +275,7 @@
   elfogyaszt: [NYERO]
 
 - technika: KERESZTLOPAS
+  csalad: KERESZTLOPAS
   nev: "Keresztlopás: mindkét kéz lop — A az SZ színt, B az Y színt, felváltva"
   # A szerkesztő (2026-12-07, a 46–56. tábla): az ♦Á kiütése után Dél (♠KD ♥B1093, kárója
   # nincs) lopja a kárót, Észak (♥876 ♦D1094, pikkje nincs) a pikket — a kint lévő két
@@ -292,43 +305,35 @@
   hasznal: []
   elfogyaszt: []
 
-- technika: KERESZTLOPAS_KIURITESSEL
-  nev: "Keresztlopás a szinglik kijátszása után: előbb a vesztő szinglit kiadjuk, a nyerőt lehívjuk"
-  rovid: "keresztlopás (kiürítés után)"
+- valtozat: KERESZTLOPAS_KIURITESSEL
+  alap: KERESZTLOPAS
+  csalad: KERESZTLOPAS
+  nev: 'Keresztlopás a szinglik kijátszása után: előbb a vesztő szinglit kiadjuk, a nyerőt lehívjuk'
+  rovid: keresztlopás (kiürítés után)
   # A szerkesztő (2026-12-15/16, 4E01 #12, 4♠): Kelet ♥K szingli (Nyugat ♥10 9 8 3 2),
   # Nyugat ♣Á szingli (Kelet ♣B 6 5 4). Az első ütés aduval, utána a ♥K kiadása (a
   # kikergetéses kimagasítással közös törzs); ha nem ütik meg, vagy megütik és nem adut
   # hívnak vissza: ♣Á, ♦ÁK, és felváltva: ♣ lopás az asztalon kicsivel, ♥ lopás a kézben
   # (♠Q + ♣Á + ♦ÁK + 3 + 3 = 10). A külső nyerőket akkor hívjuk le, amikor már nem kellenek
   # sem átmenetnek, sem kontrollnak (KULSO_NYERO_IDOBEN).
-  szerepek:
-    A: "kereszt_kiurit_lopo(SZ)"
-    B: "partner(A)"
-    Y: "kereszt_kiurit_szin(SZ)"
-    KIURIT: "kereszt_kiurit_lapok(SZ)"
-    SA: "hossz(szin_kezben(A, SZ))"
-    SB: "hossz(szin_kezben(B, Y))"
-    RX: "min(kezhossz(B, SZ) - SA, adu_szabad(A))"
-    RY: "min(kezhossz(A, Y) - SB, adu_szabad(B))"
-  alkalmazhato: ["nem_adu(SZ)", "van(A)", "van(Y)", "van(KIURIT)", "RX >= 1", "RY >= 1"]
-  korok:
-    - {ismetles: "hossz(KIURIT)", fajta: lehiv, lap: KIURIT}
-    - {ismetles: "min(1, RX)", fajta: lop, hivo: B, lopo: A}
-    - {ismetles: "min(1, RY)", fajta: lop, hivo: A, lopo: B, szin: Y}
-    - {ismetles: "min(1, max(0, RX - 1))", fajta: lop, hivo: B, lopo: A}
-    - {ismetles: "min(1, max(0, RY - 1))", fajta: lop, hivo: A, lopo: B, szin: Y}
-    - {ismetles: "min(1, max(0, RX - 2))", fajta: lop, hivo: B, lopo: A}
-    - {ismetles: "min(1, max(0, RY - 2))", fajta: lop, hivo: A, lopo: B, szin: Y}
-    - {ismetles: "min(1, max(0, RX - 3))", fajta: lop, hivo: B, lopo: A}
-    - {ismetles: "min(1, max(0, RY - 3))", fajta: lop, hivo: A, lopo: B, szin: Y}
-  siker: "True"
-  kudarc_koltseg: 0
-  hozam: "min(RX + RY, max(1, hiany()))"
-  hasznal: [KIURIT]
-  elfogyaszt: [KIURIT]
+  felulir:
+    szerepek:
+      A: kereszt_kiurit_lopo(SZ)
+      Y: kereszt_kiurit_szin(SZ)
+      KIURIT: kereszt_kiurit_lapok(SZ)
+      SA: hossz(szin_kezben(A, SZ))
+      SB: hossz(szin_kezben(B, Y))
+      RX: min(kezhossz(B, SZ) - SA, adu_szabad(A))
+      RY: min(kezhossz(A, Y) - SB, adu_szabad(B))
+    alkalmazhato: [nem_adu(SZ), van(A), van(Y), van(KIURIT), RX >= 1, RY >= 1]
+    korok_elotte:
+      - {ismetles: hossz(KIURIT), fajta: lehiv, lap: KIURIT}
+    hasznal: [KIURIT]
+    elfogyaszt: [KIURIT]
 
 
 - technika: MAGAS_KERESZTLOPAS
+  csalad: KERESZTLOPAS
   nev: "Keresztlopás kvázi magas adukkal: a kiadók és a kiürítés után felváltva, magasan lopunk (aduzás helyett)"
   rovid: "magas keresztlopás"
   # A szerkesztő (2026-12-17, 4E01 #2): ha az aduink — a védők legfeljebb két magas
@@ -369,6 +374,7 @@
   hasznal: [KIURIT]
   elfogyaszt: [KIURIT]
 - technika: SZINKEZELES
+  csalad: SZINKEZELES
   nev: "Színkezelés: az egyszínű elemző kezelése (k ütés legfeljebb m vesztéssel)"
   # A kotta és a siker az egyszínű elemzőből jön (motor/tervszinkezeles.py): a
   # felvevő a látott lapokon dönt, a védők a cél ellen játszanak. A tervező a
@@ -394,6 +400,7 @@
 # átengedjük (a kiadás a megengedett kiadásból fogy). A `hasznal` lapjait nem adja.
 
 - technika: SZOKTETES
+  csalad: SZOKTETES
   nev: "Szöktetés: kicsi a magányos figura felé (a hiányzó nagyobb figura a második kéznél)"
   # A szerkesztő (2026-11-18, MB 4♠): ♦Q982 / ♦A1043 — „a ♦D-t szöktetésre kell
   # játszanom”. A figura (V) kezében nincs fölötte lap (különben villa: IMPASSZ_VILLA);
@@ -419,6 +426,7 @@
 
 - valtozat: SZOKTETES_FELSO_ELOBB
   alap: SZOKTETES
+  csalad: SZOKTETES
   nev: "Szöktetés, előbb a felső lap (a szingli figura ellen; ha az átmenetek engedik)"
   # A szerkesztő: „ha szingli K üti a D-t … az Ász lehívásával és utána D szöktetés”.
   felulir:
@@ -430,9 +438,11 @@
       - {ismetles: "hossz(FELETTE) - 1", fajta: lehiv, lap: "tobbi(FELETTE)", begyujtes: igen}
     siker: "birtokos(F) == bal(HK) or figura_hossz(F) == 1"
 
-- technika: SZOKTETES_ELOKESZITVE
-  rovid: "szöktetés (előkészítve: elimináció)"
-  nev: "Előkészített szöktetés: elimináció lopással, az adu kiadása — a figura előtt ülő védő kényszerből hívja a színt"
+- valtozat: SZOKTETES_ELOKESZITVE
+  alap: SZOKTETES
+  csalad: SZOKTETES
+  nev: 'Előkészített szöktetés: elimináció lopással, az adu kiadása — a figura előtt ülő védő kényszerből hívja a színt'
+  rovid: 'szöktetés (előkészítve: elimináció)'
   # A szerkesztő (2026-12-16, 4E01 #3, 4♠): az asztalon ♦K43, a kézben ♦9865, kint az ♦Á.
   # A sima szöktetés (a ♦K felé) 50%; ha Kelet (a ♦K előtt ül) hívja a kárót, 100%. Ezért
   # előbb elimináció — lopással, a kiaduzás előtt (ha aduznánk, a védők kárót dobnának):
@@ -442,47 +452,48 @@
   # vagy dob-lopot ad; ha más színt hív, nem lopunk, vesztőt dobunk, VESZTORE_ADU). Aduval
   # NEM adunk ki: 2 adu a kiaduzáshoz, a kőrlopások, és 1 adu kontrollnak, hogy ha a magas
   # aduval lopás után nem kárót hívnak, megadhassuk a szöktetést (a ♦K felé).
-  szerepek:
-    F: "legnagyobb_kint(SZ)"
-    V: "kozvetlen_alatta(SZ, F)"
-    VK: "keze(V)"
-    HK: "partner(VK)"
-    FELETTE: "felettunk_kezben(HK, SZ, F)"
-    KISERO: "kiseroje(VK, SZ, V)"
-    ADU: "adu()"
-    ES1: "elok_szin(SZ, 0)"
-    ER1: "elok_lopo(SZ, 0)"
-    EM1: "elok_hivo(SZ, 0)"
-    ENY1: "elok_nyerok(SZ, 0)"
-    EDB1: "elok_db(SZ, 0)"
-    ES2: "elok_szin(SZ, 1)"
-    ER2: "elok_lopo(SZ, 1)"
-    EM2: "elok_hivo(SZ, 1)"
-    ENY2: "elok_nyerok(SZ, 1)"
-    EDB2: "elok_db(SZ, 1)"
-    NYADU: "felettunk(ADU, legnagyobb_kint(ADU))"
-    KIAD: "fele_felfele(kint_db(ADU)) - hossz(NYADU)"
-  alkalmazhato: ["nem_adu(SZ)", "van(ADU)", "van(F)", "van(V)", "hossz(felettunk_kezben(VK, SZ, F)) == 0",
-                 "kezhossz(HK, SZ) >= hossz(FELETTE) + 1", "kezhossz(VK, SZ) >= 2",
-                 "elok_szinek(SZ) >= 1", "elok_szinek(SZ) <= 2", "EDB1 + EDB2 >= 1", "KIAD == 1"]
-  korok:
-    # aduzás közben kőrt lopni: az utolsó lopás előtt a felső aduk (a ♠K átmenet is lehet;
-    # a ♠Á a lopó kézből, amikor ott a hívás — a ♠D lehull, a harmadik lopást nem lopják felül)
-    - {ismetles: "max(0, EDB1 - 1)", fajta: lop, hivo: EM1, lopo: ER1, szin: ES1}
-    - {ismetles: "hossz(NYADU)", fajta: lehiv, lap: NYADU}
-    - {ismetles: "min(1, EDB1)", fajta: lop, hivo: EM1, lopo: ER1, szin: ES1}
-    - {ismetles: "EDB2", fajta: lop, hivo: EM2, lopo: ER2, szin: ES2}
-    - {ismetles: "hossz(ENY1)", fajta: lehiv, lap: ENY1}
-    - {ismetles: "hossz(ENY2)", fajta: lehiv, lap: ENY2}
-    - {fajta: impassz, hivo: HK, lap: V}
-    - {ismetles: "hossz(FELETTE)", fajta: lehiv, lap: FELETTE, begyujtes: igen}
-  siker: "birtokos(F) == bal(HK)"
-  kudarc_koltseg: 1
-  hozam: 2
-  hasznal: ["[V]", FELETTE, KISERO, ENY1, ENY2, NYADU]
-  elfogyaszt: ["[V]", FELETTE, ENY1, ENY2, NYADU]
+  # aduzás közben kőrt lopni: az utolsó lopás előtt a felső aduk (a ♠K átmenet is lehet;
+  # a ♠Á a lopó kézből, amikor ott a hívás — a ♠D lehull, a harmadik lopást nem lopják felül)
+  felulir:
+    szerepek:
+      ADU: adu()
+      ES1: elok_szin(SZ, 0)
+      ER1: elok_lopo(SZ, 0)
+      EM1: elok_hivo(SZ, 0)
+      ENY1: elok_nyerok(SZ, 0)
+      EDB1: elok_db(SZ, 0)
+      ES2: elok_szin(SZ, 1)
+      ER2: elok_lopo(SZ, 1)
+      EM2: elok_hivo(SZ, 1)
+      ENY2: elok_nyerok(SZ, 1)
+      EDB2: elok_db(SZ, 1)
+      NYADU: felettunk(ADU, legnagyobb_kint(ADU))
+      KIAD: fele_felfele(kint_db(ADU)) - hossz(NYADU)
+    alkalmazhato:
+      - nem_adu(SZ)
+      - van(ADU)
+      - van(F)
+      - van(V)
+      - hossz(felettunk_kezben(VK, SZ, F)) == 0
+      - kezhossz(HK, SZ) >= hossz(FELETTE) + 1
+      - kezhossz(VK, SZ) >= 2
+      - elok_szinek(SZ) >= 1
+      - elok_szinek(SZ) <= 2
+      - EDB1 + EDB2 >= 1
+      - KIAD == 1
+    korok_elotte:
+      - {ismetles: "max(0, EDB1 - 1)", fajta: lop, hivo: EM1, lopo: ER1, szin: ES1}
+      - {ismetles: hossz(NYADU), fajta: lehiv, lap: NYADU}
+      - {ismetles: "min(1, EDB1)", fajta: lop, hivo: EM1, lopo: ER1, szin: ES1}
+      - {ismetles: EDB2, fajta: lop, hivo: EM2, lopo: ER2, szin: ES2}
+      - {ismetles: hossz(ENY1), fajta: lehiv, lap: ENY1}
+      - {ismetles: hossz(ENY2), fajta: lehiv, lap: ENY2}
+    hozam: 2
+    hasznal_plusz: [ENY1, ENY2, NYADU]
+    elfogyaszt_plusz: [ENY1, ENY2, NYADU]
 
 - technika: VESZTOCSERE
+  csalad: DOBAS
   nev: "Vesztőcsere: a másik kéz többletnyerőire vesztőt dobunk"
   # Játékmód: VESZTOCSERE (jatekmodok.yaml). Az egyik kéz nyerői a színben több,
   # mint ahány lapja a partnernek van: a többletre a partner a többi színből dob
@@ -508,6 +519,7 @@
   elfogyaszt: [NYERO]
 
 - technika: LOPAS_ROVID_KIADASSAL
+  csalad: LOPAS_ROVID
   nev: "Lopás a rövid adus kézben, kiadás után: előbb egy kört átengedünk, hogy a rövid kéz kiürüljön"
   # MB 4♠: ♣AKJ2 / ♣543 — az A, K után egy treffet kiadunk, a negyediket az asztal
   # lopja. A LOPAS_ROVID_KEZBEN párja, ha a felső lapjaink nem elegendők a rövid kéz
@@ -538,35 +550,33 @@
   hasznal: [NYERO]
   elfogyaszt: [NYERO]
 
-- technika: LOPAS_ROVID_KIENGEDESSEL
-  nev: "Lopás a rövid kézben, kiengedéssel: a rövid kéz saját nyerői és kiengedett körök után lop; a hosszú kéz felső lapja a végére marad"
+- valtozat: LOPAS_ROVID_KIENGEDESSEL
+  alap: LOPAS_ROVID_KIADASSAL
+  csalad: LOPAS_ROVID
+  nev: 'Lopás a rövid kézben, kiengedéssel: a rövid kéz saját nyerői és kiengedett körök után lop; a hosszú kéz felső lapja a végére marad'
   # A szerkesztő elve (6♦, 2026-11-03): csak annyit kell lehívni, ami után a szín
   # lopható. Minta (forrás: BM A-2 #1, 2026-11-19): Axxxx / Kx — a király, aztán egy
   # kis lap kiengedve („mindegy, hogy ütik vagy lopják”), utána a rövid kéz lop; az ász
   # a kiaduzás után. Ha az ászt előbb hívjuk, a rövid védő ellophatja.
-  szerepek:
-    F: "legnagyobb_kint(SZ)"
-    L: "rovid_adu_lopo(SZ)"
-    MK: "partner(L)"
-    N: "kezhossz(L, SZ)"
-    NYL: "felettunk_kezben(L, SZ, F)"
-    FMK: "felettunk_kezben(MK, SZ, F)"
-    KIAD: "N - hossz(NYL)"
-    R: "min(kezhossz(MK, SZ) - N - hossz(FMK), adu_szabad(L) - aduvisszahivas(KIAD), max(1, hiany()))"
-  alkalmazhato: ["nem_adu(SZ)", "van(L)", "KIAD >= 1", "KIAD <= 2", "R >= 1", "hossz(FMK) >= 1"]
-  korok:
-    - {ismetles: "hossz(NYL)", fajta: lehiv, lap: NYL}
-    - {ismetles: "KIAD", fajta: kiad, hivo: MK}
-    - {ismetles: "R", fajta: lop, hivo: MK, lopo: L}
-    # az FMK (a hosszú kéz felső lapja) itt nem kör: a kiaduzás utáni begyűjtésben
-    # megy le, hogy a védő ne lophassa el
-  siker: "True"
-  kudarc_koltseg: 0
-  hozam: "R"
-  hasznal: [NYL, FMK]
-  elfogyaszt: [NYL]
+  # az FMK (a hosszú kéz felső lapja) itt nem kör: a kiaduzás utáni begyűjtésben
+  # megy le, hogy a védő ne lophassa el
+  felulir:
+    szerepek:
+      NYL: felettunk_kezben(L, SZ, F)
+      FMK: felettunk_kezben(MK, SZ, F)
+      KIAD: N - hossz(NYL)
+      R: min(kezhossz(MK, SZ) - N - hossz(FMK), adu_szabad(L) - aduvisszahivas(KIAD), max(1, hiany()))
+    alkalmazhato: [nem_adu(SZ), van(L), KIAD >= 1, KIAD <= 2, R >= 1, hossz(FMK) >= 1]
+    korok:
+      - {ismetles: hossz(NYL), fajta: lehiv, lap: NYL}
+      - {ismetles: KIAD, fajta: kiad, hivo: MK}
+      - {ismetles: R, fajta: lop, hivo: MK, lopo: L}
+    siker: 'True'
+    hasznal: [NYL, FMK]
+    elfogyaszt: [NYL]
 
 - technika: BEDOBAS
+  csalad: BEDOBAS
   nev: "Elimináció és bedobás: a többi mellékszín eltüntetése után szándékosan kiadott ütés; a védő kényszerből hív"
   # A szerkesztő (2026-11-21; forrás: BM A-6 #1). Adus felvételben, tipikusan tükörlapnál
   # (a mellékszínek a két kézben egyforma hosszúak — sem rövid kezes lopás, sem
@@ -617,6 +627,7 @@
   elfogyaszt: [ELIM, NY, LNY]
 
 - technika: FIGURAPAR_IMPASSZ_LOPIMPASSZ
+  csalad: LOPIMPASSZ
   rovid: "figurapár-impassz (figurára: dobás, lopimpassz)"
   nev: "Impassz a figurapár ellen, figura esetén dobás és lopimpassz"
   # A szerkesztő (2026-12-08, a 73. tábla): ♦Á10 / ♦B94, kint a ♦KD (mindkettő az ász előtt
@@ -647,6 +658,7 @@
   elfogyaszt: ["[A_]", DNY]
 
 - technika: LOPIMPASSZ
+  csalad: LOPIMPASSZ
   rovid: "lopimpassz"
   nev: "Lopimpassz: a sorozat legfelső lapja a hiányzó figura birtokosán át; fedésre lopunk, különben dobunk"
   # A szerkesztő (2026-12-08): L üres a színben (vagy egyetlen lapja a „nagy” lap), van
@@ -671,6 +683,7 @@
   elfogyaszt: [NAGY]
 
 - technika: ASZTALFORDITAS
+  csalad: ASZTALFORDITAS
   nev: "Asztalfordítás (dummy reverse): a hosszabb adus kéz lop annyiszor, hogy ő legyen a rövidebb"
   # A szerkesztő (2026-11-21; forrás: BM A-6 #2). A hosszabb adus kéz (L) egy színben
   # rövid; a partnere (M) nyerőire követ (vagy dob), aztán M maradék lapjait L lopja.
@@ -704,6 +717,7 @@
   elfogyaszt: [NYERO]
 
 - technika: BESZORITAS
+  csalad: BESZORITAS
   rovid: "beszorítás"
   nev: "Egyszerű beszorítás: a záró lapok lehívása, a két fenyegetés megtartásával"
   # A szerkesztő (2026-12-08, a 90. tábla, 3♠): a hátralévő ütések mind kellenek. Kelet
@@ -733,6 +747,7 @@
 
 - valtozat: BESZORITAS_KIADASSAL
   alap: BESZORITAS
+  csalad: BESZORITAS
   rovid: "beszorítás (előbb kiadás)"
   nev: "Beszorítás a számolás helyreállításával: előbb egy vesztőt kiadunk"
   # A szerkesztő (2026-12-08): ha a hátralévőkből egy ütést kiadhatunk, a védő a záró
@@ -748,6 +763,7 @@
       - {ismetles: "hossz(SZABAD)", fajta: lehiv, lap: SZABAD}
 
 - technika: VETKOZTETO_BESZORITAS
+  csalad: BESZORITAS
   rovid: "vetkőztető beszorítás"
   nev: "Vetkőztető beszorítás: a záró lapok után a védő kényszerhívásba kerül"
   # A szerkesztő (2026-12-08, a 91. tábla, 3♠): Kelet ♠9542 ♥D ♦7 ♣D, Nyugat ♥96 ♦85 ♣K52,
@@ -785,42 +801,44 @@
   hasznal: ["[V]", M2, A1, SZABAD]
   elfogyaszt: [A1, SZABAD]
 
-- technika: BEDOBAS_IMPASSZ
-  nev: "Impassz bedobással: elimináció után az impassz — ha nem sikerül, az ütő védő kényszerből hív"
+- valtozat: BEDOBAS_IMPASSZ
+  alap: IMPASSZ_VILLA
+  csalad: IMPASSZ
+  nev: 'Impassz bedobással: elimináció után az impassz — ha nem sikerül, az ütő védő kényszerből hív'
   # A szerkesztő (2026-11-21; forrás: BM A-6 #3). A többi mellékszín eliminálása után
   # az impassz maga a bedobás: ha sikerül, megvan a plusz ütés; ha nem, a negyedik kéz
   # védője üt, és kénytelen dob-lopot adni vagy a kényszerszínt (pl. kétirányú villa)
   # meghívni. Az aduszínben is: AJxx / KTxx — a K lehívása, a mellékszínek
   # eliminálása, aztán az adu-impassz; a védő a D-vel bedobva. Ilyenkor az egység a
   # kiaduzás előtt jár (a kiaduzás nem ütheti ki idő előtt a hiányzó figurát).
-  szerepek:
-    F: "legnagyobb_kint(SZ)"
-    V: "kozvetlen_alatta(SZ, F)"
-    VK: "keze(V)"
-    HK: "partner(VK)"
-    FELETTE: "felettunk_kezben(VK, SZ, F)"
-    DEBLOKK: "ha(kezhossz(HK, SZ) <= kezhossz(VK, SZ), felettunk_kezben(HK, SZ, F), [])"
-    ELIM: "eliminalo_lapok(SZ)"
-    K: "kenyszer_szinek(SZ)"
-    LOPVA: "lopva_eliminalando(SZ)"
-    ADUSZIN: "adu()"
-  alkalmazhato: ["van(adu())", "van(F)", "van(V)", "hossz(FELETTE) >= 1",
-                 "kezhossz(HK, SZ) > hossz(DEBLOKK)",
-                 "kezhossz(VK, SZ) > hossz(FELETTE) + hossz(DEBLOKK) or hossz(DEBLOKK) == 0",
-                 "hossz(K) >= 1", "hossz(LOPVA) == 0",
-                 "ha(nem_adu(SZ), adu_marad(), min(adu_kezben(VK), adu_kezben(HK)) >= hossz(DEBLOKK) + 2)"]
-  korok:
-    - {ismetles: "hossz(DEBLOKK)", fajta: lehiv, lap: DEBLOKK}
-    - {ismetles: "hossz(ELIM)", fajta: lehiv, lap: ELIM}
-    - {fajta: impassz, hivo: HK, lap: V}
-    - {ismetles: "hossz(FELETTE)", fajta: lehiv, lap: FELETTE, begyujtes: igen}
-  siker: "True"
-  kudarc_koltseg: 0
-  hozam: 1
-  hasznal: ["[V]", FELETTE, DEBLOKK, ELIM]
-  elfogyaszt: ["[V]", FELETTE, DEBLOKK, ELIM]
+  felulir:
+    szerepek:
+      ELIM: eliminalo_lapok(SZ)
+      K: kenyszer_szinek(SZ)
+      LOPVA: lopva_eliminalando(SZ)
+      ADUSZIN: adu()
+    alkalmazhato:
+      - van(adu())
+      - van(F)
+      - van(V)
+      - hossz(FELETTE) >= 1
+      - kezhossz(HK, SZ) > hossz(DEBLOKK)
+      - kezhossz(VK, SZ) > hossz(FELETTE) + hossz(DEBLOKK) or hossz(DEBLOKK) == 0
+      - hossz(K) >= 1
+      - hossz(LOPVA) == 0
+      - ha(nem_adu(SZ), adu_marad(), min(adu_kezben(VK), adu_kezben(HK)) >= hossz(DEBLOKK) + 2)
+    korok:
+      - {ismetles: hossz(DEBLOKK), fajta: lehiv, lap: DEBLOKK}
+      - {ismetles: hossz(ELIM), fajta: lehiv, lap: ELIM}
+      - {fajta: impassz, hivo: HK, lap: V}
+      - {ismetles: hossz(FELETTE), fajta: lehiv, lap: FELETTE, begyujtes: igen}
+    siker: 'True'
+    kudarc_koltseg: 0
+    hasznal_plusz: [ELIM]
+    elfogyaszt_plusz: [ELIM]
 
 - technika: VESZTORE_VESZTO
+  csalad: DOBAS
   rovid: "vesztőre vesztő (lopás)"
   nev: "Vesztőre vesztő: a kiadandó vesztőnkre a lopó kéz egy másik szín vesztőjét dobja, és abban a színben később lop"
   # (a szerkesztő, 2026-11-23, BM A-13) 4♥, Nyugat gyenge 2♦-t nyitott, ♦K-val indul.
@@ -873,6 +891,7 @@
 #                           nem dobás): a Bath-csel után a szín fogásai
 
 - technika: BATH
+  csalad: VISSZATARTAS
   fajta: hozzatevesi
   nev: "Bath-csel: kiengedés a védő figurájára, ha a sorozata fölötti és alatti lap nálunk van"
   rovid: "Bath-csel"
@@ -896,6 +915,7 @@
   hozam: 0
 
 - technika: VISSZATARTAS
+  csalad: VISSZATARTAS
   fajta: hozzatevesi
   nev: "Visszatartás: a védő figurájára nem ütünk az ásszal, kicsit teszünk mindkét kézből"
   rovid: "visszatartás"
@@ -916,6 +936,7 @@
   hozam: 0
 
 - technika: VESZTORE_ADU
+  csalad: DOBAS
   fajta: hozzatevesi
   nev: "Vesztőre vesztő az adukontrollért: a védő hívására a hosszú adus kéz nem lop, hanem egy valódi vesztőt dob"
   rovid: "vesztőre vesztő (adukontroll)"
@@ -937,6 +958,7 @@
   hozam: 0
 
 - technika: VESZTOCSERES_KIMAGASITAS
+  csalad: KIMAGASITAS
   nev: "Kimagasítás vesztőcserével: a partner kikergeti a kint lévő felső lapot, a színből üres adus kéz közben vesztőt dob, utána a magas lapokra is"
   rovid: "kimagasítás vesztőcserével"
   # (a szerkesztő, 2026-12-03, a 30./36. parti 3♥) 1. eset, saját hívással: P csak
@@ -983,6 +1005,7 @@
   elfogyaszt: [KIK, MAGAS, HOSSZU]
 
 - technika: DOBOHELY_VARAS
+  csalad: DOBAS
   nev: "Dobóhely a védők hívására: a színből üres adus kéz nem lop, hanem vesztőt dob, és ezzel a partner lapja (M) magas lesz; arra is vesztő megy"
   rovid: "dobóhely (vesztőre vesztő)"
   # (a szerkesztő, 2026-12-03; pontosítva 2026-12-05) A védők hívják a színt; a színből
@@ -1011,6 +1034,7 @@
   elfogyaszt: [M]
 
 - technika: KVAZI_NAGY_LAP
+  csalad: KVAZI_NAGY_LAP
   nev: "Kvázi nagy lap: a kint lévő egyetlen nagyobb lap alá a kísérőt tesszük, a lapunk kimagaslik, és vesztőt dobunk rá"
   rovid: "kvázi nagy lap"
   # (a szerkesztő, 2026-12-10, a 101/102. tábla, 3♥) Az asztalon a ♦Á, K után ♦B8: a ♦B

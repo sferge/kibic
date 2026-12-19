@@ -33,7 +33,7 @@ class _Conn:
 def adatbazis() -> _Conn:
     k = _Conn()
     c = k.db
-    c.execute("CREATE TABLE terv_sema (id INTEGER PRIMARY KEY, azon TEXT UNIQUE, sorrend INT, nev TEXT,"
+    c.execute("CREATE TABLE terv_sema (id INTEGER PRIMARY KEY, azon TEXT UNIQUE, csalad TEXT, alap TEXT, elteres TEXT, sorrend INT, nev TEXT,"
               " rovid TEXT, leiras TEXT, definicio TEXT, aktiv INT DEFAULT 1)")
     c.execute("CREATE TABLE terv_sema_szerep (id INTEGER PRIMARY KEY, sema_azon TEXT, sorrend INT, nev TEXT,"
               " kifejezes TEXT)")
@@ -99,3 +99,41 @@ def test_az_import_megismetelheto(conn):
     elotte = len(ts.tervtar_semak(conn))
     ti.ir(conn.cursor(), ti.adatok())
     assert len(ts.tervtar_semak(conn)) == elotte
+
+
+def test_csaladok_es_valtozatok(conn):
+    semak = {s["id"]: s for s in ts.tervtar_semak(conn)}
+    assert all(s["family"] for s in semak.values())                 # minden séma családban
+    e = semak["SZOKTETES_ELOKESZITVE"]
+    assert (e["family"], e["base"]) == ("SZOKTETES", "SZOKTETES")
+    assert "korok_elotte" in e["differs"] and "szerepek" in e["differs"]
+    for v, a in (("BEDOBAS_IMPASSZ", "IMPASSZ_VILLA"), ("KERESZTLOPAS_KIURITESSEL", "KERESZTLOPAS"),
+                 ("LOPAS_ROVID_KIENGEDESSEL", "LOPAS_ROVID_KIADASSAL")):
+        assert semak[v]["base"] == a and semak[v]["family"] == semak[a]["family"]
+    # a változat részletei a feloldott (teljes) alakban: az alap szerepei és körei is
+    r = ts.tervtar_sema(conn, "SZOKTETES_ELOKESZITVE")
+    nevek = [x["name"] for x in r["roles"]]
+    assert {"F", "V", "VK", "HK", "FELETTE", "KISERO", "EM1", "NYADU"} <= set(nevek)
+    assert [k["kind"] for k in r["rounds"]] == ["lop", "lehiv", "lop", "lop", "lehiv", "lehiv", "impassz", "lehiv"]
+    assert r["definition"]["alap"] == "SZOKTETES"
+
+
+def test_oroklodes_osszefesules(tmp_path):
+    """A felülírás: szerepek összefésülése (függőségi sorrendben), `_elotte`, `_plusz`."""
+    from kibic.motor.tervsema import sema_feloldas
+    (tmp_path / "technikak.yaml").write_text(
+        "- technika: ALAP\n"
+        "  szerepek: {F: 'f()', R: 'g(F)'}\n"
+        "  alkalmazhato: ['van(F)']\n"
+        "  korok: [{fajta: lehiv, lap: F}]\n"
+        "- valtozat: VALT\n"
+        "  alap: ALAP\n"
+        "  felulir:\n"
+        "    szerepek: {R: 'h(F, U)', U: 'u()'}\n"
+        "    alkalmazhato_plusz: ['van(U)']\n"
+        "    korok_elotte: [{fajta: lop, hivo: U}]\n", encoding="utf-8")
+    d = sema_feloldas(tmp_path)["VALT"]
+    assert list(d["szerepek"]) == ["F", "U", "R"]                   # R az U után (hivatkozik rá)
+    assert d["szerepek"]["R"] == "h(F, U)"
+    assert d["alkalmazhato"] == ["van(F)", "van(U)"]
+    assert [k["fajta"] for k in d["korok"]] == ["lop", "lehiv"]

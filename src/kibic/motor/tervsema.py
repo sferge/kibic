@@ -1098,8 +1098,42 @@ def _yaml(ut: Path):
     return yaml.safe_load(ut.read_text(encoding="utf-8")) or []
 
 
+def _fuggoseg_szerint(szerepek: dict) -> dict:
+    """A szerepek sorrendje úgy, hogy mindegyik a hivatkozott szerepei után álljon (a
+    szerepek sorban értékelődnek); egyébként a megadott sorrend marad."""
+    import re as _re
+    nevek = set(szerepek)
+    fugg = {n: {x for x in _re.findall(r"[A-Za-z_][A-Za-z0-9_]*", str(k)) if x in nevek and x != n}
+            for n, k in szerepek.items()}
+    ki: dict = {}
+    while len(ki) < len(szerepek):
+        n = next((n for n in szerepek if n not in ki and fugg[n] <= set(ki)), None)
+        if n is None:                         # körkörös hivatkozás: a maradék eredeti sorrendben
+            ki.update({n: szerepek[n] for n in szerepek if n not in ki})
+            break
+        ki[n] = szerepek[n]
+    return ki
+
+
 def technikak_betoltese(konyvtar: Path = SEMA_KONYVTAR) -> dict[str, TechnikaSema]:
     """A technikasémák (öröklés: `valtozat` + `alap` + `felulir`)."""
+    ki = {}
+    for azon, d in sema_feloldas(konyvtar).items():
+        ki[azon] = TechnikaSema(azon, d.get("nev", azon), d.get("szerepek") or {},
+                                d.get("alkalmazhato") or [], d.get("korok") or [],
+                                d.get("siker") or "False", int(d.get("kudarc_koltseg", 0)),
+                                d.get("hozam", 1), d.get("hasznal") or [],
+                                d.get("elfogyaszt") or [], d.get("fajta", "kotta"),
+                                d.get("celok") or {}, d.get("felismeres") or [],
+                                d.get("hozzatetel"), d.get("rovid"), d.get("megtart") or [],
+                                None if d.get("elozetes") is None or not ELOZETES else float(d["elozetes"]),
+                                d.get("parameter") or {}, int(d.get("parameter_tol", 1)))
+    return ki
+
+
+def sema_feloldas(konyvtar: Path = SEMA_KONYVTAR) -> dict[str, dict]:
+    """A sémák feloldott alakja (az öröklés után) — a technikak_betoltese és a tervtár
+    importja (a változat szerepei, feltételei, körei is teljesen) közös forrása."""
     nyers: dict[str, dict] = {}
     for sor in _yaml(konyvtar / "technikak.yaml"):
         azon = sor.get("technika") or sor.get("valtozat")
@@ -1114,22 +1148,22 @@ def technikak_betoltese(konyvtar: Path = SEMA_KONYVTAR) -> dict[str, TechnikaSem
             if kulcs in ("alap", "valtozat", "felulir"):
                 continue
             d[kulcs] = ertek
-        d.update(copy.deepcopy(s.get("felulir") or {}))
+        # A felülírás (2026-12-19, a sémacsaládok): a `szerepek` az alapéval összefésül (a
+        # felülírt a helyén, az új a végén; aztán függőségi sorrend); `<kulcs>_elotte`: lista az alapé
+        # elé (pl. `korok_elotte`: előkészítő körök), `<kulcs>_plusz`: lista az alapé
+        # után; minden más kulcs cserél.
+        for kulcs, ertek in copy.deepcopy(s.get("felulir") or {}).items():
+            if kulcs == "szerepek" and isinstance(ertek, dict):
+                d["szerepek"] = _fuggoseg_szerint({**(d.get("szerepek") or {}), **ertek})
+            elif kulcs.endswith("_elotte"):
+                d[kulcs[:-7]] = list(ertek) + list(d.get(kulcs[:-7]) or [])
+            elif kulcs.endswith("_plusz"):
+                d[kulcs[:-6]] = list(d.get(kulcs[:-6]) or []) + list(ertek)
+            else:
+                d[kulcs] = ertek
         return d
 
-    ki = {}
-    for azon in nyers:
-        d = kesz(azon)
-        ki[azon] = TechnikaSema(azon, d.get("nev", azon), d.get("szerepek") or {},
-                                d.get("alkalmazhato") or [], d.get("korok") or [],
-                                d.get("siker") or "False", int(d.get("kudarc_koltseg", 0)),
-                                d.get("hozam", 1), d.get("hasznal") or [],
-                                d.get("elfogyaszt") or [], d.get("fajta", "kotta"),
-                                d.get("celok") or {}, d.get("felismeres") or [],
-                                d.get("hozzatetel"), d.get("rovid"), d.get("megtart") or [],
-                                None if d.get("elozetes") is None or not ELOZETES else float(d["elozetes"]),
-                                d.get("parameter") or {}, int(d.get("parameter_tol", 1)))
-    return ki
+    return {azon: kesz(azon) for azon in nyers}
 
 
 def mod_technikak(modok, konyvtar: Path = SEMA_KONYVTAR) -> set[str]:

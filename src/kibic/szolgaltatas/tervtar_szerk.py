@@ -41,8 +41,9 @@ def tervtar_semak(conn) -> list[dict]:
         db.setdefault(azon, {})[fajta] = n
     korok = dict(_sorok(cur, "SELECT sema_azon, COUNT(*) FROM terv_sema_kor GROUP BY sema_azon"))
     ki = []
-    for azon, rovid, nev, leiras in _sorok(cur, "SELECT azon, rovid, nev, leiras FROM terv_sema ORDER BY sorrend"):
-        ki.append({"id": azon, "short": rovid, "name": nev,
+    for azon, rovid, nev, leiras, csalad, alap, elteres in _sorok(
+            cur, "SELECT azon, rovid, nev, leiras, csalad, alap, elteres FROM terv_sema ORDER BY sorrend"):
+        ki.append({"id": azon, "short": rovid, "name": nev, "family": csalad, "base": alap, "differs": elteres,
                    "summary": (leiras or "").split("\n")[0] or None,
                    "rounds": korok.get(azon, 0), "conditions": db.get(azon, {}),
                    "risk": db.get(azon, {}).get("KOCKAZAT", 0)})
@@ -51,10 +52,11 @@ def tervtar_semak(conn) -> list[dict]:
 
 def tervtar_sema(conn, azon: str) -> dict:
     cur = conn.cursor()
-    r = _sorok(cur, "SELECT azon, rovid, nev, leiras, definicio FROM terv_sema WHERE azon=%s", (azon,))
+    r = _sorok(cur, "SELECT azon, rovid, nev, leiras, definicio, csalad, alap, elteres FROM terv_sema"
+                    " WHERE azon=%s", (azon,))
     if not r:
         raise SzerkesztoHiba(f"nincs ilyen séma: {azon}")
-    azon, rovid, nev, leiras, definicio = r[0]
+    azon, rovid, nev, leiras, definicio, csalad, alap, elteres = r[0]
     szerepek = [{"name": n, "expr": k} for n, k in _sorok(
         cur, "SELECT nev, kifejezes FROM terv_sema_szerep WHERE sema_azon=%s ORDER BY sorrend", (azon,))]
     felt = [{"kind": f, "expr": k, "effect": h, "text": s} for f, k, h, s in _sorok(
@@ -64,7 +66,8 @@ def tervtar_sema(conn, azon: str) -> dict:
              for f, i, h, l, s, lap, e in _sorok(
                  cur, "SELECT fajta, ismetles, hivo, lopo, szin, lap, egyeb FROM terv_sema_kor"
                       " WHERE sema_azon=%s ORDER BY sorrend", (azon,))]
-    return {"id": azon, "short": rovid, "name": nev, "description": leiras, "roles": szerepek,
+    return {"id": azon, "short": rovid, "name": nev, "family": csalad, "base": alap, "differs": elteres,
+            "description": leiras, "roles": szerepek,
             "conditions": felt, "rounds": korok, "definition": _json(definicio)}
 
 
