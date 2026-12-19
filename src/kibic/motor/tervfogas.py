@@ -338,6 +338,42 @@ def vedo_hivas(bal: frozenset, jobb: frozenset, kint: frozenset, d_hiany: bool, 
     return lo, hi
 
 
+# --- ELZARAS (a szerkesztő, 2026-12-19, 4B01 #11) -----------------------------------------
+# Az elzárandó (veszélyes) védő: aki ütésbe kerülve egy színünk védtelen figuráját meg tudja
+# támadni — impasszt ad ellene (♣K43 / ♣952, az Á kint: Kelet hívása átmegy a K-n, Nyugaté
+# nem). A mérték a `vedo_hivas`: melyik védő hívására visznek a védők többet a színben.
+# Ha van ilyen, a közel azonos esélyű színkezelések közül az megy, amelyiknél ő nem kerül
+# ütésbe. A terv minden (újra)tervezésénél újraszámoljuk a pillanatnyi lapokból.
+
+def elzarando(allas) -> tuple[str, str, str] | None:
+    """(szerep "V1"/"V2", ülés, szín) — az elzárandó védő és a szín, amelyben veszélyes —,
+    vagy None. V1 a felvevő bal keze."""
+    from ..domain import kovetkezo_ules
+    F = allas.felvevo
+    A = allas.asztal
+    legjobb = None
+    for sz in "SHDC":
+        if sz == allas.adu:
+            continue
+        kint = frozenset(l.rang for l in allas.kint_szin(sz))
+        if not kint or len(kint) > VH_MAX_KINT:
+            continue
+        hi = {}
+        for szerep, d in (("V1", 1), ("V2", 3)):
+            D = kovetkezo_ules(F, d)
+            bal, jobb = kovetkezo_ules(D, 1), kovetkezo_ules(D, 3)
+            B = frozenset(l.rang for l in allas.szin(bal, sz))
+            J = frozenset(l.rang for l in allas.szin(jobb, sz))
+            lb = bool(allas.adu) and not B and bool(allas.szin(bal, allas.adu))
+            lj = bool(allas.adu) and not J and bool(allas.szin(jobb, allas.adu))
+            hi[szerep] = vedo_hivas(B, J, kint, False, False, lb, lj)[1]
+        for szerep, mas in (("V1", "V2"), ("V2", "V1")):
+            kul = hi[szerep] - hi[mas]
+            if kul >= 1 and (legjobb is None or kul > legjobb[0]):
+                legjobb = (kul, szerep, kovetkezo_ules(F, 1 if szerep == "V1" else 3), sz)
+    return None if legjobb is None else legjobb[1:]
+
+
 # --- DEBLOKK_DOBAS (a szerkesztő, 2026-11-24, 3NT ♣ÁK87 / ♣D65432) ------------------------
 # „Ha a rövidebb kéz valamelyik színe BLOKKOLÓ LAPOT tartalmaz, ami a szín lehívását
 # megakadályozza, mivel a hosszú kéz lapjai beragadnak, akkor a blokkoló lapot el kell
