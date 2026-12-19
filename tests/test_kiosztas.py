@@ -137,11 +137,15 @@ def test_stayman_helyzet_a_rendszer_licitjevel(betolto):
 
 
 def test_kuzdelmi_es_vedekezo_helyzet(betolto):
-    v = K.kiosztas({"count": 1, "seed": "k", "target": {"preset": "NEGATIVE_DOUBLE"}}, betolto)
+    # a NEGATIVE_DOUBLE keresése egy gépen, terhelés nélkül ~9 mp; a teljes, párhuzamos
+    # tesztfutásban az alap 20 mp-es időkeret kifuthat (0 leosztás) — bő időkeret
+    v = K.kiosztas({"count": 1, "seed": "k", "time_budget_ms": 120000,
+                    "target": {"preset": "NEGATIVE_DOUBLE"}}, betolto)
     d = v["deals"][0]
     assert d["auction"][2]["call"] == "X" and d["auction"][2]["seat"] == "S"
     assert K.ag(d["auction"], "S") == "competitive"
-    v = K.kiosztas({"count": 1, "seed": "v", "target": {"preset": "OVERCALL"}}, betolto)
+    v = K.kiosztas({"count": 1, "seed": "v", "time_budget_ms": 120000,
+                    "target": {"preset": "OVERCALL"}}, betolto)
     d = v["deals"][0]
     assert d["dealer"] == "E" and K.ag(d["auction"], "S") == "defensive"
 
