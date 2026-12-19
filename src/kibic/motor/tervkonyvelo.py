@@ -43,7 +43,7 @@ SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
             "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL", "FELTETELES_LOPAS", "ADU_ATMENET", "ELELOPAS_KONTROLL", "AZONNAL_UT", "BEGYUJTES_HALASZTAS", "KIKERGETO_NYERT", "MAGAS_ADU_CSAK_NYERO", "VESZTO_CSOKKENTO_DOBAS", "KULSO_NYERO_IDOBEN", "LOPAS_HIVAS_FELSO", "TERV_FA", "RESZLEGES_KIADUZAS", "KOMBINALT_FOGLALAS", "UTKOZO_ALAP", "KERESZT_ATRENDEZES", "MAGAS_KERESZT_LOPO", "MARADEK_LOPAS", "ELEMZO_HIVO",
                     "LOPHATO_NYERO", "SEMA_LAP_VEDES", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "KVAZI_NAGY_LAP", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB",
                     "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG", "SEMA_MEGORZES", "MAGAS_ADU_ELOBB",
-                "SZINKEZELES_VEDOHIVASRA", "KET_KEZ_VESZTO", "ADU_LEALLAS_FELTETEL", "VEDOHIVAS_ATMENET", "BEDOBAS_SZAKASZOK", "BEDOBAS_FEDES", "LOPO_KIURITES", "DOB_LOP_KERESZT", "VETKOZTETES_SZAMOL")}
+                "SZINKEZELES_VEDOHIVASRA", "KET_KEZ_VESZTO", "ADU_LEALLAS_FELTETEL", "VEDOHIVAS_ATMENET", "BEDOBAS_SZAKASZOK", "BEDOBAS_FEDES", "LOPO_KIURITES", "DOB_LOP_KERESZT", "VETKOZTETES_SZAMOL", "ELZARAS", "KOZOS_LAP_ATMENET")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
 
@@ -408,8 +408,10 @@ def atmenet_szam(kezek: dict, F: str, A: str, kint: list, sz: str) -> tuple[int,
 
 def szinkezeles_peldany(allas: Allas, technikak: dict, sz: str, k: int, m: int,
                         ures: tuple[int, int] | None = None, esely_min: float = 0.01,
-                        fm=None, biztonsagi: bool = False, csak_politika: bool = False):
+                        fm=None, biztonsagi: bool = False, csak_politika: bool = False,
+                        hozam_nelkul: bool = False):
     """Egy elemzős színkezelési egység (a szín, a cél: k ütés, legfeljebb m vesztés).
+    `hozam_nelkul`: hozam nélkül is egység (ELZARAS: az adu kezelése, nem forrás).
     `csak_politika`: maga a kezelés (SzinPolitika), egység nélkül (ADU_OSZTALY)."""
     from .tervszinpolitika import SzinPolitika
     sema = technikak.get("SZINKEZELES")
@@ -464,7 +466,9 @@ def szinkezeles_peldany(allas: Allas, technikak: dict, sz: str, k: int, m: int,
             # kezelése — a kötelező ütésszám a teljes vesztéskerettel, a legnagyobb
             # biztonságra (nem a legtöbb ütésre): a legrosszabb elosztás vesztőitől véd
             hozam = 1
-    if hozam <= 0:
+    if hozam <= 0 and hozam_nelkul:
+        hozam = 0
+    elif hozam <= 0:
         # (többlet nélküli aduszín-egységgel próbálva — BM A-2 #4 — nem segített, és a
         # jelöltszűrésből kiszorította a jobb terveket: a kiaduzás marad)
         return None
@@ -1002,7 +1006,49 @@ def tervjeloltek(allas: Allas, technikak: dict, max_db: int = 60, igeny: int = 1
             if not any(_utkozik(p, q) for q in valasztott):
                 valasztott.append(p)
         ki.append(KTerv(valasztott, igeny, tuple(alap_fazis(p) for p in valasztott), allas.adu is not None))
+    if SZABALY["ELZARAS"] and allas.adu:
+        ki = _elzaras_adu(allas, technikak, ki, ures)
     return ki[:max_db]
+
+
+def _elzaras_adu(allas: Allas, technikak: dict, tervek: list[KTerv], ures) -> list[KTerv]:
+    """ELZARAS (a szerkesztő, 2026-12-19, 4B01 #11): ha van elzárandó védő, és az aduszín
+    nem tömör (a felső lapjainkkal nem ejthető minden kint lévő adu), az adu nem az
+    általános kiaduzással megy (Á, K lehívása), hanem színkezelésként, legfeljebb egy
+    vesztéssel — a kezelés a közel azonos vonalak közül azt választja, amelyiknél az
+    elzárandó védő nem kerül ütésbe (♥ÁK10643 / ♥852: ♥Á, aztán impassz Kelet ellen; ha nem
+    ül, Nyugat üt). Hozama 0 (nem forrás): a tervek esélysora nem változik, csak az adu
+    kezelése. Csak a még aduegység nélküli tervekbe kerül, az első helyre (kiaduzás előtt)."""
+    import dataclasses
+    from .tervfogas import elzarando
+    adu = allas.adu
+    try:
+        elz = elzarando(allas)
+    except Exception:                            # noqa: BLE001
+        return tervek
+    if elz is None:
+        return tervek
+    sajat = sorted((l.rang for k in (allas.felvevo, allas.asztal) for l in allas.szin(k, adu)), reverse=True)
+    kint = sorted((l.rang for l in allas.kint_szin(adu)), reverse=True)
+    if not kint or not sajat:
+        return tervek
+    felso = sum(1 for r in sajat if r > kint[0])
+    if felso >= len(kint):
+        return tervek                            # tömör: a lehívás minden adut ejt
+    hossz = max(len(allas.szin(allas.felvevo, adu)), len(allas.szin(allas.asztal, adu)))
+    p = szinkezeles_peldany(allas, technikak, adu, hossz, 1, ures, hozam_nelkul=True)
+    if p is None:
+        return tervek
+    nev = {"N": "Észak", "E": "Kelet", "S": "Dél", "W": "Nyugat"}[elz[1]]
+    p = dataclasses.replace(p, hozam=0, szerepek=dict(p.szerepek, elzaras=f"{nev} ({elz[2]})"))
+    ki = []
+    for t in tervek:
+        if any(q.szin == adu for q in t.lepesek):
+            ki.append(t)
+            continue
+        f = ("E",) + tuple(t.fazis) if t.fazis else None
+        ki.append(dataclasses.replace(t, lepesek=[p] + list(t.lepesek), fazis=f))
+    return ki
 
 
 # --- 2. A végrehajtó ------------------------------------------------------------------
@@ -1254,14 +1300,42 @@ class Vegrehajto:
         szerep vagy None)."""
         from .tervfogas import tervezett_vesztes, vedo_hivas
         if not SZABALY["VESZELYES_KEZ"] or self.cel is None or m <= 0:
-            return m, None
+            return m, self._elzaras_kerul(sz)
         j = self.j
         tar = getattr(self, "_veszely_tar", None)
         if tar is not None and tar[0] == (len(j.lapok), sz, m):
             return tar[1]
         ki = self._veszely_szamol(sz, m)
+        if ki[1] is None:
+            ki = (ki[0], self._elzaras_kerul(sz))
         self._veszely_tar = ((len(j.lapok), sz, m), ki)
         return ki
+
+    def _allas_most(self) -> Allas:
+        """A pillanatnyi állás a látott lapokból (ELZARAS)."""
+        j = self.j
+        F, A = j.felvevo, j.asztal
+        return Allas(felvevo=F, adu=self.adu, kezek={F: set(j.kezek[F]), A: set(j.kezek[A])},
+                     kint={l for s_ in "SHDC" for l in j.kint(s_)}, cel=0, hatra=0, soron=F)
+
+    def _elzaras_kerul(self, sz: str) -> str | None:
+        """ELZARAS (a szerkesztő, 2026-12-19, 4B01 #11): az elzárandó védő szerepe ("V1"/"V2")
+        a pillanatnyi lapokból (minden újratervezésnél és lapnál újra), ha nem a kezelt
+        színben veszélyes; vagy None."""
+        if not SZABALY["ELZARAS"]:
+            return None
+        from .tervfogas import elzarando
+        j = self.j
+        kulcs = len(j.lapok)
+        tar = getattr(self, "_elzaras_tar", None)
+        if tar is None or tar[0] != kulcs:
+            try:
+                tar = (kulcs, elzarando(self._allas_most()))
+            except Exception:                    # noqa: BLE001
+                tar = (kulcs, None)
+            self._elzaras_tar = tar
+        e = tar[1]
+        return e[0] if e is not None and e[2] != sz else None
 
     def _veszely_szamol(self, sz: str, m: int):
         from .tervfogas import tervezett_vesztes, vedo_hivas
@@ -3196,6 +3270,8 @@ class Vegrehajto:
                 adu_atmenet = (h, w)
             elif nyerok and any(l.rang < nyerok[0].rang for l in hl):
                 w = nyerok[0]
+                if SZABALY["KOZOS_LAP_ATMENET"] and w not in kesobbi:
+                    w = next((l for l in nyerok if l in kesobbi and any(h.rang < l.rang for h in hl)), w)
                 hivo = [l for l in hl if l.rang < w.rang and l not in fogl] or [l for l in hl if l.rang < w.rang]
                 if sz == adu:
                     ar = 1 if self._adukor_mehet() else 5
@@ -3207,7 +3283,12 @@ class Vegrehajto:
                         ar = 6
 
                 elif w in kesobbi:
-                    ar = 2.5
+                    # KOZOS_LAP_ATMENET (a szerkesztő, 2026-12-19, 4B01 #11): a közös lap (egy
+                    # másik egység lehívó köre: a ♠Á) olcsóbb átmenet a tiszta átmenetnél (♦K) —
+                    # azt úgyis lehívnánk, a tiszta átmenet később kellhet (a ♠B-hez)
+                    ar = 1.8 if SZABALY["KOZOS_LAP_ATMENET"] else 2.5
+                    if SZABALY["KOZOS_LAP_ATMENET"]:
+                        hivo_ar = 0          # a hívó kis lap is az egység köre (a ♠2 a ♠Á-hoz)
                 elif w in fogl:
                     ar = 4
                 else:

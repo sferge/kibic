@@ -226,6 +226,11 @@ HALOTT_TARTAS = __import__("os").getenv("KIBIC_K_HALOTT_TARTAS", "1") != "0"
 # átmenet; a deblokk ilyenkor nem kérdés — ha egy magas lapot el kell tüntetni, az esély
 # különbözik).
 KERULENDO_KEZ = __import__("os").getenv("KIBIC_K_KERULENDO_KEZ", "1") != "0"
+# ELZARAS (a szerkesztő, 2026-12-19, 4B01 #11): ha van elzárandó védő, a „közel azonos”
+# esélyű vonalak közül is az megy, amelyiknél ő nem kerül ütésbe — a sáv a teljes súly
+# ELZARAS_SAV része (alapból 10 százalékpont). 0: csak a pontosan egyenlők közül.
+ELZARAS = __import__("os").getenv("KIBIC_K_ELZARAS", "1") != "0"
+ELZARAS_SAV = float(__import__("os").getenv("KIBIC_ELZARAS_SAV", "0.10"))
 # OLCSO_KUDARC (a szerkesztő, 2026-11-24, BM A-11, a valódi lapokkal): egyenlő esélynél az a
 # vonal, amelyben kudarc esetén nem adunk ki ütést — „a nagy lap felé hívás (szöktetés) több
 # esélyt ad a spórolásra, mint a lehívása (áldozat): szöktetésnél nem az ellenfél dönt a
@@ -503,10 +508,11 @@ class Elemzo:
         kéz kerül ütésbe; kétirányú impassz); (3) TAKAREKOS — amelyik kevesebb átmenetet
         fogyaszt (BM A-11: kicsi az asztalról a ♦B felé, nem a ♥Á-val a kézbe). Egyébként a
         régi sorrend (az első legjobb)."""
-        egyenlo = [x for x in jeloltek if x[0][0] >= legjobb[0] - 1e-9]
+        kerul = self.f.kerul if KERULENDO_KEZ else None
+        sav = ELZARAS_SAV * self.W if (ELZARAS and kerul) else 0.0
+        egyenlo = [x for x in jeloltek if x[0][0] >= legjobb[0] - sav - 1e-9]
         if len(egyenlo) < 2:
             return legjobb, akc
-        kerul = self.f.kerul if KERULENDO_KEZ else None
         alt, olcso = {}, {}
         kulcs0 = (allapot, idx, lej1, lej2, k, m)
 
@@ -530,6 +536,10 @@ class Elemzo:
 
         def kulcs(x):
             v, hivo, c, nbx, nby = x
+            if sav > 0:
+                # ELZARAS: a sávon belül előbb az elzárás, aztán az esély
+                return (-alt.get((hivo, c), 0.0), v[0], -olcso.get((hivo, c), 0.0),
+                        (nbx + nby) if takarekos else 0, -sorszam[(hivo, c)])
             return (-olcso.get((hivo, c), 0.0), -alt.get((hivo, c), 0.0), (nbx + nby) if takarekos else 0,
                     -sorszam[(hivo, c)])
         v, hivo, c, _, _ = max(egyenlo, key=kulcs)
@@ -732,6 +742,10 @@ class Elemzo:
                 if c3_best not in egyenlo:
                     c3_best = egyenlo[0]
                     legjobb = kesz[c3_best]
+        if kerul and ELZARAS and ELZARAS_SAV > 0 and legjobb[0] > 0:
+            # ELZARAS: a sávon belüli lapok is jelöltek (a kerülendő védő elzárására)
+            sav = ELZARAS_SAV * self.W
+            egyenlo = egyenlo + [c3 for w, c3 in ertekek if legjobb[0] - sav - 1e-9 <= w < legjobb[0] - 1e-9]
         if kerul and legjobb[0] > 0 and len(egyenlo) > 1:
             # KERULENDO_KEZ a harmadik kéz lapjára (kétirányú impassz: az ász vagy a 10-es):
             # amelyiknél a kerülendő védő kevesebb tartásban kerül ütésbe a színben
