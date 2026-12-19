@@ -935,6 +935,7 @@ def fogalmak(allas: Allas) -> dict:
         "eliminalo_lapok": lambda sz: _bd.eliminalo_lapok(a, sz),
         "kenyszer_szinek": lambda sz: _bd.kenyszer_szinek(a, sz),
         "bedobo_kiad": lambda sz: _bd.bedobo_kiad(a, sz),
+        "villa_felol": lambda sz: _bd.villa_felol(a, sz),
         "lopva_eliminalando": lambda sz: _bd.lopva_eliminalando(a, sz),
         "tartalek_szinek": lambda sz: _bd.tartalek_szinek(a, sz),
         # FIGURAPAR_IMPASSZ_LOPIMPASSZ, LOPIMPASSZ (a szerkesztő, 2026-12-08)
@@ -1242,6 +1243,11 @@ class Kor:
     # ha a védőknél a színben több lap maradt, mint ahány nyerőnk még van benne (a
     # megfigyelés dönti el, hány lopás kell: 3-3-nál egy és egy biztonsági, 4-2-nél kettő)
     amig: str | None = None
+    # BEDOBAS_SZAKASZOK (a szerkesztő, 2026-12-19, 4D01 #26): a kör a kiaduzás után jön
+    # (az elimináció és a kiadás között a kiaduzás)
+    kiaduzas_utan: bool = False
+    # BEDOBAS_FEDES: a kiadás a villa felé, a partner a második kéz lapját fedi
+    fedes: bool = False
 
 
 @dataclass
@@ -1380,7 +1386,9 @@ def peldanyok(allas: Allas, technikak: dict[str, TechnikaSema]) -> list[Peldany]
                                          fole=(_lapok(kifejezes(k.get("fole"), kor)) or [None])[0]
                                          if k.get("fole") else None,
                                          ag_n=int(kifejezes(str(k.get("ag_n")), kor)) if k.get("ag_n") else None,
-                                         amig=k.get("amig")))
+                                         amig=k.get("amig"),
+                                         kiaduzas_utan=k.get("utan") == "kiaduzas",
+                                         fedes=bool(kifejezes(k.get("fedes"), kor)) if k.get("fedes") else False))
                 hasznal = {l for x in sema.hasznal for l in _lapok(kifejezes(x, kor))}
                 elfogy = {l for x in sema.elfogyaszt for l in _lapok(kifejezes(x, kor))}
             except KifejezesHiba:
