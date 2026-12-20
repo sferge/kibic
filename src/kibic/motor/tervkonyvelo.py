@@ -43,7 +43,7 @@ SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
             "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL", "FELTETELES_LOPAS", "ADU_ATMENET", "ELELOPAS_KONTROLL", "AZONNAL_UT", "BEGYUJTES_HALASZTAS", "KIKERGETO_NYERT", "MAGAS_ADU_CSAK_NYERO", "VESZTO_CSOKKENTO_DOBAS", "KULSO_NYERO_IDOBEN", "LOPAS_HIVAS_FELSO", "TERV_FA", "RESZLEGES_KIADUZAS", "KOMBINALT_FOGLALAS", "UTKOZO_ALAP", "KERESZT_ATRENDEZES", "MAGAS_KERESZT_LOPO", "MARADEK_LOPAS", "ELEMZO_HIVO",
                     "LOPHATO_NYERO", "SEMA_LAP_VEDES", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "KVAZI_NAGY_LAP", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB",
                     "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG", "SEMA_MEGORZES", "MAGAS_ADU_ELOBB",
-                "SZINKEZELES_VEDOHIVASRA", "KET_KEZ_VESZTO", "ADU_LEALLAS_FELTETEL", "VEDOHIVAS_ATMENET", "BEDOBAS_SZAKASZOK", "BEDOBAS_FEDES", "LOPO_KIURITES", "DOB_LOP_KERESZT", "VETKOZTETES_SZAMOL", "ELZARAS", "KOZOS_LAP_ATMENET", "KIADASI_KERET")}
+                "SZINKEZELES_VEDOHIVASRA", "KET_KEZ_VESZTO", "ADU_LEALLAS_FELTETEL", "VEDOHIVAS_ATMENET", "BEDOBAS_SZAKASZOK", "BEDOBAS_FEDES", "LOPO_KIURITES", "DOB_LOP_KERESZT", "VETKOZTETES_SZAMOL", "ELZARAS", "KOZOS_LAP_ATMENET", "KIADASI_KERET", "VESZTO_LEGJOBB_VEDES")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
 
@@ -2661,6 +2661,9 @@ class Vegrehajto:
             for sz in "SHDC":
                 if sz == adu:
                     continue
+                if SZABALY["VESZTO_LEGJOBB_VEDES"]:
+                    osszes += max(self._ket_kez_szin(sz), self._vedo_legjobb(sz))
+                    continue
                 ovek = sorted((l.rang for l in j.kint(sz)), reverse=True)
                 kez = {u: sorted(l.rang for l in j.szin(u, sz)) for u in (F, A)}
                 lop = {u: len(j.szin(u, adu)) if adu else 0 for u in (F, A)}
@@ -2696,6 +2699,71 @@ class Vegrehajto:
             felso = sum(1 for l in j.szin(fo, sz) + j.szin(P, sz) if l.rang > km)
             egyeb += max(0, len(j.szin(fo, sz)) - felso)
         return egyeb
+
+    def _ket_kez_szin(self, sz: str) -> int:
+        """KET_KEZ_VESZTO egy színre (a védők a legnagyobb kint lévő lapjukat hívják)."""
+        j, adu = self.j, self.adu
+        F, A = self._mi_kezek()
+        osszes = 0
+        ovek = sorted((l.rang for l in j.kint(sz)), reverse=True)
+        kez = {u: sorted(l.rang for l in j.szin(u, sz)) for u in (F, A)}
+        lop = {u: len(j.szin(u, adu)) if adu else 0 for u in (F, A)}
+        while ovek and (kez[F] or kez[A]):
+            t = ovek.pop(0)
+            fole = [(r, u) for u in (F, A) for r in kez[u] if r > t]
+            if fole:
+                r, u = min(fole)
+                kez[u].remove(r)
+                o = A if u == F else F
+                if kez[o]:
+                    kez[o].pop(0)
+                continue
+            lopo = [u for u in (F, A) if not kez[u] and lop[u] > 0]
+            if lopo:
+                lop[lopo[0]] -= 1
+                for u in (F, A):
+                    if kez[u]:
+                        kez[u].pop(0)
+                continue
+            osszes += 1
+            for u in (F, A):
+                if kez[u]:
+                    kez[u].pop(0)
+        return osszes
+
+    def _vedo_legjobb(self, sz: str) -> int:
+        """VESZTO_LEGJOBB_VEDES (a szerkesztő, 2026-12-20, 4E01 #2): ha a szín felső lapja
+        nálunk van, a hosszvesztők úgy, ahogy a színt mi játsszuk: körönként a legnagyobb
+        lapunkat tesszük (a másik kéz a legkisebbet), a védők a felső lapjukat csak akkor adják,
+        ha ütnek vele (különben kicsit tesznek alá). ♥Á83 / ♥B9 a ♥D 10 7 6 5 ellen: az Á-ra
+        kicsi jön, a második kört a ♥D viszi — 1 vesztő (a „legnagyobbat hívják” számolás 0-t
+        adott: a ♥D-t az Á, a ♥10-et a B ütötte volna). Ha a felső lap kint van (a 115. tábla:
+        ♥32 / ♥D9 a ♥K B 10 ellen), marad a két kezes számolás."""
+        j, adu = self.j, self.adu
+        F, A = self._mi_kezek()
+        ovek = sorted((l.rang for l in j.kint(sz)), reverse=True)
+        kez = {u: sorted((l.rang for l in j.szin(u, sz)), reverse=True) for u in (F, A)}
+        mi = [r for u in (F, A) for r in kez[u]]
+        if not ovek or not mi or max(mi) < ovek[0]:
+            return 0
+        lop = {u: len(j.szin(u, adu)) if adu else 0 for u in (F, A)}
+        vesztes = 0
+        while ovek and (kez[F] or kez[A]):
+            u = max((x for x in (F, A) if kez[x]), key=lambda x: kez[x][0])
+            o = A if u == F else F
+            sajat = kez[u].pop(0)
+            if kez[o]:
+                kez[o].pop()                     # a másik kéz a legkisebbet
+            elif lop[o] > 0 and sajat < ovek[0]:
+                lop[o] -= 1                      # az üres adus kéz lop
+                ovek.pop()
+                continue
+            if sajat > ovek[0]:
+                ovek.pop()                       # a védők kicsit tesznek alá
+            else:
+                ovek.pop(0)                      # a felső lapjuk elviszi
+                vesztes += 1
+        return vesztes
 
     def _csak_magas_adu_kint(self) -> bool:
         """A kint lévő aduk mind nagyobbak a mieinknél (minden adukör csak kiadás)."""
@@ -3014,9 +3082,11 @@ class Vegrehajto:
         if magas == 0:
             return False
         lophato = self._lophato_nyerok() if SZABALY["LOPHATO_NYERO"] else 0
-        if lophato == 0 and not self._csak_magas_adu_kint():
+        if lophato == 0 and not self._csak_magas_adu_kint() and not (
+                SZABALY["VESZTO_LEGJOBB_VEDES"] and self._dobo_egyseg_el()):
             # ha alacsonyabb adu is kint van, csak az ellopható nyerő ok a várakozásra
-            # (enélkül a hiányzó felső aduk mellett is a kiaduzás jön előbb)
+            # (enélkül a hiányzó felső aduk mellett is a kiaduzás jön előbb) — vagy egy élő
+            # dobó egység (4E01 #2: a ♣Á-ra az asztal a kőr vesztőt dobja, előbb az)
             return False
         egyeb = self._egyeb_vesztok() + lophato
         if egyeb == 0 or magas + egyeb <= self._tartalek():
@@ -3025,6 +3095,10 @@ class Vegrehajto:
                 any(self._elvaghato(H) for H in self._mi_kezek()):
             return False           # rosszkor lopva elvághatja a két kezet: a magas adut kikergetjük
         return True
+
+    def _dobo_egyseg_el(self) -> bool:
+        """Van-e élő, még be nem fejezett vesztőcsere (dobás) egység a tervben."""
+        return any(e.el and e.p.szerepek.get("CELSZIN") and e.i < len(e.p.korok) for e in self.egysegek)
 
     def _biztos_kiadok(self) -> int:
         """A BIZTOSAN kiadó ütések (a szerkesztő, 2026-12-05): vesztők, amelyekkel szemben
