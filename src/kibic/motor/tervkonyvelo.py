@@ -43,7 +43,7 @@ SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
             "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL", "FELTETELES_LOPAS", "ADU_ATMENET", "ELELOPAS_KONTROLL", "AZONNAL_UT", "BEGYUJTES_HALASZTAS", "KIKERGETO_NYERT", "MAGAS_ADU_CSAK_NYERO", "VESZTO_CSOKKENTO_DOBAS", "KULSO_NYERO_IDOBEN", "LOPAS_HIVAS_FELSO", "TERV_FA", "RESZLEGES_KIADUZAS", "KOMBINALT_FOGLALAS", "UTKOZO_ALAP", "KERESZT_ATRENDEZES", "MAGAS_KERESZT_LOPO", "MARADEK_LOPAS", "ELEMZO_HIVO",
                     "LOPHATO_NYERO", "SEMA_LAP_VEDES", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "KVAZI_NAGY_LAP", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB",
                     "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG", "SEMA_MEGORZES", "MAGAS_ADU_ELOBB",
-                "SZINKEZELES_VEDOHIVASRA", "KET_KEZ_VESZTO", "ADU_LEALLAS_FELTETEL", "VEDOHIVAS_ATMENET", "BEDOBAS_SZAKASZOK", "BEDOBAS_FEDES", "LOPO_KIURITES", "DOB_LOP_KERESZT", "VETKOZTETES_SZAMOL", "ELZARAS", "KOZOS_LAP_ATMENET")}
+                "SZINKEZELES_VEDOHIVASRA", "KET_KEZ_VESZTO", "ADU_LEALLAS_FELTETEL", "VEDOHIVAS_ATMENET", "BEDOBAS_SZAKASZOK", "BEDOBAS_FEDES", "LOPO_KIURITES", "DOB_LOP_KERESZT", "VETKOZTETES_SZAMOL", "ELZARAS", "KOZOS_LAP_ATMENET", "KIADASI_KERET")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
 
@@ -1006,9 +1006,60 @@ def tervjeloltek(allas: Allas, technikak: dict, max_db: int = 60, igeny: int = 1
             if not any(_utkozik(p, q) for q in valasztott):
                 valasztott.append(p)
         ki.append(KTerv(valasztott, igeny, tuple(alap_fazis(p) for p in valasztott), allas.adu is not None))
+    if SZABALY["KIADASI_KERET"] and allas.adu:
+        ki = _kiadasi_keret(allas, ki, ures)
     if SZABALY["ELZARAS"] and allas.adu:
         ki = _elzaras_adu(allas, technikak, ki, ures)
     return ki[:max_db]
+
+
+# KIADASI_KERET: a sémák, amelyek a kiadásukkal (kiengedés, elé-lopás) a felmért vesztőkön
+# felül adnak ki ütést
+KERET_KIADO = {"LOPAS_ROVID_KEZBEN", "LOPAS_ROVID_KIENGEDESSEL", "LOPAS_ROVID_ELELOPASSAL"}
+
+
+def _kiadasi_keret(allas: Allas, tervek: list[KTerv], ures) -> list[KTerv]:
+    """KIADASI_KERET (a szerkesztő, 2026-12-20, 4T01 #1): a terv kiadásai nem léphetik túl a
+    még kiadható ütéseket. Színenként a felmért biztos kiadás és a terv kiadó köreinek
+    nagyobbika (egy `amig` feltételes kiadás-sor egy kör), és még egy, ha a rövid adus kéz
+    lop, és minden aduja kisebb egy kint lévő adunál: az előtte ülő védő elé lophat (az
+    elé-lopásos terv ezt kiadásként már számolja). 4T01 #1, a 4. ütés: 2 ütés adható még
+    ki; a kiengedéses lopás 1 kőr + 1 káró + 1 elé-lopás = 3 — elvetve; a ♥Á utáni két
+    lopás 1 káró + 1 elé-lopás = 2 — marad. Ha minden terv túllépné, mind marad."""
+    fm = _felmeres(allas, ures)
+    kiado = {x.szin: x.kiado for x in fm.szinek}
+    # a terv által nem kezelt színben a várható vesztők egész része is (♦Q73 / ♦Á6542: 1,94 → 1)
+    vart = {x.szin: max(x.kiado, int(x.vesztok)) for x in fm.szinek}
+    adu = allas.adu
+    F, A = allas.felvevo, allas.asztal
+    na = {k: len(allas.szin(k, adu)) for k in (F, A)}
+    rovid = F if na[F] < na[A] else A if na[A] < na[F] else None
+    kint_adu = max((l.rang for l in allas.kint_szin(adu)), default=0)
+    rovid_max = max((l.rang for l in allas.szin(rovid, adu)), default=0) if rovid else 0
+
+    def kiadas(t: KTerv) -> tuple[int, int]:
+        """(a terv saját többletkiadása, az összes kiadás)."""
+        plusz = 0
+        for p in t.lepesek:
+            if p.sema.azon in KERET_KIADO:
+                # a rövid kezes lopás kiengedése (a kis lap kiadása a lopás előtt)
+                # (az elé-lopás kontrollszerző kiadása a felmért vesztő — azt nem számoljuk újra)
+                plusz += sum(1 for k in p.korok if k.fajta == "kiad" and (k.szin or p.szin) == p.szin)
+                if p.sema.azon != "LOPAS_ROVID_ELELOPASSAL" and rovid and kint_adu > rovid_max \
+                        and any(k.fajta == "lop" and k.lopo == rovid for k in p.korok):
+                    plusz += 1           # az előtte ülő védő elé lophat (kis aduk)
+        tuntet = {k.szin or p.szin for p in t.lepesek for k in p.korok if k.fajta == "lop"}
+        tuntet |= {p.szerepek.get("CELSZIN") for p in t.lepesek if p.szerepek.get("CELSZIN")}
+        alap = sum(kiado.get(sz, 0) if sz in tuntet or sz == adu else vart.get(sz, 0) for sz in "SHDC")
+        return plusz, alap + plusz
+
+    jo = []
+    for t in tervek:
+        plusz, ossz = kiadas(t)
+        if plusz and ossz > fm.megengedett:
+            continue             # a terv maga ad ki többet, mint amennyi belefér
+        jo.append(t)
+    return jo or tervek
 
 
 def _elzaras_adu(allas: Allas, technikak: dict, tervek: list[KTerv], ures) -> list[KTerv]:
