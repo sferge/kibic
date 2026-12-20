@@ -274,9 +274,13 @@
                  "kezhossz(H, SZ) - hossz(NYERO) >= 2", "adu_kezben(L) >= 3",
                  "fele_felfele(kint_db(ADU)) >= adu_kezben(L)",
                  "hossz(felettunk_kezben(L, ADU, FA)) == 0", "hossz(ADUNY) >= 2"]
+  # A szerkesztő (2026-12-20): előbb a kontroll (a treff kiadása az indulás után — a
+  # keretben van; utána a védők a treffben el vannak vágva, Észak nem kerülhet ütésbe),
+  # aztán pontosan egy adukör; a második adu a második kőrhívás átmenete, ha Dél az elsőre
+  # elé lop.
   korok:
-    - {ismetles: 1, fajta: lehiv, lap: "elejen(ADUNY, 1)"}
     - {ismetles: "KDB", fajta: kiad, szin: K, amig: nincs_kontroll}
+    - {ismetles: 1, fajta: lehiv, lap: "elejen(ADUNY, 1)"}
     - {ismetles: "hossz(NYERO)", fajta: lehiv, lap: NYERO}
     - {ismetles: 1, fajta: kiad, szin: SZ, hivo: H}
     - {ismetles: 1, fajta: lehiv, lap: "elejen(kihagy(ADUNY, 1), 1)"}

@@ -39,9 +39,10 @@ def test_a_sema_a_kontroll_szinnel():
     p = next(p for p in peldanyok(_allas(*SAJAT), technikak_betoltese())
              if p.sema.azon == "LOPAS_ROVID_ELELOPASSAL")
     assert (p.szin, p.szerepek["L"], p.szerepek["K"]) == ("S", "W", "D")
-    assert [k.fajta for k in p.korok] == ["lehiv", "kiad", "kiad", "lehiv", "lehiv", "kiad", "lehiv", "lop"]
-    assert p.korok[0].lap == Lap.parse("HA") and p.korok[6].lap == Lap.parse("HK")
-    assert p.korok[1].amig == "nincs_kontroll" and p.korok[1].szin == "D"
+    # a szerkesztő (2026-12-20): előbb a kontroll (a kiadás az indulás után), aztán egy adukör
+    assert [k.fajta for k in p.korok] == ["kiad", "kiad", "lehiv", "lehiv", "lehiv", "kiad", "lehiv", "lop"]
+    assert p.korok[2].lap == Lap.parse("HA") and p.korok[6].lap == Lap.parse("HK")
+    assert p.korok[0].amig == "nincs_kontroll" and p.korok[0].szin == "D"
 
 
 @pytest.mark.parametrize("parti", [SAJAT, CSERE], ids=["sajat", "4T01_1_csere"])
@@ -53,7 +54,9 @@ def test_tiz_utes_a_dd_vedok_ellen(parti):
     jo = []
     for t in tervjeloltek(_allas(K, lead), technikak_betoltese(), max_db=400, igeny=2, ures=(12, 12)):
         for v in szakasz_valtozatok(t):
-            if not v.nev.startswith("♠ lopás a rövid kézben (elé-lopással) → kiaduzás") or v.nev in nevek:
+            if not v.nev.startswith("♠ lopás a rövid kézben (elé-lopással) → kiaduzás") or v.nev in nevek \
+                    or v.nev.endswith("♣ ejtés"):
+                # (a ♣ ejtés folytatás a ♣Q-val a ♣K ellen: a kontroll előrehozása óta 9)
                 continue
             nevek.add(v.nev)
             naplo: list[str] = []
