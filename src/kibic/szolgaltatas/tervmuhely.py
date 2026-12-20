@@ -512,6 +512,11 @@ def _fajl_fej(kulcs: tuple, h: "Helyzet") -> dict | None:
     return adat
 
 
+# Összevont sémák régi neve → az új (a mentett tervek és az állásbankok betöltéséhez).
+# #207: a LOPAS_ROVID_KIADASSAL beolvadt a LOPAS_ROVID_KEZBEN-be.
+SEMA_ALNEV = {"LOPAS_ROVID_KIADASSAL": "LOPAS_ROVID_KEZBEN"}
+
+
 def betolt(kulcs: tuple, h: "Helyzet") -> Rekord | None:
     """A fájlból a terv; a technikák példányait a tervezés pillanatának lapjain
     újra előállítja (a sémák adatok: a fájlban csak a nevük van)."""
@@ -562,6 +567,9 @@ def betolt(kulcs: tuple, h: "Helyzet") -> Rekord | None:
                 p = elemzo_egyseg(x[1], x[4], x[5])
             else:
                 p = pld.get((x[0], x[1], x[4] if len(x) > 4 else None))
+                if p is None and x[0] in SEMA_ALNEV:
+                    # összevont séma (a régi név a mentett tervben, pl. az állásbankban)
+                    p = pld.get((SEMA_ALNEV[x[0]], x[1], x[4] if len(x) > 4 else None))
             if p is None:
                 return None
             lep.append(p)
