@@ -1044,8 +1044,12 @@ def _kiadasi_keret(allas: Allas, tervek: list[KTerv], ures) -> list[KTerv]:
             if p.sema.azon in KERET_KIADO:
                 # a rövid kezes lopás kiengedése (a kis lap kiadása a lopás előtt)
                 # (az elé-lopás kontrollszerző kiadása a felmért vesztő — azt nem számoljuk újra)
-                plusz += sum(1 for k in p.korok if k.fajta == "kiad" and (k.szin or p.szin) == p.szin)
-                if p.sema.azon != "LOPAS_ROVID_ELELOPASSAL" and rovid and kint_adu > rovid_max \
+                sajat_kiad = sum(1 for k in p.korok if k.fajta == "kiad" and (k.szin or p.szin) == p.szin)
+                plusz += sajat_kiad
+                # az elé-lopás kockázata csak a kiengedéses lopásnál: a kiengedés után a
+                # védők adut hívhatnak, és a lopás a kis adukkal kint lévő aduk mellett megy
+                # (a 215-ös mérés: a sima rövid kezes lopást is elvetette — 4A01#19, 4D01#2)
+                if sajat_kiad and p.sema.azon != "LOPAS_ROVID_ELELOPASSAL" and rovid and kint_adu > rovid_max \
                         and any(k.fajta == "lop" and k.lopo == rovid for k in p.korok):
                     plusz += 1           # az előtte ülő védő elé lophat (kis aduk)
         tuntet = {k.szin or p.szin for p in t.lepesek for k in p.korok if k.fajta == "lop"}
