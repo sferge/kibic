@@ -230,7 +230,7 @@
     # utáni aduvisszahívás nélkül) — de csak amennyi a hiányhoz kell (minden fölösleges
     # lopás felüllopási kockázat)
     R: "min(kezhossz(MK, SZ) - max(N, hossz(NYERO)), adu_szabad(L) - aduvisszahivas(KIAD), max(1, hiany()))"
-  alkalmazhato: ["nem_adu(SZ)", "van(L)", "KIAD <= 1", "R >= 1"]
+  alkalmazhato: ["nem_adu(SZ)", "van(L)", "KIAD <= 2", "R >= 1"]
   korok:
     - {ismetles: "min(N, hossz(NYERO))", fajta: lehiv, lap: NYERO}
     - {ismetles: "KIAD", fajta: kiad, hivo: MK}

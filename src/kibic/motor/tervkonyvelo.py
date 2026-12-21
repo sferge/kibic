@@ -43,7 +43,7 @@ SZABALY = {n: _os.getenv(f"KIBIC_K_{n}", "1") != "0" for n in
             "HASZNOS_DOBAS", "DOBAS_ELOBB", "KIMERULT", "ELEMZO_LOP", "ELEMZO_ATM", "ATMENET_VEDES", "ADU_IGENY", "DEBLOKK", "ADU_LEALLAS", "ELEMZO_ATM_ADU", "ATMENET_ELOSZTAS", "MAGAS_LOPAS", "HIVAS_ATADAS", "MEGFIGYELT_NYERO", "ATMENET_ADUKOR", "BEDOBAS_TARTALEK", "BIZTONSAGI_KEZELES", "KOMBINACIO", "SZABAD_HELY_UTES", "FOGAS_VEDES", "VESZTORE_DOB", "LOPAS_ELOTT_ADU", "FELTETELES", "FELULUTES", "VESZELYES_KEZ", "ADU_LOPO_LAP", "DEBLOKK_DOBAS", "LEHIVAS_SORREND", "KIENGEDES", "DOBAS_POTENCIAL", "VESZTORE_ADU", "VESZTOCSERE_KIMAGASITAS", "KONTROLL_MEGTARTAS", "DONTO_SZAKASZ", "DOBAS_A_KIUTES_ELOTT", "VESZTO_A_KIUTES_ELOTT", "MAGAS_ADU_PRIORITAS", "LOPASOS_ATMENET", "KIMAGASITAS_KIKERGETESSEL", "FELTETELES_LOPAS", "ADU_ATMENET", "ELELOPAS_KONTROLL", "AZONNAL_UT", "BEGYUJTES_HALASZTAS", "KIKERGETO_NYERT", "MAGAS_ADU_CSAK_NYERO", "VESZTO_CSOKKENTO_DOBAS", "KULSO_NYERO_IDOBEN", "LOPAS_HIVAS_FELSO", "TERV_FA", "RESZLEGES_KIADUZAS", "KOMBINALT_FOGLALAS", "UTKOZO_ALAP", "KERESZT_ATRENDEZES", "MAGAS_KERESZT_LOPO", "MARADEK_LOPAS", "ELEMZO_HIVO",
                     "LOPHATO_NYERO", "SEMA_LAP_VEDES", "DOBAS_KONTROLL", "ATMENET_MEGORZES", "ELIM_DOBASSAL", "ADU_KERET_TERV", "DEBLOKK_ALA", "IMPASSZ_OKAFOGYOTT", "VETKOZTETO", "DOBAS_SORREND", "KVAZI_NAGY_LAP", "HOSSZU_LOP_FELTETEL", "MAGAS_LOPAS_LEGNAGYOBB",
                     "ADU_OSZTALY", "JELOLT_VEDES", "JELOLT_EGYSEG", "SEMA_MEGORZES", "MAGAS_ADU_ELOBB",
-                "SZINKEZELES_VEDOHIVASRA", "KET_KEZ_VESZTO", "ADU_LEALLAS_FELTETEL", "VEDOHIVAS_ATMENET", "BEDOBAS_SZAKASZOK", "BEDOBAS_FEDES", "LOPO_KIURITES", "DOB_LOP_KERESZT", "VETKOZTETES_SZAMOL", "ELZARAS", "KOZOS_LAP_ATMENET", "KIADASI_KERET", "VESZTO_LEGJOBB_VEDES")}
+                "SZINKEZELES_VEDOHIVASRA", "KET_KEZ_VESZTO", "ADU_LEALLAS_FELTETEL", "VEDOHIVAS_ATMENET", "BEDOBAS_SZAKASZOK", "BEDOBAS_FEDES", "LOPO_KIURITES", "DOB_LOP_KERESZT", "VETKOZTETES_SZAMOL", "ELZARAS", "KOZOS_LAP_ATMENET", "KIADASI_KERET", "VESZTO_LEGJOBB_VEDES", "KERET_NULLA")}
 # a régi, kikerült feltétel (összevetéshez, alapból ki)
 SZABALY["ADU_LEALLAS_KERET"] = _os.getenv("KIBIC_K_ADU_LEALLAS_KERET", "0") != "0"
 
@@ -1008,9 +1008,71 @@ def tervjeloltek(allas: Allas, technikak: dict, max_db: int = 60, igeny: int = 1
         ki.append(KTerv(valasztott, igeny, tuple(alap_fazis(p) for p in valasztott), allas.adu is not None))
     if SZABALY["KIADASI_KERET"] and allas.adu:
         ki = _kiadasi_keret(allas, ki, ures)
+    if SZABALY["KERET_NULLA"] and allas.adu and _keret_betelt(allas, ures):
+        ki = _keret_nulla(allas, technikak, ki, ures)
     if SZABALY["ELZARAS"] and allas.adu:
         ki = _elzaras_adu(allas, technikak, ki, ures)
     return ki[:max_db]
+
+
+def _keret_betelt(allas: Allas, ures) -> bool:
+    """KERET_NULLA: a felmért biztos kiadók már kitöltik a még kiadható ütéseket
+    (4B01 #20: 2 kőr + 1 káró = 3)."""
+    fm = _felmeres(allas, ures)
+    return fm.megengedett >= 0 and sum(x.kiado for x in fm.szinek) >= fm.megengedett
+
+
+def _keret_nulla(allas: Allas, technikak: dict, tervek: list[KTerv], ures) -> list[KTerv]:
+    """KERET_NULLA (a szerkesztő, 2026-12-21, 4B01 #20): ha a kiadási keret betelt, minden
+    színben csak olyan színkezelés jöhet, amely a felmért vesztőkön felül nem ad ki. A
+    végrehajtó az elemzős egységek keretét úgyis a tartalékra szűkíti; az aduszín (ha nem
+    tömör) viszont eddig az általános kiaduzással (Á, K) ment — most elemzővel, 0
+    többletvesztéssel, a rövid kéz lopásai után (4B01 #20: ♥ lopás, aztán ♠Á; ha Dél figurát
+    tesz, impassz). (A mellékszínek elemzős egységeit nem szűrjük: a felmért vesztőket a
+    terv más színen eltüntetheti — a ♣ kiengedése a ♦ vesztőket dobatja.)"""
+    return _adu_elemzo_beszur(allas, technikak, tervek, ures, 0, {"keret": "betelt"}, csak_rovid_lopassal=True)
+
+
+def _adu_elemzo_beszur(allas: Allas, technikak: dict, tervek: list[KTerv], ures, m: int,
+                       cimke: dict, csak_rovid_lopassal: bool = False) -> list[KTerv]:
+    """A nem tömör aduszín elemzős egysége (hozam nélkül) a még aduegység nélküli
+    tervekbe: a rövid adus kéz lopásai után, különben az első helyre."""
+    import dataclasses
+    adu = allas.adu
+    sajat = sorted((l.rang for k in (allas.felvevo, allas.asztal) for l in allas.szin(k, adu)), reverse=True)
+    kint = sorted((l.rang for l in allas.kint_szin(adu)), reverse=True)
+    if not kint or not sajat or sum(1 for r in sajat if r > kint[0]) >= len(kint):
+        return tervek
+    F, A = allas.felvevo, allas.asztal
+    nf, na = len(allas.szin(F, adu)), len(allas.szin(A, adu))
+    rovid = F if nf < na else A if na < nf else None
+    p = szinkezeles_peldany(allas, technikak, adu, max(nf, na), m, ures, hozam_nelkul=True)
+    if p is None:
+        return tervek
+    p = dataclasses.replace(p, hozam=0, szerepek=dict(p.szerepek, **cimke))
+    ki = []
+    for t in tervek:
+        if any(q.szin == adu for q in t.lepesek):
+            ki.append(t)
+            continue
+        hely = 0
+        for i, q in enumerate(t.lepesek):
+            if rovid and any(k.fajta == "lop" and k.lopo == rovid for k in q.korok):
+                hely = i + 1
+        if csak_rovid_lopassal and hely == 0:
+            # (KERET_NULLA: csak a rövid adus kéz lopásai mellé — az asztalfordítás saját
+            # adukezelését nem írjuk felül)
+            ki.append(t)
+            continue
+        lep = list(t.lepesek)
+        lep.insert(hely, p)
+        f = None
+        if t.fazis:
+            f = list(t.fazis)
+            f.insert(hely, "E")
+            f = tuple(f)
+        ki.append(dataclasses.replace(t, lepesek=lep, fazis=f))
+    return ki
 
 
 # KIADASI_KERET: a sémák, amelyek a kiadásukkal (kiengedés, elé-lopás) a felmért vesztőkön
@@ -1045,6 +1107,9 @@ def _kiadasi_keret(allas: Allas, tervek: list[KTerv], ures) -> list[KTerv]:
                 # a rövid kezes lopás kiengedése (a kis lap kiadása a lopás előtt)
                 # (az elé-lopás kontrollszerző kiadása a felmért vesztő — azt nem számoljuk újra)
                 sajat_kiad = sum(1 for k in p.korok if k.fajta == "kiad" and (k.szin or p.szin) == p.szin)
+                # (a felmért vesztők kiadása nem többlet: ♥B64 / ♥D2, az Á K kint — a két
+                # kiengedés a két felmért kőr vesztő, a harmadik lopva; 4B01 #20)
+                sajat_kiad = max(0, sajat_kiad - kiado.get(p.szin, 0))
                 plusz += sajat_kiad
                 # az elé-lopás kockázata csak a kiengedéses lopásnál: a kiengedés után a
                 # védők adut hívhatnak, és a lopás a kis adukkal kint lévő aduk mellett megy
@@ -1053,8 +1118,10 @@ def _kiadasi_keret(allas: Allas, tervek: list[KTerv], ures) -> list[KTerv]:
                         and any(k.fajta == "lop" and k.lopo == rovid for k in p.korok):
                     plusz += 1           # az előtte ülő védő elé lophat (kis aduk)
         tuntet = {k.szin or p.szin for p in t.lepesek for k in p.korok if k.fajta == "lop"}
-        tuntet |= {p.szerepek.get("CELSZIN") for p in t.lepesek if p.szerepek.get("CELSZIN")}
-        alap = sum(kiado.get(sz, 0) if sz in tuntet or sz == adu else vart.get(sz, 0) for sz in "SHDC")
+        dob = {p.szerepek.get("CELSZIN") for p in t.lepesek if p.szerepek.get("CELSZIN")}
+        # a dobó egység célszínének vesztőit eldobjuk (BM A-1: a ♥ vesztő a ♣-ra megy)
+        alap = sum(0 if sz in dob else kiado.get(sz, 0) if sz in tuntet or sz == adu else vart.get(sz, 0)
+                   for sz in "SHDC")
         return plusz, alap + plusz
 
     jo = []
